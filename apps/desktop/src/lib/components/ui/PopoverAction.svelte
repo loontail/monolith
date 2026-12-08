@@ -1,6 +1,7 @@
 <script lang="ts">
   // A row of a popover that does something (not a menu's item: its click is its own), drawn as a
-  // menu's row: 2 px from the next, lit by its ground alone under the pointer and under the keys.
+  // menu's row: 2 px from the next, lit by its ground alone under the pointer and under the keys,
+  // shaded at once while it is pressed (the × of one that can be cleared is a press of its own).
   // Forced colours keep the ring. At its end, as a menu's row has them: what it is set to (`value`,
   // in the text's colour, cut before its name is), else the chevron of a next step that opens beside
   // it (`more`), or its switch (`on`: a toggle, `aria-pressed`). A row that can be set may end in a
@@ -12,7 +13,7 @@
   import CutText from './CutText.svelte';
   import { ChevronRight, X } from './icons';
   import IconButton from './IconButton.svelte';
-  import { menuRow } from './menu/look';
+  import { menuRow, rowPressed } from './menu/look';
   import Pressable from './Pressable.svelte';
   import SwitchMark from './SwitchMark.svelte';
   import type { PopoverActionProps } from './types';
@@ -51,6 +52,7 @@
       class={cn(
         'flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-sm py-1.5 pl-2 text-left focus-visible:outline-none forced-colors:focus-visible:outline',
         set ? 'pr-1.5' : 'pr-0.5',
+        rowPressed.button,
       )}
     >
       {@render body()}
@@ -69,7 +71,7 @@
     {/if}
   </div>
 {:else}
-  <Pressable {...rest} pressed={on} class={cn(menuRow(), 'min-w-0', LIT)}>
+  <Pressable {...rest} pressed={on} class={cn(menuRow(), 'min-w-0', LIT, rowPressed.button)}>
     {@render body()}
   </Pressable>
 {/if}

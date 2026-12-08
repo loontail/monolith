@@ -64,6 +64,27 @@ async function expectLook(page, what, { lit, inset = 4, radius = '6px', panel = 
 }
 
 /**
+ * Throws where a row is not shaded at once while it is pressed (its veil, over the light it is lit
+ * by). The press lets go away from the menu, so nothing is picked.
+ */
+async function expectPress(page, row, what) {
+  const box = await row.boundingBox();
+  if (!box) throw new Error(`${what}: the row is not on screen`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await pause(page, 150);
+  const veil = () => row.evaluate((el) => getComputedStyle(el).getPropertyValue('--veil').trim());
+  const rest = await veil();
+  await page.mouse.down();
+  await pause(page, 120);
+  const pressed = await veil();
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await pause(page, 150);
+  if (pressed === rest || /^(?:transparent|rgba\(0, 0, 0, 0\))$/u.test(pressed))
+    throw new Error(`${what}: a pressed row is not shaded (${rest} at rest, ${pressed} pressed)`);
+}
+
+/**
  * Throws where a pick list that scrolls is cut through a row: the rows in sight above the rows that
  * add (which stay in sight while the others scroll under them) must be `rows`, the last ending where
  * those begin, or at the list's foot.
@@ -168,6 +189,7 @@ const branches = (name, flags) =>
     await pause(page, 300);
     await expectLook(page, 'the branches', { lit: 'main' });
     await shootMenu(page, tools, name, button);
+    await expectPress(page, rows.nth(2), 'the branches');
     // A name that is no branch yet: the row that makes it, under its line.
     await page.keyboard.type('task');
     await pause(page, 400);
@@ -202,7 +224,7 @@ export const scenes = {
     await shootMenu(page, tools, 'menus-branches-many-add', button);
   }),
 
-  // The chat's menu: icons, keys at the right, a line before what ends it.
+  // The chat's menu: icons, keys at the right, a line before what ends it; a row pressed is shaded.
   'menus-chat': checked('menus-chat', 'demo,open:m1', async (page, tools) => {
     await pause(page, 600);
     await openChatMenu(page);
@@ -210,6 +232,14 @@ export const scenes = {
     await pause(page, 300);
     await expectLook(page, 'the chat menu', { lit: 'Fork' });
     await shootMenu(page, tools, 'menus-chat', page.getByRole('button', { name: 'Chat menu' }));
+    await expectPress(page, page.getByRole('menuitem', { name: /^Fork/ }), 'the chat menu');
+    // Going, it takes no click: neither its panel nor bits-ui's wrapper around it.
+    await page.keyboard.press('Escape');
+    const going = await page.evaluate(() => {
+      const panel = document.querySelector('[data-overlay="menu"][data-state="closed"]');
+      return panel && [panel, panel.parentElement].map((el) => getComputedStyle(el).pointerEvents);
+    });
+    if (going?.some((events) => events !== 'none')) throw new Error(`a menu that goes takes clicks: ${going}`);
   }),
 
   // Under the keys the lit row has its ground and no ring, as under the pointer.
@@ -409,6 +439,8 @@ export const scenes = {
     if (!look.lit || look.ring)
       throw new Error(`an action under the keys is ${look.lit ? '' : 'not '}lit, ${look.ring ? 'with' : 'without'} a ring`);
     await shootMenu(page, tools, 'menus-file-keys', name);
+    // Last: a press gives the action the focus, which the keys above must reach by themselves.
+    await expectPress(page, page.locator('[data-do="relative"]'), "the file's actions");
   }),
 
   // The file's languages (its status row's language, Other language): eight rows and no part of a

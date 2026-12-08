@@ -56,7 +56,7 @@
         data-context-meter={low ? 'low' : ''}
       >
         <span class={low ? 'text-attention' : undefined}>
-          {parts.lead}{#if parts.rest}<span class={['font-normal', !low && 'text-faint']}>
+          {parts.lead}{#if parts.rest}<span class={['font-normal', !low && 'text-muted']}>
               {` ${parts.rest}`}
             </span>{/if}
         </span>

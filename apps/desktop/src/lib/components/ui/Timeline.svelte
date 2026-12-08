@@ -84,11 +84,7 @@
   aria-valuenow={Math.round(Math.min(Math.max(0, value), Math.max(0, max)))}
   aria-valuetext={max > 0 ? `${format(value)} / ${format(max)}` : format(value)}
   aria-disabled={off || undefined}
-  class={cn(
-    'relative flex h-5 min-w-0 touch-none items-center rounded-xs select-none',
-    !off && 'cursor-pointer',
-    className,
-  )}
+  class={cn('relative flex h-5 min-w-0 touch-none items-center rounded-xs select-none', className)}
   {onpointerdown}
   {onpointermove}
   onpointerup={() => (dragging = false)}

@@ -2,6 +2,7 @@
 // `TipLayer` for the whole page watches the pointer and the focus and shows it. So a mark in each
 // of two thousand rows costs an attribute, and no closing menu or dialog waits for a tooltip.
 
+import { say } from './say';
 import type { Side } from './types';
 
 export interface TipText {
@@ -49,6 +50,19 @@ export interface Flash {
  */
 export function flashTip(el: HTMLElement, text: string, ms: number, side: Side = 'bottom'): void {
   el.dispatchEvent(new CustomEvent<Flash>(FLASH, { bubbles: true, detail: { text, side, ms } }));
+}
+
+/** How long the reason a control is off stays once the control was used. */
+export const WHY_MS = 2500;
+
+/**
+ * A control that is off for a reason (`why`) was used, by a click or its key: the reason, at once, in
+ * its tooltip on the side it has, and once to a screen reader. Nothing else happens.
+ */
+export function flashWhy(el: HTMLElement, why: string): void {
+  if (!el.isConnected) return;
+  flashTip(el, why, WHY_MS, readTip(el)?.side ?? 'bottom');
+  say(why, el);
 }
 
 /** What a mark that means something takes: a name and its tooltip; without a name it is decoration. */

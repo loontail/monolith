@@ -1622,6 +1622,11 @@ describe('Only matches', () => {
     const run = all('[data-git-gap]')[0];
     const n = Number(run?.dataset.gitGap);
     expect(n).toBeGreaterThan(0);
+    // A run and a commit are pressed as every row of a list is.
+    expect([run?.classList.contains('row-press'), rows()[1]?.classList.contains('row-press')]).toEqual([
+      true,
+      true,
+    ]);
     run?.click();
     await settle();
     expect(find.opened.size).toBeGreaterThanOrEqual(n);

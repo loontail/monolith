@@ -54,7 +54,6 @@ export interface Tokens {
   readonly 'edge-focus': string;
   readonly focus: string;
   readonly fg: string;
-  readonly 'fg-nav': string;
   readonly 'fg-muted': string;
   readonly 'fg-faint': string;
   readonly 'fg-disabled': string;
@@ -136,9 +135,8 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'edge-focus': '#6b6762',
     focus: '#a19c94',
     fg: '#e7e2da',
-    'fg-nav': '#cfcbc3',
-    'fg-muted': '#c2bdb5',
-    'fg-faint': '#a7a39b',
+    'fg-muted': '#c6c1b9',
+    'fg-faint': '#a9a59d',
     'fg-disabled': '#726e6a',
     'fill-disabled': '#34312e',
     primary: '#dcd6cd',
@@ -155,7 +153,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'ok-fill': '#4bbe7c',
     'edge-ok': 'transparent',
     'ok-soft': '#193021',
-    'error-text': '#ee8473',
+    'error-text': '#f08777',
     'error-fill': '#f67b69',
     'error-soft': '#3c221e',
     'info-text': '#6ab8e2',
@@ -163,7 +161,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'info-soft': '#142d3b',
     'change-mod': '#bdb35a',
     'change-add': '#62c78a',
-    'change-del': '#ee8473',
+    'change-del': '#f08777',
     'diff-add': '#12301e',
     'diff-del': '#3e1f1a',
     'diff-add-strong': '#1c4b2e',
@@ -215,7 +213,6 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'edge-focus': '#99948f',
     focus: '#5d5650',
     fg: '#221b16',
-    'fg-nav': '#3a332e',
     'fg-muted': '#4e4641',
     'fg-faint': '#635b55',
     'fg-disabled': '#95908c',
@@ -273,7 +270,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'syn-link': '#005a5e',
     'editor-selection': 'rgb(34 27 22 / 12%)',
     'blame-heat': '#006c6a',
-    'lane-off': '#a9a7a5',
+    'lane-off': '#a2a09e',
     'on-lane': '#ffffff',
   },
 };

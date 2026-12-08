@@ -11,6 +11,7 @@
   import CardDock from '../../cards/CardDock.svelte';
   import { arrive } from '../../home/arrival';
   import ChatComposer from '../ChatComposer.svelte';
+  import { glide } from '../columnGlide';
   import ComposerBar, { barOf, type BarKind } from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
   import GoalLine from './GoalLine.svelte';
@@ -128,25 +129,30 @@
 </script>
 
 <!-- 16 px under a card, a bar or the composer's rail in the composer's place: the rail's foot on the
-     line of a panel's foot beside it (StickyFoot), whose commit button stands in its corner. -->
+     line of a panel's foot beside it (StickyFoot), whose commit button stands in its corner. What it
+     holds glides with the transcript's column as the right panel opens or closes beside it; the dock
+     itself, which paints the island's frost under the composer's foot (styles/theme.css), stands
+     where it is laid out. -->
 <div
   bind:this={dock}
   class={[
-    'pointer-events-auto mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 @max-[420px]/chat:px-4',
+    'pointer-events-auto mx-auto w-full max-w-[748px] shrink-0 px-6 @max-[420px]/chat:px-4',
     place || bar ? 'pb-4 @max-[420px]/chat:pb-3.5' : 'pb-4',
   ]}
   data-dock
 >
-  <ComposerNotice {chat} {session} {onSignIn} />
-  <GoalLine {session} />
-  <QueueList {session} />
-  {#if place}
-    <CardDock {session} entry={place} {visible} />
-  {:else if bar}
-    {@const kind = bar}
-    <ComposerBar {kind} busy={chatActions.busy.has(session.id)} onaction={() => act(kind)} />
-  {:else}
-    <!-- Started from New chat a moment ago: it comes down from the card's place. -->
-    <div {@attach arrive(session.id)}><ChatComposer {session} autofocus={takesFocus} /></div>
-  {/if}
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-2" {@attach glide}>
+    <ComposerNotice {chat} {session} {onSignIn} />
+    <GoalLine {session} />
+    <QueueList {session} />
+    {#if place}
+      <CardDock {session} entry={place} {visible} />
+    {:else if bar}
+      {@const kind = bar}
+      <ComposerBar {kind} busy={chatActions.busy.has(session.id)} onaction={() => act(kind)} />
+    {:else}
+      <!-- Started from New chat a moment ago: it comes down from the card's place. -->
+      <div {@attach arrive(session.id)}><ChatComposer {session} autofocus={takesFocus} /></div>
+    {/if}
+  </div>
 </div>

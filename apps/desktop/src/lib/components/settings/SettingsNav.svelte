@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The menu of the Settings window: a vertical list of tabs. Up, Down, Home and End switch at once;
-  // Enter and Right go into the page.
+  // The menu of the Settings window: a vertical list of tabs. The mouse switches as its button goes
+  // down (NavRow); Up, Down, Home and End switch at once; Enter and Right go into the page.
   import { NavRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SettingsSection } from '$lib/settings/sections';

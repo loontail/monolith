@@ -2,8 +2,8 @@
 // `meta` only; its permission card shows the name and the planned phases with the
 // runtime's own options, answered only on a click; a workflow run and a cron appear in the
 // Agents panel and on their rows; "Cancel this schedule" asks Claude in the user's own message,
-// on the click only; a chat notes whether its process started with Claude's task tools (the setting
-// Checklist).
+// on the click only, as a session command goes (what the user is typing stays as it is); a chat
+// notes whether its process started with Claude's task tools (the setting Checklist).
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { askKind } from '$lib/cards/decision';
@@ -18,7 +18,7 @@ import CallStep from '$lib/components/chat/rows/CallStep.svelte';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
+import type { InteractionRequest, Result, SessionEvent, TrustStatus } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { sessions } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
@@ -91,9 +91,24 @@ function runtime() {
         return ok(null);
       }),
     },
+    // The project's folder, not trusted until the trust gate's "Trust".
+    trust: {
+      ...notConnected.trust,
+      status: vi.fn(async () => ok(trustStatus(false))),
+      accept: vi.fn(async () => ok(trustStatus(true))),
+    },
   };
   return { rt, calls, emit: (batch: SessionEvent[]) => handler(batch) };
 }
+
+const trustStatus = (trusted: boolean): TrustStatus => ({
+  trusted,
+  fingerprint: 'fp-1',
+  items: [],
+  blocking: false,
+  changed: false,
+  folder: null,
+});
 
 async function opened(batch: SessionEvent[]) {
   const r = runtime();
@@ -502,6 +517,45 @@ describe('"Cancel this schedule" asks Claude as the user', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('leaves what the user is typing as it is: a refused ask goes back only into an empty box', async () => {
+    const { store, session, rt } = await opened(work());
+    const [cron] = session.parts.activity.schedule;
+    if (!cron) throw new Error('no job');
+    rt.sessions.send = vi.fn(async () => ({
+      status: 'error' as const,
+      error: { kind: 'refused' as const, code: 'busy', message: 'busy' },
+    }));
+    store.editDraft('s1', 'half a thought');
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+    expect(session.draft).toBe('half a thought');
+    // Into an empty box it goes back, as a refused session command does.
+    store.editDraft('s1', '');
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+    expect(session.draft).toBe(
+      'Please cancel the scheduled job cron_ab12 (every 5 minutes, “Check the deploy”).',
+    );
+  });
+
+  it('sends exactly the ask again on "Trust", what the user is typing left as it is', async () => {
+    const { store, session, rt } = await opened(work());
+    const [cron] = session.parts.activity.schedule;
+    if (!cron) throw new Error('no job');
+    const send = vi.fn(rt.sessions.send).mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'trustRequired', message: '' },
+    });
+    rt.sessions.send = send;
+    store.editDraft('s1', 'half a thought');
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+    await new Promise((done) => setTimeout(done, 0));
+    expect([store.trust?.then, session.draft]).toEqual(['retry', 'half a thought']);
+    expect(await store.acceptTrust()).toBe(true);
+    const ask = 'Please cancel the scheduled job cron_ab12 (every 5 minutes, “Check the deploy”).';
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith('s1', { text: ask, attachments: [] });
+    expect([session.draft, session.timeline.lastUserMessage()?.text]).toEqual(['half a thought', ask]);
   });
 
   it('builds its words from the job and its call', () => {

@@ -1,7 +1,10 @@
 <script lang="ts">
   // What Search finds: a field, what it looks in, and the rows by group. With nothing
   // typed the recent chats and the places every window has. The rows are search/all.ts's, the files
-  // search/finder's, what was written in the chats search/messages'.
+  // search/finder's, what was written in the chats search/messages'. What is known as the text is
+  // typed comes first (chats by their titles, commands, settings), what the core answers a moment
+  // later after it (what was written in the chats, then the files), so a group that arrives never
+  // pushes down the rows on screen, nor takes the light from the row Enter would run.
   import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import {
@@ -112,6 +115,11 @@
     shownTitled.length + shownWritten.length > 0 ||
       (looksIn('chats') && (messages.failed || messages.slow || !app.chatsRead)),
   );
+  /**
+   * Chats whose titles match stand first (so do the chats while they are read); with none, what was
+   * written in them comes after the rest.
+   */
+  let chatsFirst = $derived(shownTitled.length > 0 || (looksIn('chats') && !app.chatsRead));
 
   // ---- Files: the project in view, then the others that have a tab ----
 
@@ -165,8 +173,6 @@
   });
   let findInFiles = $derived(!empty && looksIn('files') && layout.projectId !== null);
   let filesGroup = $derived(shownFiles.length > 0 || unread !== null || looking);
-  /** Without a file the group goes last: its rows are never the first choice. */
-  let filesLast = $derived(shownFiles.length === 0);
 
   // ---- Commands and settings ----
 
@@ -225,6 +231,24 @@
   function openMessage({ item, hit }: MessageRow): void {
     openChat(item);
     sessions.reveal(item.session.id, hit);
+  }
+
+  // A chat's row highlighted a moment, or pressed, reads the chat's stored events ahead (reads only):
+  // what opens it then finds them read.
+  const AHEAD_MS = 150;
+  /** The chat of a row's value (`chat:<id>`, `message:<id>`); null: no chat's row. */
+  const chatOfRow = (value: string | null | undefined): string | null =>
+    /^(?:chat|message):(.+)$/u.exec(value ?? '')?.[1] ?? null;
+  $effect(() => {
+    const id = chatOfRow(control.active);
+    if (id === null) return;
+    const timer = setTimeout(() => sessions.readAhead(id), AHEAD_MS);
+    return () => clearTimeout(timer);
+  });
+  function readOnPress(event: PointerEvent): void {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-pick-row]') : null;
+    const id = chatOfRow(row?.dataset.value);
+    if (id !== null && event.button === 0) sessions.readAhead(id);
   }
 
   /** What was written, the words found in it apart. */
@@ -327,62 +351,8 @@
     />
     <span class="sr-only" aria-live="polite">{t(SCOPE_LABEL[scope])}</span>
   </div>
-  <PickList.List max={null} inset>
-    {#if chatsGroup}
-      <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
-        {#if !app.chatsRead}
-          {#if app.loading}
-            <PickList.Loading />
-          {:else}
-            <PickList.Failed value="retry:chats" text={t('inbox.failed')} onretry={() => void readAgain()} />
-          {/if}
-        {/if}
-        {#each shownTitled as { item, match, hit } (item.session.id)}
-          {#if hit}
-            <PickList.Item
-              value="chat:{item.session.id}"
-              label={chatTitle(item)}
-              {match}
-              sub={said(hit)}
-              onselect={() => openMessage({ item, hit })}
-            >
-              {#snippet leading()}{@render state(item)}{/snippet}
-              {#snippet right()}{@render facts(item)}{/snippet}
-            </PickList.Item>
-          {:else}
-            <PickList.Item
-              value="chat:{item.session.id}"
-              label={chatTitle(item)}
-              {match}
-              onselect={() => openChat(item)}
-            >
-              {#snippet leading()}{@render state(item)}{/snippet}
-              {#snippet right()}{@render facts(item)}{/snippet}
-            </PickList.Item>
-          {/if}
-        {/each}
-        {#each shownWritten as row (row.item.session.id)}
-          <PickList.Item
-            value="message:{row.item.session.id}"
-            label={chatTitle(row.item)}
-            sub={said(row.hit)}
-            onselect={() => openMessage(row)}
-          >
-            {#snippet leading()}{@render state(row.item)}{/snippet}
-            {#snippet right()}{@render facts(row.item)}{/snippet}
-          </PickList.Item>
-        {/each}
-        {#if messages.failed}
-          <PickList.Failed
-            value="retry:messages"
-            text={t('shell.search.messagesFailed')}
-            onretry={() => messages.retry()}
-          />
-        {/if}
-        {#if moreChats}{@render more('chats')}{/if}
-      </PickList.Group>
-    {/if}
-    {#if filesGroup && !filesLast}{@render filesRows()}{/if}
+  <PickList.List max={null} inset onpointerdown={readOnPress}>
+    {#if chatsGroup && chatsFirst}{@render chatGroup()}{/if}
     {#if nothing}<PickList.Empty text={nothingText} shown />{/if}
     {#if shownCommandRows.length > 0}
       <!-- With nothing typed, the first of them, with their keys: what to do next. -->
@@ -424,9 +394,65 @@
         {#if scope === 'all' && settings.length > shownSettings.length}{@render more('settings')}{/if}
       </PickList.Group>
     {/if}
-    {#if (filesGroup || findInFiles) && filesLast}{@render filesRows()}{/if}
+    {#if chatsGroup && !chatsFirst}{@render chatGroup()}{/if}
+    {#if filesGroup || findInFiles}{@render filesRows()}{/if}
   </PickList.List>
 </PickList.Root>
+
+{#snippet chatGroup()}
+  <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
+    {#if !app.chatsRead}
+      {#if app.loading}
+        <PickList.Loading />
+      {:else}
+        <PickList.Failed value="retry:chats" text={t('inbox.failed')} onretry={() => void readAgain()} />
+      {/if}
+    {/if}
+    {#each shownTitled as { item, match, hit } (item.session.id)}
+      {#if hit}
+        <PickList.Item
+          value="chat:{item.session.id}"
+          label={chatTitle(item)}
+          {match}
+          sub={said(hit)}
+          onselect={() => openMessage({ item, hit })}
+        >
+          {#snippet leading()}{@render state(item)}{/snippet}
+          {#snippet right()}{@render facts(item)}{/snippet}
+        </PickList.Item>
+      {:else}
+        <PickList.Item
+          value="chat:{item.session.id}"
+          label={chatTitle(item)}
+          {match}
+          onselect={() => openChat(item)}
+        >
+          {#snippet leading()}{@render state(item)}{/snippet}
+          {#snippet right()}{@render facts(item)}{/snippet}
+        </PickList.Item>
+      {/if}
+    {/each}
+    {#each shownWritten as row (row.item.session.id)}
+      <PickList.Item
+        value="message:{row.item.session.id}"
+        label={chatTitle(row.item)}
+        sub={said(row.hit)}
+        onselect={() => openMessage(row)}
+      >
+        {#snippet leading()}{@render state(row.item)}{/snippet}
+        {#snippet right()}{@render facts(row.item)}{/snippet}
+      </PickList.Item>
+    {/each}
+    {#if messages.failed}
+      <PickList.Failed
+        value="retry:messages"
+        text={t('shell.search.messagesFailed')}
+        onretry={() => messages.retry()}
+      />
+    {/if}
+    {#if moreChats}{@render more('chats')}{/if}
+  </PickList.Group>
+{/snippet}
 
 {#snippet filesRows()}
   <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>

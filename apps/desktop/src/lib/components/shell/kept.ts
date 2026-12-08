@@ -18,6 +18,11 @@ export interface CentreTabs {
   readonly all: readonly TabRef[];
   /** The chat kept behind New chat. */
   readonly keptChat: TabRef | null;
+  /**
+   * The tab whose view stays on screen through the frame of a press that chose another
+   * (CenterArea), mounted where it was though the press took its tab from the strip (the Inbox).
+   */
+  readonly held?: TabRef | null;
 }
 
 export class KeptViews {
@@ -43,7 +48,7 @@ export class KeptViews {
     return ordered;
   }
 
-  #wanted({ active, tabs, all, keptChat }: CentreTabs): TabRef[] {
+  #wanted({ active, tabs, all, keptChat, held = null }: CentreTabs): TabRef[] {
     const open = new Map(all.map((tab) => [tab.id, tab]));
     for (const tab of tabs) open.set(tab.id, tab);
     this.#lately = this.#lately.filter((id) => open.has(id));
@@ -54,6 +59,8 @@ export class KeptViews {
     const here = new Set(own.map((tab) => tab.id));
     const elsewhere = [...kept].filter((id) => !here.has(id)).flatMap((id) => open.get(id) ?? []);
     const out = [...own, ...elsewhere];
-    return keptChat ? [...out, keptChat] : out;
+    if (keptChat) out.push(keptChat);
+    if (held && !out.some((tab) => tab.id === held.id)) out.push(held);
+    return out;
   }
 }

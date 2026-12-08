@@ -56,7 +56,7 @@ import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
-import { HomeStore, type StartRequest } from './home.svelte';
+import { HomeStore, titleFrom, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
 import { UsageStore } from './usage.svelte';
 import { SessionView } from './view.svelte';
@@ -107,6 +107,12 @@ export class LiveSession {
   replaying = false;
   /** Its stored events were read: what the view shows is all there is. */
   loaded = $state(false);
+  /**
+   * Its dock knows whether a card stands in the composer's place: no replay rebuilt its cards, the
+   * runtime said after it which of them are still open, or it is late to say, and the cards stand as
+   * the replay left them until it does (`CardsStore.settle`, `ANSWER_WAIT_MS`).
+   */
+  cardsKnown = $state(true);
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
   lastSeq = 0;
   /**
@@ -259,6 +265,11 @@ export interface SessionHooks {
   titleOf?(id: SessionId): string;
   /** A new chat started and its first message went out. */
   started?(): void;
+  /**
+   * A chat just started from `request` and the list does not have it yet: it stands in the list
+   * until the list is read again, so its view shows at once.
+   */
+  listed?(id: SessionId, request: StartRequest): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
   /**
@@ -290,6 +301,27 @@ const outgoing = (text: string, attachments: readonly DraftAttachment[]): Outgoi
 function keepInDraft(session: LiveSession, text: string): void {
   const draft = session.draft.trimEnd();
   session.draft = draft === '' ? text : `${draft}\n\n${text}`;
+}
+
+/** Between a message that went back to the composer and what was typed after it went. */
+const BACK_GAP = '\n\n';
+
+/**
+ * A refused message goes back into the composer: the draft, or before what was typed while it was on
+ * its way (New chat's first message too, whose chat takes keys as soon as it shows). One of files
+ * alone has no words to put back: the draft stays as it is, with no gap before it.
+ */
+function putBack(session: LiveSession, text: string): void {
+  if (text.trim() === '') return;
+  const typed = session.draft.trimStart();
+  session.draft = typed === '' ? text : `${text}${BACK_GAP}${typed}`;
+}
+
+/** The draft without the message `putBack` put before it; null: it is not there as it was put. */
+function withoutPutBack(draft: string, text: string): string | null {
+  if (text.trim() === '') return null;
+  if (draft === text) return '';
+  return draft.startsWith(`${text}${BACK_GAP}`) ? draft.slice(text.length + BACK_GAP.length) : null;
 }
 
 export class SessionsStore {
@@ -336,7 +368,8 @@ export class SessionsStore {
       setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
       action: (session, action, run) => this.#action(session, action, run),
       control: (session, action, run) => this.#control(session, action, run),
-      send: (session, text, attachments) => this.#send(session, text, attachments),
+      send: (session, text, attachments, via = 'send') =>
+        this.#send(session, text, attachments, via === 'command' ? 'retry' : 'send'),
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
@@ -547,6 +580,8 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
+    // The replay rebuilds its cards: which are open is known once the runtime said after it.
+    session.cardsKnown = false;
     // The chips show the stored options at once, before a long replay ends.
     void this.options.loadStored(session);
     // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
@@ -559,6 +594,7 @@ export class SessionsStore {
     if (result.status === 'error') {
       session.attached = false;
       session.replaying = false;
+      session.cardsKnown = true;
       session.attachError = result.error;
       return;
     }
@@ -566,9 +602,16 @@ export class SessionsStore {
     if (marker) return;
     session.running = result.data;
     session.loaded = true;
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded', true);
-    await this.refreshCards(id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    await this.cards.settle(session);
+  }
+
+  /**
+   * The user is about to open a chat (a press on its row, a row of Search highlighted a moment): its
+   * stored events are read now, so it is there when it opens. Reads only; nothing reaches the CLI.
+   */
+  readAhead(id: SessionId): void {
+    if (this.available && this.live.get(id)?.attached !== true) void this.open(id);
   }
 
   /**
@@ -615,9 +658,8 @@ export class SessionsStore {
       (session.state === 'starting' || session.state === 'working' || session.state === 'needsYou')
     )
       this.#setState(session, 'exited', null, e.ts);
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded');
-    void this.refreshCards(session.id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    void this.cards.settle(session);
   }
 
   /** Enter in the composer: the draft and its attachments go to the CLI. */
@@ -627,14 +669,19 @@ export class SessionsStore {
     const text = session.draft;
     const attachments = session.attachments;
     if (text.trim() === '' && attachments.length === 0) return false;
+    // The box clears; a refused send puts the text back.
+    session.draft = '';
     return this.#send(session, text, attachments);
   }
 
   /**
-   * Sends one message: the composer's draft (`send`), the user's last message again (`retry`,
-   * which never touches the draft), or a text the user typed elsewhere (`kept`: a plan card's
-   * feedback, which has no other place; one that cannot go is kept in the draft). A refusal that
-   * needs the folder's trust opens the trust gate, which continues exactly this send on "Trust".
+   * Sends one message: what the user wrote for it, the composer's draft, New chat's first message or
+   * a fork's (`send`, which goes back before what was typed meanwhile); the user's last message again,
+   * a session command or a message the app wrote for the user's click ("Cancel this schedule")
+   * (`retry`, which never touches the draft but to fill an empty box); or a text the user typed
+   * elsewhere (`kept`: a plan card's feedback, which has no other place; one that cannot go is kept
+   * in the draft). A refusal that needs the folder's trust opens the trust gate, which continues
+   * exactly this send on "Trust": the same text, with the same files.
    */
   async #send(
     session: LiveSession,
@@ -645,12 +692,16 @@ export class SessionsStore {
     session.sending = true;
     session.refusal = null;
     const retry = via !== 'send';
-    /** The text goes back where the user finds it again: to an empty box, or a kept one after the draft. */
+    /**
+     * The text goes back where the user finds it again: a sent one before what was typed meanwhile,
+     * a kept one after the draft, a retried one to an empty box (its message stays in the chat).
+     */
     const giveBack = () => {
       if (via === 'kept') keepInDraft(session, text);
+      else if (via === 'send') putBack(session, text);
       else if (session.draft === '') session.draft = text;
     };
-    // The message shows at once and the box clears; a refused send puts both back.
+    // The message shows at once and its files leave the box; a refused send puts both back.
     // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
       text,
@@ -667,7 +718,6 @@ export class SessionsStore {
       Date.now(),
       session.working,
     );
-    if (!retry && session.draft === text) session.draft = '';
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
     session.parts.view.lastSent = { text, attachments };
     session.parts.view.files.set(local, attachments);
@@ -676,9 +726,11 @@ export class SessionsStore {
       if (result.status === 'error') {
         session.timeline.removeLocal(local);
         if (needsTrust(result.error)) {
-          // The draft stays as the user left it; a send's text goes back to an empty box.
-          if (!retry && session.draft === '') session.draft = text;
-          if (!retry) session.attachments = [...attachments, ...session.attachments];
+          // A send's text and files go back as a refused one's do; "Trust" sends exactly them again.
+          if (!retry) {
+            putBack(session, text);
+            session.attachments = [...attachments, ...session.attachments];
+          }
           const project = this.#hooks.projectOf(session.id);
           if (!project) {
             if (via === 'kept') keepInDraft(session, text);
@@ -695,7 +747,8 @@ export class SessionsStore {
             this.#askTrust(
               project,
               via,
-              () => (retry ? this.#retry(session, text, attachments) : this.send(session.id)),
+              () =>
+                retry ? this.#retry(session, text, attachments) : this.#sendBack(session, text, attachments),
               session.id,
             );
           return false;
@@ -742,6 +795,17 @@ export class SessionsStore {
       return false;
     }
     return keep ? this.#resend(session, text) : this.#send(session, text, [], 'retry');
+  }
+
+  /**
+   * A sent message that went back to the composer for the trust gate goes again on "Trust": exactly
+   * its text, with its files, taken out of the draft where it went back; what was typed after it stays.
+   */
+  async #sendBack(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean> {
+    if (session.sending) return false;
+    const rest = withoutPutBack(session.draft, text);
+    if (rest !== null) session.draft = rest;
+    return this.#send(session, text, attachments);
   }
 
   /** A kept text again (its continuation after the trust gate). */
@@ -1313,15 +1377,8 @@ export class SessionsStore {
    */
   #untitled(session: LiveSession, text: string): void {
     if (session.title || (this.#hooks.titleOf?.(session.id) ?? 'x') !== '') return;
-    const line =
-      text
-        .split(/\r?\n/u)
-        .find((l) => l.trim() !== '')
-        ?.trim() ?? '';
-    if (!line) return;
-    // As the core cuts it (sessions/lifecycle.rs `title_from`).
-    const chars = [...line.replace(/\p{Cc}/gu, '')];
-    const title = chars.slice(0, 80).join('') + ([...line].length > 80 ? '…' : '');
+    const title = titleFrom(text);
+    if (!title) return;
     session.title = title;
     this.#hooks.patchSession(session.id, { title });
   }

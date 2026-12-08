@@ -30,7 +30,7 @@
      an ItemRow (`--row-side`). -->
 <RowFrame
   class={cn(
-    'relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-nav [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
+    'relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-fg [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
     className,
   )}
   style="padding-left: calc(var(--row-side) + {26 * level}px)"

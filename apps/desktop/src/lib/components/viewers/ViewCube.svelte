@@ -59,7 +59,7 @@
     width={SIZE}
     height={SIZE}
     viewBox="0 0 {SIZE} {SIZE}"
-    class="pointer-events-auto cursor-pointer"
+    class="pointer-events-auto"
     aria-hidden="true"
     onpointermove={(e) => (lit = zoneAt(e))}
     onpointerleave={() => (lit = null)}

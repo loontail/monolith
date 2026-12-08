@@ -142,18 +142,82 @@ describe('a row', () => {
     expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
   });
 
-  it('keeps a file’s counts at its edge while its only buttons are out of sight', () => {
+  it('of a changed file is pressed as every row of a list is, and holds its body as a button of its own', () => {
+    const html = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
+    expect(classes(html)).toContain('row-press');
+    expect(tag(html, 'data-row-open')['']).toBe('button');
+  });
+
+  it('keeps a file’s counts at its edge, its extra buttons over its end under the pointer, nothing moving', () => {
     const edit = { label: 'Edit', icon: Plus, onclick: nothing };
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
     const hidden = show(FileRow, { status: 'M', name: 'a.rs', added: 1, extra: edit, onclick: nothing });
     const shown = show(FileRow, { status: 'M', name: 'a.rs', added: 1, action: edit, onclick: nothing });
-    expect(classes(plain, '<button')).toContain('pr-[var(--row-x,13px)]');
-    // At rest as the plain row; the room before its button comes with the button.
-    expect(classes(hidden, '<button')).toContain('pr-[var(--row-x,13px)]');
-    expect(classes(hidden, '<button')).toContain('group-hover/row:pr-1');
+    const both = show(FileRow, {
+      status: 'M',
+      name: 'a.rs',
+      added: 1,
+      action: edit,
+      extra: edit,
+      onclick: nothing,
+    });
+    const end = ['[--end:var(--row-x,13px)]', 'glass:[--end:var(--row-x,14px)]', 'pr-(--end)'];
+    expect(classes(plain, '<button')).toEqual(expect.arrayContaining(end));
+    // As the plain row at rest and under the pointer: no room comes or goes.
+    for (const html of [hidden, both])
+      expect(
+        classes(html, '<button').filter((c) => /(^|:)(w|pr|pl|px)-/u.test(c) && c.includes('hover')),
+      ).toEqual([]);
+    expect(classes(hidden, '<button')).toEqual(expect.arrayContaining(end));
     expect(classes(hidden)).not.toContain('pr-1');
     expect(classes(shown, '<button')).toContain('pr-1');
     expect(classes(shown)).toContain('pr-1');
+    // The extra buttons stand over the row's end, before the action, seen under the pointer and the
+    // keys and clipped away whole at rest (never only made clear); the counts take no room of theirs
+    // and give way to them unseen, the words fade out before them, from as far as they reach, unless
+    // they end before the fade (`data-over-clear`, fadeUnder.dom.test.ts): then they keep their
+    // sharpness, which a mask takes.
+    for (const [html, at, over] of [
+      [hidden, 'right-1', '--over: calc(34px - var(--end));'],
+      [both, 'right-[34px]', '--over: 26px;'],
+    ] as const) {
+      const extras = classes(html, 'absolute');
+      expect(extras).toEqual(
+        expect.arrayContaining([
+          'absolute',
+          at,
+          '[clip-path:inset(50%)]',
+          'group-hover/row:[clip-path:none]',
+          'group-has-focus-visible/row:[clip-path:none]',
+        ]),
+      );
+      expect(extras).not.toContain('opacity-0');
+      expect(classes(html, 'data-row-counts')).toEqual(
+        expect.arrayContaining(['group-hover/row:opacity-0', 'group-has-focus-visible/row:opacity-0']),
+      );
+      expect(classes(html, 'data-row-counts')).not.toContain('text-right');
+      expect(tag(html, 'data-row-counts').style).toBeUndefined();
+      expect(classes(html, 'fade-under')).toEqual(
+        expect.arrayContaining([
+          'not-data-over-clear:group-hover/row:fade-under',
+          'not-data-over-clear:group-has-focus-visible/row:fade-under',
+        ]),
+      );
+      expect(
+        classes(html, 'fade-under').filter(
+          (c) => c.includes('fade-under') && !c.startsWith('not-data-over-clear:'),
+        ),
+      ).toEqual([]);
+      expect(tag(html, 'fade-under').style).toBe(over);
+      // What is measured: the name and the folder in it, not the counts that give way.
+      expect(tag(html, 'data-row-words')['data-row-words']).toBe('');
+      expect(tag(html, 'fade-under')['data-row-words']).toBeUndefined();
+    }
+    expect(classes(plain, 'data-row-counts')).not.toContain('group-hover/row:opacity-0');
+    expect(plain).not.toContain('fade-under');
+    // A row with nothing to count has no counts, as without extra buttons.
+    const bare = show(FileRow, { status: 'A', name: 'a.png', binary: true, extra: edit, onclick: nothing });
+    expect(bare).not.toContain('data-row-counts');
   });
 
   it('shows names as text, whatever they are', () => {
@@ -349,12 +413,12 @@ describe('a changed file', () => {
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
     expect(classes(plain, '<button')).toEqual(
-      expect.arrayContaining(['pl-[var(--row-x,13px)]', 'pr-[var(--row-x,13px)]']),
+      expect.arrayContaining(['pl-[var(--row-x,13px)]', '[--end:var(--row-x,13px)]', 'pr-(--end)']),
     );
     expect(classes(plain)).not.toContain('pr-1');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
     const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
-    expect(classes(acts, '<button')).not.toContain('pr-[var(--row-x,13px)]');
+    expect(classes(acts, '<button')).not.toContain('pr-(--end)');
     expect(classes(acts)).toContain('pr-1');
   });
 });
@@ -443,17 +507,19 @@ describe('a tree row', () => {
   });
 
   it('that is selected has the colour of the text, unless its status or Git gives it another', () => {
-    expect(classes(row({}))).toContain('text-nav');
+    expect(classes(row({}))).toContain('text-fg');
     expect(classes(row({ selected: true }))).toContain('text-fg');
     expect(classes(row({ selected: true, status: 'M' }))).toContain('text-change-mod');
-    expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
+    // What Git ignores is faint, on the chosen plate the secondary: the faintest does not read there.
+    expect(classes(row({ ignored: true }))).toContain('text-faint');
+    expect(classes(row({ selected: true, ignored: true }))).toContain('text-muted');
   });
 
   it('draws its chevron in the colour of a row, not of its status, and dims what Git ignores', () => {
     // The chevron's place is the first span; the icon is its type's picture.
     const chevron = (html: string) => classes(html, '<span');
-    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-nav');
-    expect(chevron(row({ kind: 'folder' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-fg');
+    expect(chevron(row({ kind: 'folder' }))).toContain('text-fg');
     expect(chevron(row({ kind: 'folder', ignored: true }))).toContain('text-faint');
     expect(classes(row({ kind: 'folder', ignored: true }), 'data-file-icon')).toContain('opacity-50');
     expect(classes(row({ kind: 'folder' }), 'data-file-icon')).not.toContain('opacity-50');
@@ -467,7 +533,7 @@ describe('a tree row', () => {
   });
 
   it('draws an icon it is given in the colour of a row', () => {
-    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-nav');
+    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-fg');
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {

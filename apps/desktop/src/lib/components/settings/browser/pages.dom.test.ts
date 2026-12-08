@@ -671,10 +671,10 @@ describe('Settings › Browser', () => {
       await settle();
       const lit = $(`[data-setting-row="${row}"]`);
       light(lit);
-      expect(lit.dataset.lit).toBe('');
+      expect(lit.dataset.sought).toBe('');
       await answer();
       // The same row: it keeps its light, and its control came into it.
-      expect([lit.isConnected, lit.dataset.lit]).toEqual([true, '']);
+      expect([lit.isConnected, lit.dataset.sought]).toEqual([true, '']);
       expect(document.activeElement).toBe($(control));
       await cleanup();
     }

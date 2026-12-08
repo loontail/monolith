@@ -401,7 +401,7 @@
                     {#if !all}
                       <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
                     {:else if group.id === 'tags' && repo.refs?.tagsMore}
-                      <div class="flex h-[30px] items-center pl-2 text-label text-faint">
+                      <div class="flex h-[30px] items-center pl-2 text-label text-muted">
                         {t('git.ref.onlyTags')}
                       </div>
                     {/if}
@@ -421,7 +421,7 @@
       </ContextMenu.Root>
       <!-- Under the list box, which holds options only. -->
       {#if groups.length === 0}
-        <p class="px-2 py-1.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        <p class="px-2 py-1.5 text-row text-muted" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
           <Pressable
             class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
@@ -434,7 +434,7 @@
               <CutText
                 text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
                 tip
-                class="text-label text-faint"
+                class="text-label text-muted"
               />
             </span>
           </Pressable>

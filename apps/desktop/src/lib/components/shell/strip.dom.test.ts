@@ -1,11 +1,13 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
 
@@ -156,6 +158,34 @@ describe('the strip', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('measures a tab whose name changed in the next frame, not in the task that changed it', async () => {
+    const measured = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Range,
+    ) {
+      return new DOMRect(0, 0, 7 * (this.startContainer.textContent?.length ?? 0), 16);
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-tab-name]')) return new DOMRect(0, 0, 252, 20);
+      return new DOMRect(0, 0, this.matches('[data-tab-id]') ? 300 : 0, 32);
+    });
+    try {
+      await settle();
+      measured.mockClear();
+      // The chat in the head gets a short title: the task that says so lays nothing out.
+      app.sessions = [chat('c1', 'p1', { title: 'Map' })];
+      await tick();
+      expect(measured).not.toHaveBeenCalled();
+      expect(tab('chat').style.minWidth).not.toBe('69px');
+      // Its next frame measures it, before it is painted: all of its 21 px name and its own 48.
+      await new Promise((frame) => requestAnimationFrame(frame));
+      await tick();
+      expect(measured).toHaveBeenCalled();
+      expect(tab('chat').style.minWidth).toBe('69px');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe('a tab', () => {
@@ -202,7 +232,9 @@ describe('a tab', () => {
     await settle();
     expect(tab('chat').dataset.tabMark).toBe('limit');
     expect(tab('chat').querySelector('svg.lucide-clock')).not.toBeNull();
-    expect(tab('chat').querySelector('[data-mark="limit"]')?.classList).toContain('text-faint');
+    // Quiet: the secondary tone on the frame, the text's own on the tab on screen.
+    const clock = tab('chat').querySelector('[data-mark="limit"]')?.classList;
+    expect(clock?.contains(tab('chat').hasAttribute('data-on') ? 'text-fg' : 'text-muted')).toBe(true);
     expect(tab('chat').querySelector('[data-mark="failed"]')).toBeNull();
     expect(tab('chat').getAttribute('aria-label')).toMatch(/^Map the runtime, Stopped at its limit until /u);
     // A failure since is a failure: red again.
@@ -223,6 +255,61 @@ describe('a tab', () => {
     await click(tab(b));
     expect(active()).toBe(b);
     expect(ids()).toEqual(['chat', 'git:p1', A, b]);
+  });
+
+  it('is gone to as the mouse’s button goes down, the keys on the tab, and its click does nothing more', async () => {
+    const went = vi.spyOn(layout, 'activate');
+    const pointer = (type: string, more: PointerEventInit = {}) =>
+      new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', ...more });
+    const down = pointer('pointerdown');
+    tab('git:p1').dispatchEvent(down);
+    await settle();
+    expect(active()).toBe('git:p1');
+    expect(focused()).toBe('git:p1');
+    expect(down.defaultPrevented).toBe(true);
+    tab('git:p1').dispatchEvent(pointer('pointerup'));
+    tab('git:p1').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(went).toHaveBeenCalledTimes(1);
+    // A file's text takes the keys once it shows, as after a click.
+    await click(tab(A));
+    expect(active()).toBe(A);
+    expect(editorFocus.take(A)).toBe(true);
+    // Its close mark, a key held and a touch go on the click.
+    went.mockClear();
+    const close = tab('git:p1').querySelector('[data-tab-close]') as HTMLElement;
+    close.dispatchEvent(pointer('pointerdown'));
+    tab('git:p1').dispatchEvent(pointer('pointerdown', { ctrlKey: true }));
+    tab('git:p1').dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }));
+    await settle();
+    expect(went).not.toHaveBeenCalled();
+    tab('git:p1').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(active()).toBe('git:p1');
+    went.mockRestore();
+  });
+
+  it('pressed and dragged moves the tab it went to', async () => {
+    const pointer = (type: string, x: number, buttons: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: x,
+        clientY: 20,
+      });
+    tab(A).dispatchEvent(pointer('pointerdown', 300, 1));
+    await settle();
+    expect(active()).toBe(A);
+    tab(A).dispatchEvent(pointer('pointermove', 330, 1));
+    await settle();
+    expect(all('[data-dragging]').map((el) => el.dataset.tabId)).toEqual([A]);
+    tab(A).dispatchEvent(pointer('pointerup', 330, 0));
+    await settle();
+    expect(all('[data-dragging]')).toHaveLength(0);
   });
 
   it('of the chat renames it in place: a double click or F2, Enter saves, Esc keeps, the keys go back', async () => {

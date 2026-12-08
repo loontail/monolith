@@ -76,10 +76,11 @@ const PLUS_ROW = {
   h: 32,
   radius: 6,
 };
-// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in.
+// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in. Every
+// step is as wide: a step that leads to another never changes its width.
 const PLUS = {
-  'plus-menu': { w: 200, h: 108, radius: 10 },
-  'a row of the + menu': { ...PLUS_ROW, w: 192 },
+  'plus-menu': { w: 330, h: 108, radius: 10 },
+  'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 const PLUS_FILE = {
   'plus-menu': { w: 330, h: 327, radius: 10 },
@@ -88,8 +89,8 @@ const PLUS_FILE = {
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 300, radius: 10 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 292 },
+  'plus-menu': { w: 330, radius: 10 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 322 },
 };
 
 // ---- A strip with more tabs than fit ----
@@ -479,33 +480,59 @@ export const scenes = {
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
-    // A status stands after its title, in one column at the row's end: at rest the account takes no
-    // room (it is only read out); under the pointer it comes after the status, which moves for it.
+    // A status stands after its title, in one column at the row's end: the account takes no room (at
+    // rest it is clipped away whole and only read out, never only made clear, which would draw it in
+    // a layer of its own over a working chat's spinner); under the pointer it stands over the status,
+    // ⋯ before it, over the title's end, which fades there: nothing in the line moves or is cut again.
     const ends = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
       all.map((row) => {
         const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
         const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
-        const account = row.querySelector('[data-account-avatar]');
-        return title && mark && account && title.right <= mark.left && getComputedStyle(account).position === 'absolute'
+        const account = row.querySelector('[data-chat-account]');
+        const style = account && getComputedStyle(account);
+        return title &&
+          mark &&
+          style &&
+          title.right <= mark.left &&
+          style.position === 'absolute' &&
+          style.clipPath !== 'none' &&
+          style.opacity === '1'
           ? Math.round(row.getBoundingClientRect().right - mark.right)
           : null;
       }),
     );
-    same('each status at its row’s end, no account at rest', ends, ends.map(() => ends[0] ?? 0));
+    same(
+      'each status at its row’s end, its account clipped away at rest',
+      ends,
+      ends.map(() => ends[0] ?? 0),
+    );
     if ((ends[0] ?? 99) > 12) throw new Error(`the status stands ${ends[0]} px from its row's end`);
     const withMark = page.locator(`${side} [data-chat-row][data-chat-mark]`).first();
+    /** The title's and the status's boxes, and where the account stands from the status. */
+    const parts = () =>
+      withMark.evaluate((row) => {
+        const box = (el) => {
+          const b = el?.getBoundingClientRect();
+          return b ? [b.left, b.width, b.top, b.height].map((v) => Math.round(v * 4) / 4) : null;
+        };
+        const mark = row.querySelector('[data-mark]');
+        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
+        return {
+          title: box(row.querySelector('[data-tile-title]')),
+          mark: box(mark),
+          row: box(row),
+          account: account && mark ? Math.round(account.left - mark.getBoundingClientRect().left) : null,
+        };
+      });
+    const rest = await parts();
     await withMark.hover();
     await pause(page, 200);
-    same(
-      'under the pointer, the account after the status',
-      await withMark.evaluate((row) => {
-        const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
-        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
-        return mark && account ? Math.round(account.left - mark.left) : null;
-      }),
-      // A 16 px status, then 8 px, as trailing items are apart.
-      24,
-    );
+    const hovered = await parts();
+    same('under the pointer, the account over the status', hovered.account, 0);
+    same('under the pointer, the title, the status and the row as at rest', { ...hovered, account: 0 }, {
+      ...rest,
+      account: 0,
+    });
     await page.mouse.move(0, 0);
   }),
   // The switcher's list: the pinned projects, then the others by use, each once.
@@ -1171,8 +1198,9 @@ export const scenes = {
       const head = await box(page, '[data-tab-head]');
       // As far as items in a head are apart.
       same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
+      // A tab is a row of a list: its tooltip comes once the pointer rested there 750 ms.
       await page.locator('[data-tab-head]').hover();
-      await pause(page, 700);
+      await pause(page, 950);
       same(
         'its tooltip',
         await page.locator('[role="tooltip"]').innerText(),

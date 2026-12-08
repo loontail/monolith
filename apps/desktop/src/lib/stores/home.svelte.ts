@@ -17,6 +17,7 @@
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
+import type { SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import {
   BYPASS_MODE,
@@ -47,8 +48,67 @@ export interface StartRequest {
   handoffFrom?: SessionId | null;
   /** The user turned Bypass on for this chat in its question: it starts with the opt-in. */
   bypass?: boolean;
-  /** The chat exists and its first message went out (the view opens it). */
+  /** The chat exists and its first message is on its way (the view opens it). */
   onStarted?: (id: SessionId) => void;
+}
+
+/** A chat's name from its first message, as the core names it (sessions/lifecycle.rs `title_from`). */
+export function titleFrom(text: string): string {
+  const line =
+    text
+      .split(/\r?\n/u)
+      .find((l) => l.trim() !== '')
+      ?.trim() ?? '';
+  const chars = [...line.replace(/\p{Cc}/gu, '')];
+  return chars.slice(0, 80).join('') + ([...line].length > 80 ? '…' : '');
+}
+
+/** What the list says of a new chat beside its request: its account, its folder, a hand-off's source. */
+export interface StartedFacts {
+  readonly profile: { readonly providerId: string; readonly label: string; readonly color: string } | null;
+  readonly projectPath: string;
+  /** The stored title of the chat a hand-off continues. */
+  readonly sourceTitle?: string | null;
+}
+
+/**
+ * The list's row of chat `id`, just started from `request`, as the core lists it once its first
+ * message went (a hand-off under its source's name, any other chat named by its first line): until
+ * the list is read again.
+ */
+export function startedRow(
+  id: SessionId,
+  request: StartRequest,
+  { profile, projectPath, sourceTitle = null }: StartedFacts,
+  now: number = Date.now(),
+): SessionListItem {
+  return {
+    session: {
+      id,
+      providerId: profile?.providerId ?? 'claude',
+      profileId: request.profileId,
+      projectId: request.projectId,
+      worktreeId: request.worktreeId ?? null,
+      vendorSessions: [],
+      title: request.handoffFrom ? (sourceTitle ?? '') : titleFrom(request.text),
+      status: { state: 'starting' },
+      parentSessionId: request.handoffFrom ?? null,
+      createdAt: now,
+      archived: false,
+      startedIdentity: null,
+      fork: null,
+      moves: [],
+    },
+    projectPath,
+    profileLabel: profile?.label ?? '',
+    profileColor: profile?.color ?? '',
+    lastEventAt: now,
+    openInteractions: 0,
+    runningSubagents: 0,
+    interrupted: false,
+    bypass: request.bypass === true && request.options.permissionMode === BYPASS_MODE,
+    limitStop: null,
+  };
 }
 
 export class HomeStore {
@@ -322,8 +382,12 @@ export class HomeStore {
   }
 
   /**
-   * Starts a chat and sends its first message, both as the result of one click; the refusal is
-   * the caller's (the home composer's line, or the hand-off dialog's).
+   * Starts a chat and sends its first message, both as the result of one click; a refused start is
+   * the caller's (the home composer's line, or the hand-off dialog's). The chat is there as soon as
+   * it exists: its row stands in the list (`listed`) and its view comes (`onStarted`) with the
+   * message in it, while the CLI starts and the message goes. A refused message is the chat's own,
+   * as any send's: its notice in the chat, the text back in its draft, before what was typed there
+   * meanwhile; the trust gate's "Trust" sends exactly it again.
    */
   async launch(request: StartRequest): Promise<Result<SessionId>> {
     const worktreeId = request.worktreeId ?? null;
@@ -356,7 +420,8 @@ export class HomeStore {
     );
     if (result.status === 'error') return result;
     const session = this.#ctx.ensure(result.data.sessionId);
-    // A new chat has nothing stored to read: the view does not wait for a replay.
+    this.#ctx.hooks.listed?.(session.id, request);
+    // A new chat has nothing stored to read, so no card to know: the view does not wait for a replay.
     session.attached = true;
     session.running = true;
     session.loaded = true;
@@ -368,11 +433,14 @@ export class HomeStore {
       session.parts.bypass.restartPending = false;
     }
     if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
-    await this.#ctx.send(session, request.text, request.attachments);
-    await this.#ctx.hooks.reloadSessions();
-    // The project remembers the account now.
-    this.#ctx.hooks.started?.();
+    // The message goes on the same click; it shows in the chat at once, before the CLI is up.
+    const sent = this.#ctx.send(session, request.text, request.attachments);
     request.onStarted?.(session.id);
+    void sent.then(async () => {
+      await this.#ctx.hooks.reloadSessions();
+      // The project remembers the account now.
+      this.#ctx.hooks.started?.();
+    });
     // The worktree's own trust is behind the start: its setup may run now, beside the chat.
     if (result.data.setup) this.#ctx.hooks.setupDue?.(result.data.setup, request.projectId);
     return { status: 'ok', data: session.id };

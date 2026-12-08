@@ -1,14 +1,15 @@
 <script lang="ts">
-  // A row of a pick list, as a menu's row is drawn. What a name hides (a bidi override, a zero-width
-  // character) shows as a token: names come from repositories, folders and pages. One of a list
-  // where several are picked has a box at its start, as `Checkbox` draws it.
+  // A row of a pick list, as a menu's row is drawn, shaded at once when it is pressed. What a name
+  // hides (a bidi override, a zero-width character) shows as a token: names come from repositories,
+  // folders and pages. One of a list where several are picked has a box at its start, as `Checkbox`
+  // draws it.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
   import CutParts from './CutParts.svelte';
   import CutText from './CutText.svelte';
   import { Check, ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
-  import { menuLines, menuSecond, ROW_GAP, rowBox } from './menu/look';
+  import { menuLines, menuSecond, ROW_GAP, rowBox, rowPressed } from './menu/look';
   import { pickOf } from './pick.svelte';
   import type { PickItemProps } from './types';
 
@@ -64,6 +65,7 @@
     ROW_GAP,
     sub && 'py-[7px]',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
+    rowPressed.option,
     muted && 'text-muted aria-selected:text-fg',
     disabled && 'disabled-ink',
   )}
@@ -108,14 +110,14 @@
         <CutText text={visibleText(label)} tip class={mono ? 'font-mono text-code' : undefined} />
       {/if}
       {#if hint || detail || path}<span class="flex min-w-0 flex-1 gap-1 overflow-hidden">
-          {#if hint}<CutText text={visibleText(hint)} tip class="text-faint" />{/if}
+          {#if hint}<CutText text={visibleText(hint)} tip class="text-muted" />{/if}
           {#if detail}<CutText text={visibleText(detail)} tip class="text-muted" />{/if}
           {#if path}<CutText
               text={visibleText(path)}
               tip
               at="start"
               align="start"
-              class="flex-[1_1_0%] text-faint"
+              class="flex-[1_1_0%] text-muted"
             />{/if}
         </span>{/if}
     </span>
@@ -128,7 +130,7 @@
       <CutParts parts={sub} tip class={cn('text-muted', menuSecond)} />
     {/if}
   </span>
-  {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">
+  {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-muted">
       {@render right()}
     </span>{/if}
   {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}

@@ -3,6 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterPaint } from '$lib/afterPaint';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
@@ -100,6 +101,34 @@ describe('a click on the graph', () => {
       await cleanup();
       repo.select({ kind: 'work' });
     }
+  });
+
+  it('selects a commit as the mouse’s button goes down; the click of that press selects nothing more', async () => {
+    await opened(null);
+    const [first, second] = commits();
+    const picked = vi.spyOn(repo, 'select');
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    row(first ?? '').dispatchEvent(down);
+    await settle();
+    expect([repo.selection, pane(), down.defaultPrevented]).toEqual([
+      { kind: 'commit', id: first },
+      'commit',
+      true,
+    ]);
+    // The list's row takes the focus, as the press would have given it.
+    expect(document.activeElement).toBe(row(first ?? ''));
+    row(first ?? '').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(picked).toHaveBeenCalledTimes(1);
+    // With Ctrl, on the click: several.
+    await click(row(second ?? ''), { ctrlKey: true });
+    expect(repo.selection.kind).toBe('commits');
+    picked.mockRestore();
   });
 
   it('on several commits or a stash shows Commit details too', async () => {
@@ -360,6 +389,19 @@ describe('where the column comes from', () => {
     layout.openGit(ATLAS);
     await opened('as left');
     expect([repo.selection, pane()]).toEqual([{ kind: 'work' }, null]);
+  });
+
+  it('a commit opened from another tab shows when the Git tab’s view comes a frame after the press', async () => {
+    await opened(null);
+    const id = commits()[2] ?? '';
+    await cleanup();
+    layout.forceClose([gitId(ATLAS)]);
+    openCommit(ATLAS, repo.id, id);
+    // The centre makes the view of a tab a press chose once the frame of that press is on screen
+    // (CenterArea): the tab mounts then, and takes what it was opened at.
+    await new Promise<void>((done) => afterPaint(done));
+    await opened('as left');
+    expect([repo.selection, pane()]).toEqual([{ kind: 'commit', id }, 'commit']);
   });
 
   it('a file clicked in Files beside Git comes on screen with Files beside it, and stays', async () => {

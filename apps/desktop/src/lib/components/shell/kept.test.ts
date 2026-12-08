@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { TabKind, TabRef } from '$lib/layout/strip';
+import centre from './CenterArea.svelte?raw';
 import { KeptViews } from './kept';
 import { KEPT_VIEWS, TABS } from './registry';
 
@@ -93,6 +94,26 @@ describe('kept views', () => {
     expect(shown).not.toContain('file:1');
   });
 
+  it('keep the view that stays through a press’s frame where it was, its tab gone from the strip', () => {
+    const kept = new KeptViews();
+    const tabs = [chat, git, inbox];
+    kept.shown(git);
+    expect(ids(kept.mounted({ active: inbox, tabs, all: [git], keptChat: null }))).toEqual([
+      'chat',
+      'git:p1',
+      'inbox',
+    ]);
+    // A press chose Git: the Inbox left the strip, its view stays for that frame, in its place.
+    const left = [chat, git];
+    expect(ids(kept.mounted({ active: inbox, tabs: left, all: [git], keptChat: null, held: inbox }))).toEqual(
+      ['chat', 'git:p1', 'inbox'],
+    );
+    expect(ids(kept.mounted({ active: git, tabs: left, all: [git], keptChat: null }))).toEqual([
+      'chat',
+      'git:p1',
+    ]);
+  });
+
   it('keep the chat that headed the set behind New chat', () => {
     const kept = new KeptViews();
     const fresh = tab('new', 'new');
@@ -100,5 +121,15 @@ describe('kept views', () => {
       'new',
       'chat',
     ]);
+  });
+});
+
+describe('a kept view while another tab shows', () => {
+  it('is skipped by the engine (no style, layout or paint), but kept as it was laid out', () => {
+    // Both kinds of view panel take the same classes and are inert; `display: none` would take
+    // their layout and their scroll down with them.
+    expect(centre).toMatch(/const HIDDEN = '[^']*\binvisible\b[^']*\[content-visibility:hidden\][^']*'/u);
+    expect(centre.match(/class=\{cn\('absolute inset-0', !on && HIDDEN\)\}/gu)).toHaveLength(2);
+    expect(centre.match(/inert=\{!on\}/gu)).toHaveLength(2);
   });
 });

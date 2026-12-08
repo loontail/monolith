@@ -2,20 +2,30 @@
 // indent, words of two to eight signs, gaps, columns 50 cells apart). At rest a sign now and then
 // brightens and another changes; under the pointer the signs within its reach brighten, change and
 // step aside, the spaces there show passing signs, and what it passed fades behind it. The page's
-// words and its card stand in a hole the field leaves clear and fades in around. Pure: the view
+// words and its card stand in a hole the field leaves clear and fades in around. Everything it does
+// goes by the time that passed, never by frames: it is drawn at the screen's own rate while the
+// pointer is in, and the light stays with the pointer at any rate. Pure: the view
 // (GlyphField.svelte) draws what `draw` hands it and decides when.
 
 /** A cell of the field, px: one sign is centred in each. */
 export const CELL = { w: 12, h: 20 } as const;
 export const SIGNS = '{}[]()<>/\\=+-*;:._#$&|!?~01aceilmnorstufx';
-/** How often it is drawn, frames a second: at rest, and while the pointer is in or its trail fades. */
-export const FPS = { rest: 15, lively: 30 } as const;
+/** How often it is drawn at rest, frames a second; while the pointer is in or its trail fades, every frame. */
+export const FPS = { rest: 15 } as const;
+/** A frame's time at the old rate the field's numbers were made at, ms: what `step` takes by default. */
+export const FRAME_MS = 1000 / 30;
 /** A cell without a sign. */
 const SPACE = 255;
 /** How far the pointer reaches, px. */
 const REACH = 150;
-/** Signs that change by themselves in a frame. */
-const SWAPS = 6;
+/** The time the light takes to come most of the way to the pointer (1 - 1/e of it), ms. */
+const FOLLOW_MS = 40;
+/** The time the pointer's presence, and a lit sign's light, take to come or go most of the way, ms. */
+const FADE_MS = 540;
+/** Signs that change by themselves, a second. */
+const SWAPS_PER_S = 90;
+/** How often a sign the pointer lights fully changes, a second. */
+const CHANGES_PER_S = 3;
 /** The share of the hole that is clear; the field fades in from there to its edge. */
 const CLEAR = 0.52;
 const TAU = Math.PI * 2;
@@ -55,6 +65,11 @@ export class Field {
   #tx = 0;
   #ty = 0;
   #inside = false;
+  /** What the time since the last step does to a lit sign: what of its light stays, how likely it changes. */
+  #keep = 1;
+  #change = 0;
+  /** Signs owed a change by themselves, a fraction carried to the next step. */
+  #swaps = 0;
   hole: Hole | null = null;
   readonly #rnd: () => number;
 
@@ -116,17 +131,25 @@ export class Field {
     return this.#inside;
   }
 
-  /** The pointer is in, or what it lit still fades: the field is drawn more often. */
+  /** The pointer is in, or what it lit still fades: the field is drawn at every frame. */
   get lively(): boolean {
     return this.#inside || this.on > 0.05;
   }
 
-  /** One frame on: the pointer eases to where it is, and a few signs change. */
-  step(): void {
-    this.px += (this.#tx - this.px) * 0.2;
-    this.py += (this.#ty - this.py) * 0.2;
-    this.on += ((this.#inside ? 1 : 0) - this.on) * 0.06;
-    for (let i = 0; i < SWAPS; i++) {
+  /**
+   * `ms` on: the light eases to where the pointer is, its presence comes or goes, a few signs change;
+   * the next `draw` fades what is lit by as much time.
+   */
+  step(ms = FRAME_MS): void {
+    const dt = Math.max(0, ms);
+    const follow = 1 - Math.exp(-dt / FOLLOW_MS);
+    this.px += (this.#tx - this.px) * follow;
+    this.py += (this.#ty - this.py) * follow;
+    this.on += ((this.#inside ? 1 : 0) - this.on) * (1 - Math.exp(-dt / FADE_MS));
+    this.#keep = Math.exp(-dt / FADE_MS);
+    this.#change = (CHANGES_PER_S * dt) / 1000;
+    this.#swaps += (SWAPS_PER_S * dt) / 1000;
+    for (; this.#swaps >= 1; this.#swaps--) {
       const j = Math.floor(this.#rnd() * this.cells.length);
       if (this.cells[j] !== SPACE) this.cells[j] = this.#sign();
     }
@@ -134,12 +157,17 @@ export class Field {
 
   /**
    * Hands each sign to draw to `paint`, at `t` seconds, `alpha` being the field's own at rest.
-   * Nothing in the clear part of the hole is handed; a sign that would be invisible neither.
+   * Nothing in the clear part of the hole is handed; a sign that would be invisible neither. What is
+   * lit fades by the time of the last `step`, once: drawn again without a step, it stays.
    */
   draw(paint: Paint, t: number, alpha: number): void {
     const { cols, cells, heat, phase, px, py, on, hole } = this;
     const n = cells.length;
     const reach = on > 0.001;
+    const keep = this.#keep;
+    const change = this.#change;
+    this.#keep = 1;
+    this.#change = 0;
     for (let i = 0; i < n; i++) {
       const col = i % cols;
       const x = col * CELL.w + CELL.w / 2;
@@ -159,10 +187,10 @@ export class Field {
       const dy = y - py;
       const d = reach ? Math.sqrt(dx * dx + dy * dy) || 1 : REACH;
       const near = reach ? on * Math.max(0, 1 - d / REACH) : 0;
-      const h = (heat[i] = Math.max(heat[i] * 0.94, near));
+      const h = (heat[i] = Math.max(heat[i] * keep, near));
       const space = cells[i] === SPACE;
       if (space && h < 0.12) continue;
-      if (!space && h > 0.3 && this.#rnd() < h * 0.1) cells[i] = this.#sign();
+      if (!space && h > 0.3 && change > 0 && this.#rnd() < h * change) cells[i] = this.#sign();
       let a: number;
       if (space) a = h * 0.3;
       else {

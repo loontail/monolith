@@ -2,9 +2,10 @@
 // shadow on the frame, the tab on screen a plate on it, the frame's words a step stronger, menus and the
 // floating panel the in-app acrylic (styles/tokens.css, theme.css). The frame is the app's own
 // drawing (lib/frame.ts): nothing of the glass is the system's, so it is the same in an active
-// window and an inactive one, with the system's transparency on or off. It is always drawn but under
-// forced colours, where the system's own colours rule: `data-glass` on the root element, which
-// AppShell keeps from the start.
+// window and an inactive one. Where the system asks for less transparency, the frost, the panes and
+// the scrims stand opaque and nothing blurs (tokens.css). It is always drawn but under forced
+// colours, where the system's own colours rule: `data-glass` on the root element, which AppShell
+// keeps from the start.
 
 /** Whether the glass is drawn: always, but under forced colours. */
 export const glassLook = (forced: boolean): boolean => !forced;

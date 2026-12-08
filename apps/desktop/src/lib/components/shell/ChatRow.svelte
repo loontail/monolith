@@ -2,16 +2,18 @@
   // A chat's tile in the side bar, one line like every other: its title, where the name of its group
   // starts, so every title stands in one column; after it its status, when it has one (a spinner
   // while it works, an amber dot for news for the user, a red one when it failed or a limit stopped
-  // it, which says until when), at the line's end; the letter of its account comes after it under the
-  // pointer, with the keys in the tile and while its menu is open, and takes no room at rest (a
-  // screen reader still reads it).
+  // it, which says until when), at the line's end.
   // A chat that needs the user, or stopped, says why in its tooltip, after its title; answering is
   // the chat's own. A fork stands right under the chat it continues, the fork's sign before its
-  // title. Under the pointer ⋯, its menu (Pin is there), stands before the account, over the status,
-  // which comes back once the pointer leaves; the list's right click opens the same menu. A double click on the tile, F2 or
-  // Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
-  // and the tile is no button while it does. A click opens the chat to write in, as Search does: its
-  // composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
+  // title. Under the pointer, with the keys in the tile and while its menu is open, ⋯ (its menu, Pin
+  // is there) and the letter of its account stand over the line's end, the account over the status,
+  // and the title fades out under them where it reaches them: nothing in the line moves or is cut
+  // again (a screen reader reads the account at rest too). The list's right click opens the same
+  // menu. A double click on the tile, F2 or Rename of its menu rename the chat in place: the title
+  // itself takes the caret (ChatTitleField), and the tile is no button while it does. The mouse opens
+  // the chat as its button goes down (`press-pick.ts`; a touch and the keys on the click), to write
+  // in, as Search does: its composer, or the card in its place, takes the keys. An archived chat's
+  // tile is quieter.
   import { signOf } from '$lib/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
@@ -22,10 +24,13 @@
   import {
     AccountAvatar,
     CutText,
+    FADE_PX,
+    fadeUnder,
     IconButton,
     inlinePlace,
     Menu,
     Pressable,
+    pressPick,
     StateMark,
     Tip,
   } from '$lib/components/ui';
@@ -46,6 +51,20 @@
   /** Each level of forks past the first goes this much further, px; the list stays readable past two. */
   const STEP_PX = 14;
   const MAX_DEPTH = 2;
+
+  /**
+   * The title's end under the menu's button and the account (from 50 px before the tile's end, the
+   * button's 20 px 30 px in), never cut again: it fades out over 16 px before them, 4 px clear of the
+   * button. The title ends 16 px before the tile's end, or 32 before a status (its 16 px and gaps).
+   * A title that ends before the fade starts (`data-over-clear`) stays as sharp as at rest.
+   */
+  const FADE =
+    'not-data-over-clear:mask-r-from-[calc(100%-54px)] not-data-over-clear:mask-r-to-[calc(100%-38px)]';
+  const FADE_BEFORE_STATUS =
+    'not-data-over-clear:mask-r-from-[calc(100%-38px)] not-data-over-clear:mask-r-to-[calc(100%-22px)]';
+  /** How far before the title's end the menu's button stands, px: 34, or 18 before a status. */
+  const MENU_PX = 34;
+  const MENU_BEFORE_STATUS_PX = 18;
 
   /**
    * `stop`: the list's one tab stop. `held`: its chat's menu is open (the list's right click).
@@ -125,8 +144,55 @@
 
   let renaming = $state(false);
   let tile = $state<HTMLElement | null>(null);
-  /** Its menu's button is drawn, over the status before the account (not while the title is renamed). */
+  /** Its menu's button is drawn, before the account over the line's end (not while the title is renamed). */
   let acting = $derived((hot || held || menuOpen) && !renaming);
+
+  // ---- Its menu ----
+
+  /** Its menu was asked for: it is made, and stays while its button shows. */
+  let armed = $state(false);
+  $effect(() => {
+    if (!acting) armed = false;
+  });
+  /** The menu's button that comes in the place of the one asked takes the focus as it comes. */
+  let taking = false;
+
+  /** The keys' click on the menu's button, or a touch's: the menu is made, open. */
+  function arm(): void {
+    taking = true;
+    armed = true;
+    menuOpen = true;
+  }
+
+  /** The mouse opens it as its button goes down, as every menu's button does; a touch on the click. */
+  function armByPress(event: PointerEvent): void {
+    if (event.pointerType === 'touch' || event.button !== 0 || event.ctrlKey) return;
+    // The button that comes in its place takes the focus, before the menu does, which gives it back
+    // there; nothing else moves it.
+    event.preventDefault();
+    arm();
+  }
+
+  /** The menu's own button, as it comes: the focus, where it was asked for. */
+  function takes(el: HTMLElement): void {
+    if (!taking) return;
+    taking = false;
+    el.focus({ preventScroll: true });
+  }
+
+  /**
+   * Whether the title ends before its fade, as the pointer or the keys come to the tile and while its
+   * menu is open (`fadeUnder`).
+   */
+  const fades = fadeUnder(
+    (el) => {
+      const mark = el.querySelector<HTMLElement>('[data-tile-title]');
+      if (!mark) return null;
+      const before = status ? MENU_BEFORE_STATUS_PX : MENU_PX;
+      return { mark, limit: mark.getBoundingClientRect().right - before - FADE_PX };
+    },
+    () => held || menuOpen,
+  );
 
   function rename(): void {
     if (!sessions.available || renaming) return;
@@ -183,10 +249,16 @@
           <ChatTitleField chatId={id} title={sessions.get(id)?.title ?? item.session.title} onend={renamed} />
         </span>
       {:else}
+        <!-- Under the pointer it is not cut again: its end fades under ⋯ and the account. -->
         <CutText
           text={title}
           bind:cut={titleCut}
-          class={cn('flex-1', strong && 'font-medium text-fg', archived && 'text-faint')}
+          class={cn(
+            'flex-1',
+            strong && 'font-medium text-fg',
+            archived && 'text-muted',
+            acting && (status ? FADE_BEFORE_STATUS : FADE),
+          )}
           data-tile-title
         />
         <!-- Why, unseen on the line (its tooltip shows it): a screen reader reads it with the title,
@@ -194,26 +266,30 @@
         {#if reason && reason !== name}<span class="sr-only" data-chat-reason>{reason}</span>{/if}
       {/if}
       <span class="flex shrink-0 items-center gap-2">
-        {#if status || acting}
-          <!-- The status, in one column before the accounts; under the pointer the menu's button
-               stands over it (the title gives way to it where there is none), and it is still
-               read out. -->
+        {#if status}
+          <!-- The status, in one column at the line's end; under the pointer the account stands over
+               it, and it is still read out. -->
           <span class={cn('grid size-4 place-items-center', acting && 'opacity-0')} data-chat-mark-place>
-            {#if status}<StateMark state={status} label={name} />{/if}
+            <StateMark state={status} label={name} />
           </span>
         {/if}
-        <!-- At rest it takes no room (the status ends the line) and is only read out; it comes, and
-             takes its room, with the menu's button: under the pointer, with the keys in the tile,
-             while its menu is open. -->
-        <AccountAvatar
-          letter={accountLetter(item.profileLabel)}
-          color={item.profileColor}
-          {...signOf(accounts.view(item.session.profileId))}
-          size={16}
-          label={item.profileLabel}
-          class={cn(!acting && 'tucked')}
-          data-account-avatar={item.session.profileId}
-        />
+        <!-- No part of the line: it stands over the line's end, at the tile's 8 px end, seen with the
+             menu's button (under the pointer, with the keys in the tile, while its menu is open) and
+             read out at rest too. At rest it is clipped away, not made clear: a clear letter over a
+             working chat's spinner would be drawn in a layer of its own, the tiles under it too. -->
+        <span
+          class={cn('absolute top-[7px] right-2 flex', !acting && '[clip-path:inset(50%)]')}
+          data-chat-account
+        >
+          <AccountAvatar
+            letter={accountLetter(item.profileLabel)}
+            color={item.profileColor}
+            {...signOf(accounts.view(item.session.profileId))}
+            size={16}
+            label={item.profileLabel}
+            data-account-avatar={item.session.profileId}
+          />
+        </span>
       </span>
     </span>
   </span>
@@ -228,6 +304,7 @@
   onfocusin={() => (focused = !returning)}
   onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   data-chat-tile={id}
+  {@attach fades}
 >
   {#if renaming}
     <div class={cn(box, 'row-chosen text-fg')} data-chat-renaming={id} data-chat-mark={row.mark ?? undefined}>
@@ -241,12 +318,8 @@
           inset
           aria-current={selected ? 'page' : undefined}
           tabindex={stop ? 0 : -1}
-          class={cn(
-            box,
-            'row-press',
-            selected ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
-          )}
-          onclick={open}
+          class={cn(box, 'row-press', selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover')}
+          {...pressPick(open)}
           ondblclick={rename}
           {onkeydown}
           data-side-row={row.id}
@@ -260,34 +333,50 @@
       {/snippet}
     </Tip>
   {/if}
-  <!-- The menu, right before the account, centred over the status (8 px before the 16 px account, the
-       tile's 8 px end beyond it): under the pointer, while a key is in the tile, while it is open.
-       Drawn only then (and not while the title is renamed): a list of many tiles has none of their
-       menus. -->
+  <!-- The menu's button, right before the account (8 px before the 16 px account, the tile's 8 px end
+       beyond it), over the line's end: under the pointer, while a key is in the tile, while it is
+       open; not while the title is renamed. The menu itself is made when it is asked for, by a press
+       of the button or its click (the list's right click opens the list's own): a pointer passing
+       down a list of many tiles makes none. -->
   {#if acting}
     <span class="absolute top-[5px] right-[30px] flex" data-chat-actions>
-      <Menu.Root kind="action" bind:open={menuOpen}>
-        <Menu.Trigger>
-          {#snippet child({ props: trigger })}
-            <IconButton
-              {...trigger}
-              size="xs"
-              icon={Ellipsis}
-              label={t('shell.chat.menu')}
-              tabindex={-1}
-              data-chat-menu
+      {#if armed}
+        <Menu.Root kind="action" bind:open={menuOpen}>
+          <Menu.Trigger>
+            {#snippet child({ props: trigger })}
+              <IconButton
+                {...trigger}
+                size="xs"
+                icon={Ellipsis}
+                label={t('shell.chat.menu')}
+                tabindex={-1}
+                {@attach takes}
+                data-chat-menu
+              />
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content align="start" side="right" width={200} label={t('shell.chat.menu')}>
+            <ChatItems
+              chat={item}
+              pinned={row.pinned}
+              fork={row.mark !== 'failed'}
+              close={() => (menuOpen = false)}
             />
-          {/snippet}
-        </Menu.Trigger>
-        <Menu.Content align="start" side="right" width={200} label={t('shell.chat.menu')}>
-          <ChatItems
-            chat={item}
-            pinned={row.pinned}
-            fork={row.mark !== 'failed'}
-            close={() => (menuOpen = false)}
-          />
-        </Menu.Content>
-      </Menu.Root>
+          </Menu.Content>
+        </Menu.Root>
+      {:else}
+        <IconButton
+          size="xs"
+          icon={Ellipsis}
+          label={t('shell.chat.menu')}
+          tabindex={-1}
+          aria-haspopup="menu"
+          aria-expanded="false"
+          onpointerdown={armByPress}
+          onclick={arm}
+          data-chat-menu
+        />
+      {/if}
     </span>
   {/if}
 </div>

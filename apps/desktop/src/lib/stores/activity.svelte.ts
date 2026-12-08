@@ -641,7 +641,8 @@ export class ActivityStore implements SessionPart {
    * to the chat as the user's own, visible in the transcript (queued while a turn runs). No
    * control request cancels a cron or a wakeup; Claude does it, or not, and the job stays listed
    * until the CLI drops it. Only while the chat's process runs (nothing fires without it). It is
-   * asked once until the job is gone, or for CANCEL_ASKED_MS: then the click asks again.
+   * asked once until the job is gone, or for CANCEL_ASKED_MS: then the click asks again. The app
+   * wrote it, so it goes as a session command does: what the user is typing stays as it is.
    */
   async cancelSchedule(session: LiveSession, job: ScheduledJob): Promise<boolean> {
     const ctx = this.#ctx;
@@ -655,7 +656,7 @@ export class ActivityStore implements SessionPart {
     const at = Date.now();
     activity.askedToCancel = published([...activity.askedToCancel, [job.id, at]]);
     setTimeout(() => this.#askedNoMore(activity, job.id, at), CANCEL_ASKED_MS);
-    const sent = await ctx.send(session, message, []);
+    const sent = await ctx.send(session, message, [], 'command');
     if (!sent) this.#askedNoMore(activity, job.id, at);
     return sent;
   }

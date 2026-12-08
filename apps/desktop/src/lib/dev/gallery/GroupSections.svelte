@@ -64,7 +64,7 @@
             aria-selected={branch.state === 'chosen'}
             class={cn(
               'flex min-h-[30px] items-center rounded-sm px-2 text-row select-none row-press',
-              branch.state === 'chosen' ? 'row-chosen text-fg' : 'row-hover text-nav over:text-fg',
+              branch.state === 'chosen' ? 'row-chosen text-fg' : 'row-hover text-fg',
               branch.state === 'keys' && 'focus-cursor',
               branch.name === 'main' && 'font-semibold text-fg',
             )}
@@ -84,7 +84,7 @@
       {@render head(Tag, 'Tags', '24')}
       <div class="mt-0.5 grid max-h-[271px] gap-0.5 overflow-y-auto" {@attach scrollFade} {@attach middle}>
         {#each TAGS as tag (tag)}
-          <div class="flex min-h-[30px] items-center rounded-sm px-2 text-row text-nav row-hover">{tag}</div>
+          <div class="flex min-h-[30px] items-center rounded-sm px-2 text-row text-fg row-hover">{tag}</div>
         {/each}
       </div>
     </div>

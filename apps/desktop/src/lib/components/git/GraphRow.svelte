@@ -9,9 +9,10 @@
   // runs from side to side of its pane (`band-chosen`: under glass the chosen plate over the pane's
   // frost, a line along its top and foot), and nothing more: no colour of its own; the count of the
   // other names and a grey pill take a firmer edge there. One under the pointer has the veil of the
-  // pane's other lists (`row-hover`).
+  // pane's other lists (`row-hover`). The mouse selects it as its button goes down, as a list's row
+  // is selected (`press-pick.ts`); Ctrl and Shift, a touch and a pill on the click.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutParts, CutText, Tip } from '$lib/components/ui';
+  import { CutParts, CutText, pressPick, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
@@ -137,11 +138,12 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    // A click selects it, a double click on a pill checks out: neither selects its words.
-    'row flex h-8 min-w-0 items-center text-row select-none',
+    // A click selects it, a double click on a pill checks out: neither selects its words. Pressed, it
+    // is pressed as every row of a list is; not while a pill in it is.
+    'row flex h-8 min-w-0 items-center text-row select-none row-press',
     selected ? 'band-chosen' : 'row-hover',
   )}
-  {onclick}
+  {...pressPick(onclick)}
   data-git-row={commit?.id ?? 'work'}
   data-git-off={off ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
@@ -213,7 +215,10 @@
           <CutText
             {...props}
             text={shortAge(commit.at, minute.now)}
-            class={cn('px-2 text-right tabular-nums', off ? 'text-disabled' : 'text-faint')}
+            class={cn(
+              'px-2 text-right tabular-nums',
+              off ? 'text-disabled' : selected ? 'text-muted' : 'text-faint',
+            )}
           />
         {/snippet}
       </Tip>
@@ -233,7 +238,10 @@
     </span>
     <span class="shrink-0" style:width="var(--col-author)" data-git-author-cell></span>
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)" data-git-when-cell>
-      <CutText text={t('git.age.now')} class={cn('px-2 text-right', off ? 'text-disabled' : 'text-faint')} />
+      <CutText
+        text={t('git.age.now')}
+        class={cn('px-2 text-right', off ? 'text-disabled' : selected ? 'text-muted' : 'text-faint')}
+      />
     </span>
   {/if}
 </div>
@@ -245,7 +253,7 @@
   .row {
     --row-veil: transparent;
     position: relative;
-    transition-property: color, background-color, border-color, box-shadow, --row-veil;
+    /* What it fades, its own veil too, is the press's rule's (theme.css: it is a `row-press`). */
   }
   .row:hover {
     --row-veil: var(--hover);

@@ -389,13 +389,117 @@ describe('SessionsStore', () => {
     const live = store.get('s1');
     expect(live?.state).toBe('starting');
     expect(live?.timeline.items[0]).toMatchObject({ kind: 'user', text: 'fix the build' });
-    // A new chat has nothing stored to read: a refused first message leaves no "Loading…".
-    expect(live?.loaded).toBe(true);
-    expect(h.reloadSessions).toHaveBeenCalled();
+    // A new chat has nothing stored to read and no card: a refused first message leaves no "Loading…".
+    expect([live?.loaded, live?.cardsKnown]).toEqual([true, true]);
     expect(onStarted).toHaveBeenCalledWith('s1');
+    // The list is read again once the message went.
+    await settle();
+    expect(h.reloadSessions).toHaveBeenCalled();
     // An empty text starts nothing.
     expect(await store.start(request('   '))).toBeNull();
     expect(rt.sessions.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the new chat as soon as it exists, its message in it, while the CLI starts', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const send = vi.fn(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    const { rt } = runtime({ send });
+    const h = { ...hooks(), listed: vi.fn(), started: vi.fn() };
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, h, noFrames);
+    const asked = request('fix the build\nand the tests', { onStarted });
+    expect(await store.start(asked)).toBe('s1');
+    // The chat's row stands in the list and its view comes, the message in it, its send on its way.
+    expect(h.listed).toHaveBeenCalledWith('s1', asked);
+    expect(onStarted).toHaveBeenCalledWith('s1');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.get('s1')?.timeline.items[0]).toMatchObject({
+      kind: 'user',
+      text: 'fix the build\nand the tests',
+    });
+    expect(store.starting).toBe(false);
+    await settle();
+    expect([h.reloadSessions, h.started].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+    answer(ok({ queued: false, held: false, reason: null, itemId: 'u1' }));
+    await settle();
+    expect([h.reloadSessions, h.started].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it('keeps a refused first message in its chat: the notice there, the text back in its draft', async () => {
+    const { rt } = runtime({ send: vi.fn(async () => refused('notSignedIn', 'no sign-in')) });
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request('fix the build', { onStarted }))).toBe('s1');
+    await settle();
+    const live = store.get('s1');
+    expect(onStarted).toHaveBeenCalledWith('s1');
+    expect([live?.refusal?.code, live?.draft, live?.timeline.items.length]).toEqual([
+      'notSignedIn',
+      'fix the build',
+      0,
+    ]);
+    // New chat's own line says nothing: the chat it started says it.
+    expect(store.startError).toBeNull();
+  });
+
+  it('puts a refused first message back before what was typed in its chat while it went', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const send = vi.fn(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    const { rt } = runtime({ send });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request('fix the build', { attachments: [attachment] }))).toBe('s1');
+    // The chat shows while its first message goes; the user types on.
+    store.editDraft('s1', 'and the tests');
+    answer(refused('notSignedIn', 'no sign-in'));
+    await settle();
+    const live = store.get('s1');
+    expect([live?.refusal?.code, live?.draft, live?.attachments, live?.timeline.items.length]).toEqual([
+      'notSignedIn',
+      'fix the build\n\nand the tests',
+      [attachment],
+      0,
+    ]);
+  });
+
+  it('sends exactly a first message refused for trust again on "Trust"; what was typed meanwhile stays', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request('fix the build', { attachments: [attachment] }))).toBe('s1');
+    store.editDraft('s1', 'and the tests');
+    answer(refused('trustRequired'));
+    await settle();
+    const live = store.get('s1');
+    expect(store.trust).toMatchObject({ projectId: 'p1', sessionId: 's1', then: 'send' });
+    // Behind the gate the message is back in the composer, before what was typed.
+    expect([live?.draft, live?.attachments]).toEqual(['fix the build\n\nand the tests', [attachment]]);
+    expect(await store.acceptTrust()).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith('s1', {
+      text: 'fix the build',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
+    expect([live?.draft, live?.attachments]).toEqual(['and the tests', []]);
+    expect(live?.timeline.items.map((i) => (i.kind === 'user' ? i.text : i.kind))).toEqual(['fix the build']);
+  });
+
+  it('keeps a first message refused for trust before what was typed when the gate is cancelled', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.start(request('fix the build'));
+    store.editDraft('s1', 'fix the build');
+    answer(refused('trustRequired'));
+    await settle();
+    store.cancelTrust();
+    expect(store.get('s1')?.draft).toBe('fix the build\n\nfix the build');
+    expect(send).toHaveBeenCalledTimes(1);
+    // Sent from there, it is the whole draft, as any.
+    expect(await store.send('s1')).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('s1', { text: 'fix the build\n\nfix the build', attachments: [] });
+    expect(store.get('s1')?.draft).toBe('');
   });
 
   it('keeps a refused start as the reason, with no chat', async () => {
@@ -544,6 +648,51 @@ describe('SessionsStore', () => {
     expect(live?.attachments).toEqual([attachment]);
     expect(live?.refusal?.code).toBe('bridgeUnavailable');
     expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
+  });
+
+  it('puts nothing before what was typed meanwhile when a send of files alone is refused', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const live = store.get('s1');
+    for (const code of ['profileBusy', 'trustRequired']) {
+      send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+      store.editDraft('s1', '');
+      store.addAttachments('s1', [attachment]);
+      const sent = store.send('s1');
+      // The files went; the user types on.
+      store.editDraft('s1', 'and this one');
+      answer(refused(code));
+      expect(await sent).toBe(false);
+      expect([live?.draft, live?.attachments], code).toEqual(['and this one', [attachment]]);
+      store.removeAttachment('s1', attachment.id);
+    }
+    // Cancel in the trust gate leaves it so.
+    store.cancelTrust();
+    expect(live?.draft).toBe('and this one');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends exactly the files of a send refused for trust again on "Trust"; what was typed stays', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    store.addAttachments('s1', [attachment]);
+    const sent = store.send('s1');
+    store.editDraft('s1', 'and this one');
+    answer(refused('trustRequired'));
+    expect(await sent).toBe(false);
+    await settle();
+    expect(await store.acceptTrust()).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('s1', {
+      text: '',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
+    const live = store.get('s1');
+    expect([live?.draft, live?.attachments]).toEqual(['and this one', []]);
   });
 
   it('marks a chat as running again when a send resumed it', async () => {

@@ -4,7 +4,7 @@
   // is one repository, else the folder it stands in (its whole path in the tooltip; the line stays
   // blank until its repositories are first read, so it never shows the folder first and the branch
   // a moment later), how many chats of the other projects need the user, and the sign that it opens
-  // a list. A click, Enter or Space opens the list of projects under it (SwitchList). The right
+  // a list. A press, Enter or Space opens the list of projects under it (SwitchList). The right
   // click, Shift+F10 and the menu key open the project's menu. The checkout is the Changes panel's:
   // watched while it shows, read as that panel reads it.
   //
@@ -197,12 +197,12 @@
       <CutText text={problem} tip class="text-caption text-error" />
     </span>
   {:else if branch}
-    <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
+    <span class="flex min-w-0 items-center gap-[5px] text-caption text-muted" data-project-branch>
       <Branch size={12} class="shrink-0" />
       <CutText text={branch} tip />
     </span>
   {:else if listed}
-    <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
+    <CutText text={folder} at="start" class="text-caption text-muted" data-project-folder />
   {:else}
     <!-- Not read yet: a line as high, so the name does not move. -->
     <span class="block h-[1lh] text-caption" aria-hidden="true" data-project-unread></span>
@@ -224,7 +224,8 @@
       {#snippet child({ props: menu })}
         <div {...menu} class="flex min-w-0 flex-1">
           <Popover.Root bind:open>
-            <Popover.Trigger disabled={renaming !== null}>
+            <!-- The side bar's arrows go past it, from row to row: Enter and Space open its list. -->
+            <Popover.Trigger disabled={renaming !== null} arrows={false}>
               {#snippet child({ props })}
                 {#if renaming !== null}
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
@@ -281,7 +282,7 @@
                             {id}
                             class={cn(
                               'switch-name grid min-w-0 text-base font-semibold',
-                              project.missing && 'text-faint',
+                              project.missing && 'text-muted',
                             )}
                             data-project-name
                           >

@@ -19,8 +19,9 @@ const COUNTS = {
     of: '[data-measure="git-file"]',
     right: 38,
   },
+  // The row's own first cell: an extra action (Edit) stands over the row's end in a cell of its own.
   'a file’s button': {
-    at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
+    at: '[data-git-pane] [data-measure="git-file"] > [role="gridcell"]:first-child > button',
     pad: '0px 4px 0px 8px',
   },
 };
@@ -2298,7 +2299,7 @@ export const scenes = {
     await pause(page, 200);
     same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
   }),
-  // A pill that does something on a click answers the pointer: the hand, a veil over it.
+  // A pill that does something on a click answers the pointer as a control: the arrow, a veil over it.
   'git-pill-hover': tab('', async (page) => {
     await ready(page);
     const pill = page.locator('[data-git-row]', { hasText: 'One hash function everywhere' }).locator('[data-ref]');
@@ -2309,7 +2310,7 @@ export const scenes = {
       return [style.cursor, style.backgroundImage !== 'none', el.hasAttribute('data-tip')];
     });
     // A tag's name alone: no tooltip repeats it.
-    same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
+    same('the arrow, a veil, no tooltip', look, ['default', true, false]);
   }),
   // In Solo nothing moves: what the branch does not reach is grey, Find's Filters say which.
   'git-solo': refsTab('', async (page) => {
@@ -2652,6 +2653,8 @@ export const scenes = {
           await (shape === 'tree' ? file : file.locator('button').first()).click();
           await page.locator('[data-git-file]').waitFor({ timeout: 10_000 });
           same('the file shows', await file.getAttribute('aria-selected'), 'true');
+          // Measured once the click's press is over: a pressed row is drawn smaller till it is back.
+          await page.waitForFunction(() => !document.querySelector('[data-held], [data-press-layer]'));
           const card = await pane.locator('[data-git-files] [data-card]').boundingBox();
           const box = await file.boundingBox();
           same('across the card', [Math.round(box?.x ?? 0), Math.round(box?.width ?? 0)], [

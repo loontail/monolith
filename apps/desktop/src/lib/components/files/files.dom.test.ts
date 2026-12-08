@@ -137,6 +137,48 @@ describe('the tree by keys', () => {
   });
 });
 
+describe('the tree by the mouse', () => {
+  it('selects a row as the button goes down and opens it on the click; one of several stays with them till then', async () => {
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => ({
+          status: 'ok',
+          data: { entries: [entry('a.rs'), entry('b.rs'), entry('c.rs')], truncated: false },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    const row = (name: string) => $(`[data-file-row="${name}"]`);
+    const opened = (name: string) =>
+      layout.allTabs.some((tab) => tab.kind === 'file' && tab.target?.path === name);
+    const down = () =>
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+    try {
+      row('b.rs').dispatchEvent(down());
+      await settle();
+      expect([[...tree.selected], tree.focused, opened('b.rs')]).toEqual([['b.rs'], 'b.rs', false]);
+      row('b.rs').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await settle();
+      expect(opened('b.rs')).toBe(true);
+      // With Ctrl several; a press on one of them keeps them all, for a drag, till its click.
+      await click(row('c.rs'), { ctrlKey: true });
+      expect([...tree.selected].sort()).toEqual(['b.rs', 'c.rs']);
+      row('b.rs').dispatchEvent(down());
+      await settle();
+      expect([...tree.selected].sort()).toEqual(['b.rs', 'c.rs']);
+      row('b.rs').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await settle();
+      expect([...tree.selected]).toEqual(['b.rs']);
+    } finally {
+      layout.forceClose(layout.allTabs.filter((tab) => tab.kind === 'file').map((tab) => tab.id));
+    }
+  });
+});
+
 describe('the first showing', () => {
   it('waits unseen for its listing and the active file’s folders, then is scrolled once', async () => {
     let answer: () => void = () => {};

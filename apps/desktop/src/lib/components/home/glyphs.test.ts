@@ -102,6 +102,56 @@ describe('the field of signs', () => {
     expect(Math.max(...field.heat)).toBeLessThan(0.12);
   });
 
+  it('moves by the time that passed, the same at any rate of the screen', () => {
+    // A second under the pointer, then half a second after it left: at 30, 60 and 144 frames a
+    // second the light is where the pointer is, as bright, and fades as far.
+    const after = (fps: number) => {
+      const field = made();
+      field.point(100, 100);
+      field.step();
+      field.point(400, 260);
+      for (let i = 0; i < fps; i++) field.step(1000 / fps);
+      const lit = { x: field.px, y: field.py, on: field.on };
+      field.leave();
+      for (let i = 0; i < fps / 2; i++) field.step(1000 / fps);
+      return { ...lit, faded: field.on };
+    };
+    const at30 = after(30);
+    for (const fps of [60, 144]) {
+      const now = after(fps);
+      expect(now.x).toBeCloseTo(at30.x, 3);
+      expect(now.y).toBeCloseTo(at30.y, 3);
+      expect(now.on).toBeCloseTo(at30.on, 3);
+      expect(now.faded).toBeCloseTo(at30.faded, 3);
+    }
+    // A tenth of a second after the pointer moved, the light has come more than nine tenths of the way.
+    const field = made();
+    field.point(100, 100);
+    field.step();
+    field.point(400, 260);
+    for (let i = 0; i < 6; i++) field.step(1000 / 60);
+    expect(Math.hypot(400 - field.px, 260 - field.py)).toBeLessThan(Math.hypot(300, 160) / 10);
+  });
+
+  it('changes as many signs by itself a second at any rate, and fades what is lit by time only', () => {
+    const swapped = (fps: number) => {
+      const field = made();
+      const before = [...field.cells];
+      for (let i = 0; i < fps * 4; i++) field.step(1000 / fps);
+      return before.filter((c, i) => c !== field.cells[i]).length;
+    };
+    const [slow, fast] = [swapped(15), swapped(120)];
+    expect(Math.abs(slow - fast)).toBeLessThan(slow * 0.25);
+    // Drawn again with no time gone, nothing fades.
+    const field = made();
+    field.point(300, 200);
+    for (let i = 0; i < 40; i++) field.step();
+    drawn(field);
+    const lit = Math.max(...field.heat);
+    drawn(field);
+    expect(Math.max(...field.heat)).toBe(lit);
+  });
+
   it('is at rest for a still frame', () => {
     const field = made();
     field.point(300, 200);

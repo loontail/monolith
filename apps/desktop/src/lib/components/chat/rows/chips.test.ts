@@ -159,7 +159,12 @@ describe('a skill’s step says where the skill comes from', () => {
   it('a plugin’s skill, the account’s and one a breakdown reported; none guessed', () => {
     expect(step(call('Skill', 'skill', { skill: 'issue-kit:triage-plus' }))).toContain('(issue-kit)');
     expect(step(call('Skill', 'skill', { skill: 'anthropic-skills:pdf' }))).toContain('(your account)');
-    expect(step(call('Skill', 'skill', { skill: 'review' }))).not.toContain('(');
+    // Nothing in brackets after its name (its markup's classes have some of their own).
+    const words = step(call('Skill', 'skill', { skill: 'review' }))
+      .replace(/<!--[\s\S]*?-->/gu, '')
+      .replace(/<(?:[^>"]|"[^"]*")*>/gu, ' ');
+    expect(words).toContain('review');
+    expect(words).not.toContain('(');
   });
 });
 

@@ -178,8 +178,12 @@ describe('a diff (2.4, 2.7)', () => {
     expect(folds.map((f) => f.dataset.gitFold)).toEqual(['26', '23']);
     const rows = () => Number($('[data-git-diff-rows]').dataset.gitDiffRows);
     const before = rows();
-    // The option is the control: nothing that takes a press stands inside it.
+    // The option is the control: nothing that takes a press stands inside it. The pointer's bar shows
+    // the arrow and answers the press, as a control does.
     expect(all('[role="option"] button, [role="option"] [role="button"]')).toEqual([]);
+    expect(
+      folds.every((f) => f.hasAttribute('data-press') && f.classList.contains('down:veil-pressed')),
+    ).toBe(true);
     await click(folds[0] as HTMLElement);
     expect($('[data-git-fold="26"]').textContent?.trim()).toBe('Hide unchanged lines');
     expect(rows()).toBe(before + 26);

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { DAY } from '$lib/age';
-import { git } from '$lib/git';
+import { git, gitDialogs } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, settle, show } from '../ui/dom';
 import RefsOf from './RefsList.svelte';
@@ -89,6 +89,40 @@ describe('the refs’ groups', () => {
   });
 });
 
+describe('a row pressed with the mouse', () => {
+  const down = () =>
+    new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+  const clickOf = (detail: number) => new MouseEvent('click', { bubbles: true, cancelable: true, detail });
+
+  it('selects its ref as the button goes down; its click selects nothing more', async () => {
+    const repo = await refsOf('ref');
+    const row = all('[data-ref-group="local"] [data-ref-row]').find(
+      (r) => !r.hasAttribute('data-ref-current'),
+    );
+    if (!row) throw new Error('no branch but the one checked out');
+    const shown = vi.spyOn(repo, 'show');
+    row.dispatchEvent(down());
+    await settle();
+    expect(repo.ref).toBe(row.dataset.refRow);
+    expect(row.getAttribute('aria-selected')).toBe('true');
+    row.dispatchEvent(clickOf(1));
+    await settle();
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('that does something does it on the click, as a button does', async () => {
+    await refsOf('ref,git-local');
+    const opened = vi.spyOn(gitDialogs, 'open').mockImplementation(() => {});
+    const row = $('[data-ref-row="addRemote"]');
+    row.dispatchEvent(down());
+    await settle();
+    expect(opened).not.toHaveBeenCalled();
+    row.dispatchEvent(clickOf(1));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a stash’s row', () => {
   it('says how old it is, quietly, so two with the same message are told apart', async () => {
     const repo = await refsOf('ref');
@@ -105,6 +139,6 @@ describe('a stash’s row', () => {
     ]);
     const ages = rows.map((r) => r.querySelector<HTMLElement>('[data-ref-age]'));
     expect(ages.map((a) => a?.textContent?.trim())).toEqual(['2 h', '3 d']);
-    expect(ages.every((a) => a?.classList.contains('text-faint'))).toBe(true);
+    expect(ages.every((a) => a?.classList.contains('text-muted'))).toBe(true);
   });
 });

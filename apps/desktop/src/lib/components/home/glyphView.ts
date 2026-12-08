@@ -1,13 +1,15 @@
 // The field of signs (glyphs.ts) on a canvas under New chat's page (glyphPaint.ts draws it). One
-// loop: a timer waits out the frame's gap and the frame after it draws, so the page is not woken at
-// every refresh of the screen; 15 frames a second at rest, 30 while the pointer is in or its trail
-// fades. It runs only while the field is on screen (in view, the window not hidden or minimized) and
-// the window has the focus or the pointer is over it; for a user who prefers less motion it is one
-// still frame, drawn again when its size, the hole or the colour changes. The pointer is read from
-// the page around it (the canvas takes no input). The canvas has the screen's density, capped; the
-// colour is the theme's text, read again when <html> changes (the theme, the text size). Nothing
-// in the loop reads the layout.
+// loop: at rest a timer waits out the frame's gap and the frame after it draws, 15 frames a second,
+// so the page is not woken at every refresh of the screen; while the pointer is in or its trail
+// fades, every frame of the screen, each moved on by the time since the last, so the light under
+// the pointer keeps up with it. It runs only while the field is on screen (in view, the window not
+// hidden or minimized, no modal dialog over the window) and the window has the focus or the pointer
+// is over it; for a user who prefers less motion it is one still frame, drawn again when its size,
+// the hole or the colour changes. The pointer is read from the page around it (the canvas takes no
+// input). The canvas has the screen's density, capped; the colour is the theme's text, read again
+// when <html> changes (the theme, the text size). Nothing in the loop reads the layout.
 
+import { modalOpen } from '$lib/keys/modal';
 import { Field, FPS, type Hole } from './glyphs';
 import { FONT, painterOf, type Painter } from './glyphPaint';
 
@@ -15,6 +17,8 @@ import { FONT, painterOf, type Painter } from './glyphPaint';
 const MAX_PIXELS = 4_000_000;
 /** The still frame's moment, s. */
 const STILL_T = 20;
+/** The longest step a frame moves the field on, ms: after a pause it takes up where it was. */
+const LONGEST_STEP = 100;
 /** The field's alpha at rest: a touch more on a light ground, where the same alpha reads weaker. */
 const ALPHA = { dark: 0.075, light: 0.1 } as const;
 
@@ -33,6 +37,8 @@ export class GlyphView {
   #seen = true;
   #shown = true;
   #focused = true;
+  /** A modal dialog is over the window: the field is not seen, and what blurs over it need not change. */
+  #covered = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #raf = 0;
   #last = 0;
@@ -89,6 +95,17 @@ export class GlyphView {
     const looked = new MutationObserver(() => this.#restyle());
     looked.observe(document.documentElement, { attributes: true });
     this.#stops.push(() => looked.disconnect());
+    // A modal dialog that comes or goes (every one says so itself, `aria-modal`).
+    const covered = () => this.#set(() => (this.#covered = modalOpen()));
+    const dialogs = new MutationObserver(covered);
+    dialogs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-modal', 'data-state'],
+    });
+    this.#stops.push(() => dialogs.disconnect());
+    covered();
     // The signs' own font, once it is in.
     void document.fonts?.load(FONT).then(() => this.#restyle(true));
     return () => {
@@ -135,13 +152,15 @@ export class GlyphView {
       !this.#still &&
       this.#seen &&
       this.#shown &&
+      !this.#covered &&
       this.#field.w > 0 &&
       (this.#focused || this.#field.lively)
     );
   }
 
+  /** The least time between two frames, ms: none while the pointer is in or its trail fades. */
   #gap(): number {
-    return 1000 / (this.#field.lively ? FPS.lively : FPS.rest);
+    return this.#field.lively ? 0 : 1000 / FPS.rest;
   }
 
   #schedule(): void {
@@ -165,8 +184,10 @@ export class GlyphView {
       return;
     }
     if (window.devicePixelRatio !== this.#density) this.#resize(this.#field.w, this.#field.h);
+    // By the time since the last frame: the same at any rate of the screen.
+    const step = this.#last === 0 ? 0 : Math.min(LONGEST_STEP, now - this.#last);
     this.#last = now;
-    this.#field.step();
+    this.#field.step(step);
     this.#painter?.paint(this.#field, this.#time(now), this.#alpha);
     this.#schedule();
   };

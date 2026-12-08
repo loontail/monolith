@@ -302,9 +302,12 @@ export const scenes = {
   // A row's Edit: not on a clicked row, on the row the keys are on, where Tab reaches it.
   'git-row-edit-keys': tab('', async (page) => {
     const extra = (name) => fileRow(page, 'tab', name).locator('[data-row-extra]');
-    // Out of sight it stands in a place without width.
-    const seen = async (name) =>
-      (await extra(name).evaluate((el) => el.parentElement?.getBoundingClientRect().width ?? 0)) > 0;
+    // Out of sight it stands over the row's end, clipped away whole.
+    const seen = (name) =>
+      extra(name).evaluate((el) => {
+        const style = getComputedStyle(el.closest('[data-row-extras]') ?? el);
+        return style.clipPath === 'none' && Number(style.opacity) > 0;
+      });
     await open(page, 'tab', 'session.rs');
     await page.mouse.move(5, 400);
     same('Edit on the clicked row', await seen('session.rs'), false);

@@ -799,13 +799,15 @@
                         </div>
                       {:else if row.openable}
                         <!-- The row is the option the list's keys open; a button inside an option would be
-                         a control in a control (axe nested-interactive). The pointer opens it here. -->
+                         a control in a control (axe nested-interactive). The pointer opens it here, a
+                         control to it (`data-press`: the arrow, and a veil as it is pressed). -->
                         <div class="border-y border-line">
                           <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
                           <!-- svelte-ignore a11y_no_static_element_interactions (the option is the control) -->
                           <div
-                            class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg"
+                            class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg down:veil-pressed"
                             onclick={() => unfold(row)}
+                            data-press
                             data-git-fold={row.count}
                           >
                             <Maximize2 size={14} />

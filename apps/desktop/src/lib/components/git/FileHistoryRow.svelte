@@ -1,8 +1,9 @@
 <script lang="ts">
   // One commit of a file's history: its lanes with its author's mark (a merge's ring), its subject and
-  // when. The names of branches and tags are the Git tab's, where the row opens the commit. Its
-  // columns are as wide as the table's head says (`--col-<id>`); a node its lanes' column cuts out
-  // stands pinned at the column's edge.
+  // when. The names of branches and tags are the Git tab's, where the row opens the commit, on its
+  // click; pressed, it is pressed as every row of a list is (`row-press`). Its columns are as wide as
+  // the table's head says (`--col-<id>`); a node its lanes' column cuts out stands pinned at the
+  // column's edge.
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
@@ -65,7 +66,7 @@
   role="option"
   tabindex="-1"
   aria-selected={active}
-  class={cn('row flex h-8 min-w-0 items-center text-row', active && 'active')}
+  class={cn('row flex h-8 min-w-0 items-center text-row row-press', active && 'active')}
   {onclick}
   data-git-history-row={row.id}
 >

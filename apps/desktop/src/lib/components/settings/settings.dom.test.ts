@@ -2,7 +2,7 @@
 // closes it, where the focus goes, the row a link opens at, pages that break, the keys that are
 // recorded, and that About asks nobody without a click.
 
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api, bindings, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
@@ -10,6 +10,7 @@ import { ACCOUNT } from '$lib/dev/mocks/reference';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
 import { lspPort } from '$lib/lsp/port';
+import { followPress, LIT_ATTRIBUTE } from '$lib/pressLight';
 import { accountFacts, hitText, projectFacts, settingsIndex } from '$lib/settings/index';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
@@ -31,6 +32,7 @@ import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
 import { $, all, cleanup, click, focused, measureCuts, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
+import { SOUGHT_ATTRIBUTE } from './focus';
 import { entryOf, SETTINGS } from './sections';
 import SettingsWindow from './SettingsWindow.svelte';
 
@@ -136,6 +138,33 @@ describe('the window', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('switch');
   });
 
+  it('switches as the mouse’s button goes down, the focus on the tab, and its click does nothing more', async () => {
+    await page('general');
+    const pick = (event: Event) => {
+      $('[data-section="keyboard"]').dispatchEvent(event);
+      return event;
+    };
+    const down = pick(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+    );
+    await settle();
+    expect([section(), document.activeElement?.getAttribute('data-section')]).toEqual([
+      'keyboard',
+      'keyboard',
+    ]);
+    expect(down.defaultPrevented).toBe(true);
+    // Its click is that press's: the page shown meanwhile stays.
+    ui.showSection('general');
+    await settle();
+    pick(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(section()).toBe('general');
+    // The click of a key does switch.
+    pick(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    await settle();
+    expect(section()).toBe('keyboard');
+  });
+
   it('closes on Esc, the close button and a click outside, and gives the focus back', async () => {
     await page('general');
     await press('Escape');
@@ -192,12 +221,39 @@ describe('the window', () => {
       await page('general', 'checklist');
       await settle();
       expect(row('checklist').contains(document.activeElement)).toBe(true);
-      expect(row('checklist').hasAttribute('data-lit')).toBe(true);
+      expect(row('checklist').hasAttribute(SOUGHT_ATTRIBUTE)).toBe(true);
       expect(ui.settings.focus).toBeNull();
       await vi.advanceTimersByTimeAsync(1300);
-      expect(row('checklist').hasAttribute('data-lit')).toBe(false);
+      expect(row('checklist').hasAttribute(SOUGHT_ATTRIBUTE)).toBe(false);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('paints the row it opens at chosen, never a button the pointer lit and left', async () => {
+    await page('projects');
+    await settle();
+    // What the page paints with the chosen tone: the row it was opened at, by its own marker.
+    const painted = /\[&_\[([\w-]+)\]\]:bg-selected/u.exec($('#settings-page').className)?.[1];
+    expect(painted).toBe(SOUGHT_ATTRIBUTE);
+    // A ghost button under the pointer is lit by lib/pressLight.ts, which keeps its light a moment
+    // after the pointer leaves: never as the row it was opened at.
+    document.documentElement.setAttribute('data-glass', '');
+    const stop = followPress(document.documentElement, () => ({ matches: false }) as MediaQueryList);
+    try {
+      const ghost = $('[data-settings-page] .glass-ghost');
+      ghost.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, isPrimary: true, pointerType: 'mouse', buttons: 0 }),
+      );
+      expect(ghost.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
+      document.body.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, isPrimary: true, pointerType: 'mouse', buttons: 0 }),
+      );
+      expect(ghost.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
+      expect(ghost.matches(`[${painted}], [${painted}] *`)).toBe(false);
+    } finally {
+      stop();
+      document.documentElement.removeAttribute('data-glass');
     }
   });
 
@@ -212,7 +268,7 @@ describe('the window', () => {
       await page('editor', 'terminal-shell');
       await there('[data-setting-row="terminal-shell"]');
       await settle();
-      expect(row('terminal-shell').hasAttribute('data-lit')).toBe(true);
+      expect(row('terminal-shell').hasAttribute(SOUGHT_ATTRIBUTE)).toBe(true);
       expect(row('terminal-shell').contains(document.activeElement)).toBe(false);
       answer({
         shells: [{ kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' }],
@@ -240,6 +296,23 @@ describe('the window', () => {
     const again = all('#settings-page button').find((b) => b.textContent?.trim() === 'Try again');
     await click(again as HTMLElement);
     expect($('#settings-page').textContent).toContain('Shown');
+  });
+
+  it('paints the press that chose a page first: the page that showed stays through its frame', async () => {
+    await page('appearance');
+    await page('general');
+    await settle();
+    const before = $('[data-settings-page]');
+    $('[data-section="appearance"]').dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+    );
+    flushSync();
+    // The row is chosen in that frame; the page it chose, loaded already, comes after it.
+    expect($('[data-section="appearance"]').getAttribute('aria-selected')).toBe('true');
+    expect($('[data-settings-page]')).toBe(before);
+    await settle();
+    expect($('#settings-page h3').textContent).toBe(en['settings.nav.appearance']);
+    expect(all('[data-settings-page]')).toHaveLength(1);
   });
 
   it('leaves the page that shows until the next one is loaded, then shows it at once', async () => {
@@ -945,6 +1018,22 @@ describe('a list and the thing chosen in it', () => {
     expect($('[role="tabpanel"]').contains(document.activeElement)).toBe(true);
     await click($('[data-master-add]'));
     expect(seen.at(-1)).toBe('add');
+  });
+
+  it('chooses a thing as the mouse’s button goes down, the row that adds on the click', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    const down = () =>
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+    tabs()[2]?.dispatchEvent(down());
+    await settle();
+    expect([$('[data-detail-head] h3').textContent, document.activeElement]).toEqual(['Gamma', tabs()[2]]);
+    tabs()[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(seen).toEqual(['select c']);
+    $('[data-master-add]').dispatchEvent(down());
+    await settle();
+    expect(seen).toEqual(['select c']);
   });
 
   it('renames in place with F2: Enter saves, Esc keeps the old name, what is wrong stands below', async () => {

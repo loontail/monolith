@@ -2,7 +2,8 @@
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
   // that pass them (fading out at an edge of their column they go on past), quieter, each as its
   // tone says (`tonesOf`). It is no commit and cannot be selected; under the pointer it has the rows'
-  // veil (`row-hover`) and says Show, and a click shows the run again, grey.
+  // veil (`row-hover`) and says Show, pressed it is pressed as they are (`row-press`), and a click
+  // shows the run again, grey.
   import { CutText } from '$lib/components/ui';
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
@@ -43,7 +44,7 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none row-hover"
+  class="run flex h-8 min-w-0 items-center text-label text-faint select-none row-hover row-press"
   onclick={onshow}
   data-git-gap={count}
 >
@@ -67,14 +68,15 @@
   .lanes {
     transform: translateX(var(--graph-x, 0px));
   }
-  /* A link under the pointer: the whole row is pressed. Until then it takes no room after the count. */
+  /* A link under the pointer: the whole row is pressed. Until then it keeps its room after the count,
+     unseen, so the count is not cut again as the pointer comes. */
   .show {
-    display: none;
+    visibility: hidden;
     color: var(--link);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
   .run:hover .show {
-    display: inline;
+    visibility: visible;
   }
 </style>

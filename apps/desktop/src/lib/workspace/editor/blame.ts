@@ -247,7 +247,7 @@ const theme = EditorView.theme({
     height: '100%',
     paddingRight: `${BAR_PX + BAR_GAP_PX}px`,
     overflow: 'hidden',
-    cursor: 'pointer',
+    cursor: 'default',
   },
   // In the middle of the run's first line, whatever its height.
   '.cm-blameFace': {

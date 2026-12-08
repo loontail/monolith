@@ -54,8 +54,18 @@ export interface SessionsContext {
     action: SessionAction,
     run: () => Promise<Result<T>>,
   ): Promise<Result<T> | null>;
-  /** Sends a message from the user's Enter or click (a refused one goes back to the draft). */
-  send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
+  /**
+   * Sends a message from the user's Enter or click: what the user wrote (`send`, a refused one goes
+   * back to the draft, before what was typed meanwhile), or one the app wrote for the click
+   * (`command`, as a session command goes: the draft stays as it is, a refused one goes only into an
+   * empty box, and the trust gate sends exactly it again).
+   */
+  send(
+    session: LiveSession,
+    text: string,
+    attachments: DraftAttachment[],
+    via?: 'send' | 'command',
+  ): Promise<boolean>;
   /**
    * Opens the trust gate; `resume` runs only on the user's "Trust". With the
    * chat a send or retry continues, the gate also lists its session mods; with a worktree

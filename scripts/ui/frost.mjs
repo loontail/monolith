@@ -5,7 +5,8 @@
 // scroller of a pane is clear and composited, at 100 % too, and a well in the chat is its veil over
 // the frost. The long views of the reference's world, each scrolled a little: the chat with its
 // commands' outputs open, a file of 25,000 lines in the editor, the Git graph and a long folder in
-// the Files tree. scripts/scroll-bench.mjs measures what they cost.
+// the Files tree; and a chat whose column glided as the right panel came and went beside it.
+// scripts/scroll-bench.mjs measures what they cost.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -28,12 +29,13 @@ const fixedPictures = (page) =>
 /**
  * What paints the frame's drawing (its grain) or the panes' sheen but not where it stands on the
  * window: its place (`--frost-x`, `--frost-y`) more than half a pixel off its box, as one that moved
- * with a scroller would be.
+ * with a scroller would be. A view kept behind another tab paints nothing and is not placed.
  */
 const misplaced = (page) =>
   page.evaluate(() => {
     const found = [];
-    for (const el of document.querySelectorAll('[data-island], [data-island] *, [data-side-pane]'))
+    for (const el of document.querySelectorAll('[data-island], [data-island] *, [data-side-pane]')) {
+      if (el.closest('[data-tab-view][inert]')) continue;
       for (const pseudo of [null, '::before']) {
         const style = getComputedStyle(el, pseudo);
         if (pseudo && style.content === 'none') continue;
@@ -46,6 +48,7 @@ const misplaced = (page) =>
         const name = [el.tagName.toLowerCase(), ...[...el.classList].filter((c) => /surface|cm-|overflow/.test(c))];
         found.push(`${name.join('.')}${pseudo ?? ''} at ${box.left},${box.top}, placed at ${x},${y}`);
       }
+    }
     return found;
   });
 
@@ -142,6 +145,21 @@ export const scenes = {
       );
     },
   ),
+  // The right panel opened and closed beside a chat, its column gliding each time: once it stands,
+  // the dock's fade under the composer and every other frost stand on the frame's drawing, where a
+  // glide that drew them aside would have left them.
+  'frost-still-glide': checked('frost-still-glide', 'ref,open:done', async (page, { resize }) => {
+    await page.locator(`${LOG} [data-key]`).first().waitFor({ timeout: 20_000 });
+    await resize(1440, 900);
+    await page.mouse.move(2, 680);
+    await pause(page, 600);
+    for (const what of ['opened', 'closed']) {
+      await page.locator('[data-panel-button="files"]').click();
+      await page.mouse.move(2, 680);
+      await pause(page, 900);
+      same(`the panel ${what}: the frame's drawing painted off its place`, await misplaced(page), []);
+    }
+  }),
   'frost-still-files': still(
     'frost-still-files',
     'ref,open:done,tabs:git=atlas+chat,panel:files,files-many',

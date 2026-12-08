@@ -92,7 +92,7 @@ export const scenes = {
       await page.evaluate(() => {
         const row = document.querySelector('[data-setting-row="terminal-shell"]');
         const tab = document.querySelector('[data-settings] [role="tab"][aria-selected="true"]');
-        return [tab?.textContent?.trim(), row?.contains(document.activeElement), row?.hasAttribute('data-lit')];
+        return [tab?.textContent?.trim(), row?.contains(document.activeElement), row?.hasAttribute('data-sought')];
       }),
       ['Editor and terminal', true, true],
     );

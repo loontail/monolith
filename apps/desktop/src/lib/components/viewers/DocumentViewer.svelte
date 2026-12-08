@@ -211,7 +211,7 @@
           >
             {#each headings as heading (heading.id)}
               <Pressable
-                class="flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-nav over:bg-hover focus-inset"
+                class="flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-fg over:bg-hover focus-inset"
                 style="padding-left: {8 + 15 * heading.depth}px"
                 onclick={() => void go(heading)}
               >
@@ -230,7 +230,7 @@
       {:else}
         <div class="min-h-0 min-w-0 flex-1 overflow-auto" bind:this={page}>
           <div
-            class="mx-auto max-w-[860px] px-8 pt-6 pb-[72px] text-base leading-relaxed text-nav select-text"
+            class="mx-auto max-w-[860px] px-8 pt-6 pb-[72px] text-base leading-relaxed text-fg select-text"
           >
             {#each shown as part (part.index)}
               {@const section = doc.sections[part.index]}

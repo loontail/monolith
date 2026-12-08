@@ -154,7 +154,7 @@
               {@const cell = cells[c]}
               <span
                 class={[
-                  'flex min-w-0 shrink-0 items-center border-l border-line px-2 text-nav select-text',
+                  'flex min-w-0 shrink-0 items-center border-l border-line px-2 text-fg select-text',
                   c === shownWidths.length - 1 && 'border-r',
                   columns[c]?.numeric && 'justify-end tabular-nums',
                 ]}

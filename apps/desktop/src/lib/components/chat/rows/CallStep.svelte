@@ -2,17 +2,27 @@
   // A step of a turn's work on its line (chat/steps.ts says what it says): the sign of its kind on the
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
   // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). Those figures, an
-  // agent's Open and the chevron show under the pointer and while the keys are in the row, and take
-  // no room until then (what the step acted on has the line); the toggle's name says the figures, a
-  // screen reader reads them, the keys reach Open. What needs the eye stands
-  // at rest: who denied it, that it waits, stopped or was interrupted, the commits and pushes it
-  // made, and Run in background while a command or an agent runs. A step that went well has no mark
-  // of its own; one that failed has a red sign that says so (opened, its body says why: a command's
-  // exit code), one that was denied a red sign, one that waits for the user's answer an amber mark.
-  // While it runs a spinner stands for its sign. The whole row opens it in place: under it, right of
-  // the line, what it did (StepBody). A file it names opens from the arrow beside its path; where a
-  // server or an agent comes from is in its tooltip.
-  import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
+  // agent's Open and the chevron show under the pointer and while the keys are in the row, over the
+  // end of its words, which fade out before them where they reach that far; at rest they take no
+  // room and are clipped away, so nothing in the line moves or is cut again as the pointer comes;
+  // the toggle's name says the figures, a screen reader reads them, the keys reach Open. What needs
+  // the eye stands at rest, after them: who denied it, that it waits, stopped or was interrupted, the
+  // commits and pushes it made, and Run in background while a command or an agent runs. A step that
+  // went well has no mark of its own; one that failed has a red sign that says so (opened, its body
+  // says why: a command's exit code), one that was denied a red sign, one that waits for the user's
+  // answer an amber mark. While it runs a spinner stands for its sign. The whole row opens it in
+  // place: under it, right of the line, what it did (StepBody). A file it names opens from the arrow
+  // that shows with its figures; where a server or an agent comes from is in its tooltip.
+  import {
+    FADE_PX,
+    fadeUnder,
+    IconButton,
+    Pressable,
+    Spinner,
+    StateMark,
+    Tag,
+    Tip,
+  } from '$lib/components/ui';
   import { ArrowUpRight, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
@@ -192,12 +202,31 @@
   );
   /**
    * What shows under the pointer and while the keys brought the focus into the row (a touch screen
-   * shows it): at rest it takes no room (what stands before it has the line) and is not seen, but a
-   * screen reader reads it and the keys reach it; shown, it takes its room. A click that opens the
-   * row does not leave it standing. Shown, it stands over the row's press (`untucked` is relative).
+   * shows it): its figures, an agent's Open, the chevron and the arrow to the file it names. It stands
+   * over the end of the line's words, out of the line, so nothing in it moves or is cut again as it
+   * comes; at rest it is clipped away whole (never only made clear, which would draw it in a layer of
+   * its own over a spinner), still read out and reached by the keys. A click that opens the row does
+   * not leave it standing. Its buttons stand over the row's press (`relative`); its words are under
+   * it, so a click on them opens the row.
    */
   const REVEAL =
-    'tucked group-hover/step:untucked keys:group-focus-within/step:untucked pointer-coarse:untucked';
+    '[clip-path:inset(50%)] group-hover/step:[clip-path:none] keys:group-focus-within/step:[clip-path:none] pointer-coarse:[clip-path:none]';
+  /**
+   * The line's words while that shows over their end: they fade out before it, unless they end
+   * before the fade starts (`data-over-clear`, as the pointer or the keys come to the row): then they
+   * stay as sharp as at rest.
+   */
+  const FADE =
+    'not-data-over-clear:group-hover/step:fade-under not-data-over-clear:keys:group-focus-within/step:fade-under pointer-coarse:fade-under';
+  const fades = fadeUnder((row) => {
+    const mark = row.querySelector<HTMLElement>('[data-step-words]');
+    if (!mark) return null;
+    return {
+      mark,
+      limit: mark.getBoundingClientRect().right - FADE_PX,
+      over: row.querySelector('[data-step-over]'),
+    };
+  });
 
   // ---- What it opens ----
 
@@ -207,6 +236,16 @@
   let named = $derived(paths ? stepFile(step) : null);
   let known = $derived(paths && named ? paths.peek(named.path) : undefined);
   let linked = $derived(named !== null && known !== null && !(known?.isDir ?? false));
+  /** It has something to show under the pointer: the words fade only where something stands. */
+  let figured = $derived(
+    linked ||
+      agent !== null ||
+      (opens && onToggle !== undefined) ||
+      Boolean(counts) ||
+      facts.length > 0 ||
+      (Boolean(answer) && mark !== 'denied') ||
+      Boolean(time),
+  );
   async function openFile(event: MouseEvent): Promise<void> {
     if (!paths || !named) return;
     const options = { ...clickOptions(event), find: named.find };
@@ -228,6 +267,7 @@
   <div
     class="group/step @container/step relative flex min-h-[30px] min-w-0 items-center gap-2.5 pr-1.5 text-row whitespace-nowrap"
     data-step-row
+    {@attach figured && fades}
   >
     {#if opens && onToggle}
       <Tip text={tip} lines>
@@ -263,64 +303,97 @@
         <Icon size={16} />
       {/if}
     </span>
-    <Tip text={opens && onToggle ? '' : tip} lines>
-      {#snippet children({ props })}
-        <span {...props} id="{id}-words" class="flex min-w-0 items-baseline gap-2.5">
-          <span class={cn('shrink-0', mark === 'working' ? 'shimmer' : 'text-fg')}>{words.word}</span>
-          {#if words.target}
-            <VisibleCut
-              text={words.target}
-              at={filed ? 'start' : 'end'}
-              class={cn('text-muted', !prose && 'font-mono text-caption')}
-              data-step-target
-            />
-          {/if}
-          {#if source}
-            <VisibleCut
-              text={source.text}
-              class="shrink-[2] text-label text-faint @max-[420px]/step:hidden"
-              data-step-source
-            />
-          {/if}
+    <!-- The line's room: its words, as wide as it is (`@container`: their 100cqw is the room's width,
+         not their cell's), and over their end what shows under the pointer and the keys, before what
+         stands at rest. While the row opens, a click on the words is the row's: their cell takes
+         none, as it stands over the row's press while it fades them. -->
+    <span class="@container grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center">
+      <span
+        class={cn(
+          'col-start-1 row-start-1 flex min-w-0 items-center self-stretch',
+          figured && FADE,
+          opens && onToggle && 'pointer-events-none',
+        )}
+        data-step-words
+      >
+        <span class="flex w-[100cqw] shrink-0 items-center gap-2.5">
+          <Tip text={opens && onToggle ? '' : tip} lines>
+            {#snippet children({ props })}
+              <span {...props} id="{id}-words" class="flex min-w-0 items-baseline gap-2.5">
+                <span class={cn('shrink-0', mark === 'working' ? 'shimmer' : 'text-fg')}>{words.word}</span>
+                {#if words.target}
+                  <VisibleCut
+                    text={words.target}
+                    at={filed ? 'start' : 'end'}
+                    class={cn('text-muted', !prose && 'font-mono text-caption')}
+                    data-step-target
+                  />
+                {/if}
+                {#if source}
+                  <VisibleCut
+                    text={source.text}
+                    class="shrink-[2] text-label text-faint @max-[420px]/step:hidden"
+                    data-step-source
+                  />
+                {/if}
+              </span>
+            {/snippet}
+          </Tip>
+          <span class="min-w-1.5 flex-1"></span>
         </span>
-      {/snippet}
-    </Tip>
-    <!-- Beside the file it opens, not before the facts: they stand right before the chevron. -->
-    {#if linked}
-      <span class={cn('-ml-1.5 shrink-0', REVEAL)}>
-        <IconButton
-          icon={ArrowUpRight}
-          label={t('work.openFile')}
-          size="sm"
-          onclick={openFile}
-          data-step-file
-        />
       </span>
-    {/if}
-    <span class="min-w-1.5 flex-1"></span>
+      <span class={cn('col-start-2 row-start-1 flex items-center gap-2.5', REVEAL)} data-step-over>
+        <!-- The arrow to the file it names, then the facts right before the chevron. -->
+        {#if linked}
+          <span class="relative -mr-1.5 flex shrink-0">
+            <IconButton
+              icon={ArrowUpRight}
+              label={t('work.openFile')}
+              size="sm"
+              onclick={openFile}
+              data-step-file
+            />
+          </span>
+        {/if}
+        <span
+          id="{id}-facts"
+          class="flex shrink-0 items-center gap-2.5 text-label text-faint tabular-nums"
+          data-step-facts
+        >
+          {#if counts}
+            <span class="flex items-center gap-1">
+              {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
+              {#if counts.removed}<span class="text-change-del">−{counts.removed}</span>{/if}
+            </span>
+          {/if}
+          {#each facts as fact (fact)}<span>{fact}</span>{/each}
+          {#if answer && mark !== 'denied'}
+            <span class="text-muted" data-step-answer={answer}>
+              {t(answer === 'allowOnce' ? 'work.allowedOnce' : 'work.allowedAlways')}
+            </span>
+          {/if}
+          {#if time}<span data-step-time>{time}</span>{/if}
+        </span>
+        {#if agent}
+          <Pressable
+            class="relative -mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg"
+            onclick={openAgent}
+            data-step-agent
+          >
+            <span class="@max-[420px]/step:sr-only">{t('work.taskOpen')}</span><ArrowUpRight size={14} />
+          </Pressable>
+        {/if}
+        {#if opens && onToggle}
+          <span class="flex shrink-0 text-faint" data-step-chevron>
+            <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
+          </span>
+        {/if}
+      </span>
+    </span>
     <!-- Where the row is narrow (the Agents panel) its body says it. -->
     {#if background}<span class="shrink-0 @max-[480px]/step:hidden">
         <Tag text={t('work.inBackground')} />
       </span>{/if}
-    <span
-      id="{id}-facts"
-      class={cn('flex shrink-0 items-center gap-2.5 text-label text-faint tabular-nums', REVEAL)}
-      data-step-facts
-    >
-      {#if counts}
-        <span class="flex items-center gap-1">
-          {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
-          {#if counts.removed}<span class="text-change-del">−{counts.removed}</span>{/if}
-        </span>
-      {/if}
-      {#each facts as fact (fact)}<span>{fact}</span>{/each}
-      {#if answer && mark !== 'denied'}
-        <span class="text-muted" data-step-answer={answer}>
-          {t(answer === 'allowOnce' ? 'work.allowedOnce' : 'work.allowedAlways')}
-        </span>
-      {/if}
-      {#if time}<span data-step-time>{time}</span>{/if}
-    </span>
     {#if says}
       <span id="{id}-says" class="flex shrink-0 items-center gap-2.5 text-label text-faint" data-step-says>
         {#if git.length > 0}<GitChips chips={git} />{/if}
@@ -337,23 +410,6 @@
     {/if}
     {#if session && moves && mark === 'working'}
       <span class="relative"><MoveToBackground {session} call={moves} /></span>
-    {/if}
-    {#if agent}
-      <Pressable
-        class={cn(
-          '-mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg',
-          REVEAL,
-        )}
-        onclick={openAgent}
-        data-step-agent
-      >
-        <span class="@max-[420px]/step:sr-only">{t('work.taskOpen')}</span><ArrowUpRight size={14} />
-      </Pressable>
-    {/if}
-    {#if opens && onToggle}
-      <span class={cn('flex shrink-0 text-faint', REVEAL)} data-step-chevron>
-        <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
-      </span>
     {/if}
   </div>
   {#if open && opens}

@@ -5,6 +5,7 @@
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { followModality } from '$lib/keys/modality';
+  import { quietPageMenu } from '$lib/pageMenu';
   import { followScrollbars } from '$lib/scrollbars';
 
   let { children }: { children: Snippet } = $props();
@@ -13,6 +14,9 @@
   $effect(() => followModality());
   // The scroll bars: one layer over the page, a bar where the user scrolls or the pointer is at an edge.
   $effect(() => followScrollbars());
+  // A right click shows the webview's own menu only where it edits or copies: never Back, Refresh or
+  // Print over the app.
+  $effect(() => quietPageMenu());
 </script>
 
 {@render children()}

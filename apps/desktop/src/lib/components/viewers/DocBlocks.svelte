@@ -61,7 +61,7 @@
     {#if run.href}
       {@const href = run.href}
       <Pressable
-        class={[...look, 'link inline cursor-pointer rounded-xs text-left']}
+        class={[...look, 'link inline rounded-xs text-left']}
         data-tip={href}
         data-tip-side="top"
         data-document-link

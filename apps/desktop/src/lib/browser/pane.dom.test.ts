@@ -1,7 +1,7 @@
-// The pane under what floats over the app: a menu, a popover and
-// a notice are holes in a live page, a dialog and the settings window freeze it, a tooltip is nothing.
-// Without holes every menu and popover freezes it too, and a notice takes its rows. Nothing but the
-// registry is read: a chat that streams beside the page costs the pane nothing.
+// The pane under what floats over the app: a menu, a popover, a notice and a tooltip are holes in a
+// live page, marked as seen through one; a dialog and the settings window freeze it. Without holes
+// every menu and popover freezes it too, a notice takes its rows, and a tooltip is nothing. Nothing but
+// the registry is read: a chat that streams beside the page costs the pane nothing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -14,6 +14,8 @@ import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneHole, type Pa
 const SLOT: Rect = { x: 300, y: 100, width: 800, height: 600 };
 const OVER: Rect = { x: 900, y: 60, width: 344, height: 335 };
 const CARD: Rect = { x: 820, y: 620, width: 280, height: 60 };
+/** Beside the slot: in the side bar. */
+const BESIDE: Rect = { x: 20, y: 300, width: 200, height: 40 };
 
 let places: { rect: PaneRect | null; active: number | null; holes: readonly PaneHole[] }[] = [];
 let shown: (number | null)[] = [];
@@ -32,7 +34,14 @@ beforeEach(async () => {
   cutouts = true;
   // Nothing has a place in happy-dom.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const at = this === slot ? SLOT : this.dataset.overlay === 'notice' ? CARD : OVER;
+    const at =
+      this === slot
+        ? SLOT
+        : 'beside' in this.dataset
+          ? BESIDE
+          : this.dataset.overlay === 'notice'
+            ? CARD
+            : OVER;
     return new DOMRect(at.x, at.y, at.width, at.height);
   });
   // Pictures decode at once, at a size.
@@ -69,16 +78,19 @@ afterEach(async () => {
 
 const last = () => places.at(-1);
 
-/** An element that registers itself as the primitives do. */
-function floating(kind: 'notice' | 'tooltip' | 'menu', radius = 8): () => void {
+/** An element that registers itself as the primitives do; `beside` the slot, not over it. */
+function floating(kind: 'notice' | 'tooltip' | 'menu', radius = 8, beside = false): () => void {
   const el = document.body.appendChild(document.createElement('div'));
   el.dataset.overlay = kind;
+  if (beside) el.dataset.beside = '';
   const remove = overlays.add(el, { kind, radius });
   return () => {
     remove();
     el.remove();
   };
 }
+/** The kinds of what is marked as seen through a hole in the page. */
+const marked = () => all('[data-over-page]').map((el) => el.dataset.overlay);
 
 describe('the pane over a live page', () => {
   it('is live where nothing floats, and says so to the menus', () => {
@@ -173,15 +185,54 @@ describe('the pane over a live page', () => {
     expect(document.documentElement.hasAttribute('data-pane-live')).toBe(false);
   });
 
-  it('gives a notice a hole and knows no tooltip', async () => {
+  it('gives a notice and a tooltip a hole, and marks them as seen through it', async () => {
     const notice = floating('notice');
     const tooltip = floating('tooltip');
     await settle();
     expect(pane.covered).toBe(false);
     expect(captures).toBe(0);
-    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...CARD, radius: 8 }] });
+    expect(last()).toEqual({
+      rect: SLOT,
+      active: 7,
+      holes: [
+        { ...CARD, radius: 8 },
+        { ...OVER, radius: 8 },
+      ],
+    });
+    expect(marked()).toEqual(['notice', 'tooltip']);
     notice();
     tooltip();
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+  });
+
+  it('marks only what floats over the page: one beside it keeps its frost and its motion', async () => {
+    const beside = floating('tooltip', 8, true);
+    const over = floating('menu');
+    await settle();
+    expect(marked()).toEqual(['menu']);
+    over();
+    await settle();
+    expect(marked()).toEqual([]);
+    beside();
+  });
+
+  it('marks nothing over a page that is still, nor when it goes', async () => {
+    const menu = floating('menu');
+    await settle();
+    expect(marked()).toEqual(['menu']);
+    await click('#open-dialog');
+    // The dialog's panel comes once, with its motion and its frost, over the picture.
+    expect(pane.covered).toBe(true);
+    expect(marked()).toEqual([]);
+    await press('Escape');
+    await settle();
+    expect(marked()).toEqual(['menu']);
+    pane.detach(slot);
+    await settle();
+    expect(marked()).toEqual([]);
+    pane.attach(slot, 7);
+    menu();
   });
 
   it('cuts at most eight holes', async () => {
@@ -242,6 +293,15 @@ describe('the pane of an engine without holes', () => {
     expect(captures).toBe(0);
     expect(last()).toEqual({ rect: { ...SLOT, height: CARD.y - SLOT.y }, active: 7, holes: [] });
     notice();
+  });
+
+  it('knows no tooltip: it neither stills the page nor takes its rows', async () => {
+    const tooltip = floating('tooltip');
+    await settle();
+    expect([pane.covered, captures]).toEqual([false, 0]);
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    expect(marked()).toEqual([]);
+    tooltip();
   });
 
   it('takes a new picture when asked while it is covered', async () => {

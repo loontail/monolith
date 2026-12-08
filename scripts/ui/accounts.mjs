@@ -524,7 +524,7 @@ export const scenes = {
     await page.locator('[data-setting-row="look"]').waitFor();
     await pause(page, 200);
     await expectThat(page, 'the card is lit', () =>
-      document.querySelector('[data-setting-row="look"]')?.hasAttribute('data-lit') || 'it is not',
+      document.querySelector('[data-setting-row="look"]')?.hasAttribute('data-sought') || 'it is not',
     );
   }),
   // What is known of the account, under its limits, and where the vendor looks after the rest.

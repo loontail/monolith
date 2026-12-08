@@ -433,15 +433,15 @@ const forcedProblems = (page) =>
           apart('hover', 'pressed');
           apart('chosen', 'pressed');
           if (seen(row('chosen')) !== seen(row('chosen-hover'))) found.push(`${at}: ${kind} chosen changes under the pointer`);
-          // The tab on screen keeps its plate pressed, as pressing it changes nothing: only the light of
-          // the press comes over it.
+          // The tab on screen keeps its plate pressed, as pressing it changes nothing: only the press's
+          // shade comes over it.
           const plate = (el) => {
             const [own, before] = [getComputedStyle(el), getComputedStyle(el, '::before')];
             return `${own.backgroundColor} ${own.boxShadow} ${before.backgroundColor} ${before.boxShadow}`;
           };
           if (kind === 'tab' && row('chosen') && row('chosen-pressed')) {
             if (plate(row('chosen')) !== plate(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
-            if (seen(row('chosen')) === seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen pressed has no light`);
+            if (seen(row('chosen')) === seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen pressed has no shade`);
           }
           if (row('chosen-off')) differ(`${at}: ${kind} chosen, on and off`, row('chosen'), row('chosen-off'), true);
           const keys = row('chosen-keys');

@@ -14,6 +14,10 @@
   });
 
   setPopover({
+    get open() {
+      return open;
+    },
+    show: () => (open = true),
     close: () => (open = false),
     get back() {
       return back;

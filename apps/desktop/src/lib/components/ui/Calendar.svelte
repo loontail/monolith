@@ -296,7 +296,7 @@
           >
             <div
               role="row"
-              class="grid h-[22px] grid-cols-7 items-center text-center text-caption text-faint"
+              class="grid h-[22px] grid-cols-7 items-center text-center text-caption text-muted"
             >
               {#each names as name (name.long)}
                 <span role="columnheader" aria-label={name.long}>{name.short}</span>

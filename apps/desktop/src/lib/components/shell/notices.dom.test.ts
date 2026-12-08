@@ -218,6 +218,46 @@ describe('the stack', () => {
     expect(overlays.list.map((o) => o.kind)).toEqual(['dialog', 'notice']);
   });
 
+  it('stays in the side bar under the command bar, whose light scrim keeps the window in sight', async () => {
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'side' });
+    show(Notices, { place: 'floating' });
+    show(Settling, { log: () => undefined, kind: 'top' });
+    await settle();
+    await click('#opener');
+    await settle();
+    expect($('[data-overlay="dialog"]').hasAttribute('data-command-bar')).toBe(true);
+    expect(shownIn()).toEqual(['side']);
+  });
+
+  it('lifted over a dialog, keeps its width and its left, and comes in only once', async () => {
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'side' });
+    show(Notices, { place: 'floating' });
+    await settle();
+    const fresh = () => $('[data-notice]').classList.contains('animate-in');
+    expect(fresh()).toBe(true);
+    // The side bar's stack: 8 px of its own on both sides of its cards.
+    const side = $('[data-notices="side"]');
+    side.style.padding = '0 8px';
+    vi.spyOn(side, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 400, 236, 100));
+    window.dispatchEvent(new Event('resize'));
+    const dialog = over('dialog');
+    await settle();
+    expect(shownIn()).toEqual(['floating']);
+    const stack = $('[data-notices="floating"]');
+    expect([stack.style.left, stack.style.width]).toEqual(['18px', '220px']);
+    // It moved: it was there already.
+    expect(fresh()).toBe(false);
+    dialog();
+    await settle();
+    expect([shownIn(), fresh()]).toEqual([['side'], false]);
+    // Without a side bar it is the window's own stack.
+    layout.setSideBar(false);
+    await settle();
+    expect([stack.style.left, stack.style.width]).toEqual(['', '320px']);
+  });
+
   it('waits unseen where a dialog leaves no card room beside it', async () => {
     vi.stubGlobal('innerHeight', 560);
     notices.push('error', 'The folder could not be opened');

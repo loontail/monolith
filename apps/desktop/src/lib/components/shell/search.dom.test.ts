@@ -250,6 +250,25 @@ describe('chats', () => {
     expect(sessions.revealing).toEqual({ id: 'c1', target: hits[0] });
   });
 
+  it('are read ahead when a row stays highlighted a moment, or is pressed', async () => {
+    hits = [hit('c2')];
+    const ahead = vi.spyOn(sessions, 'readAhead').mockImplementation(() => {});
+    await open('resize');
+    expect(rows().slice(0, 3)).toEqual(['chat:c1', 'chat:c3', 'message:c2']);
+    await wait(200);
+    expect(ahead.mock.calls).toEqual([['c1']]);
+    // The row the keys stay on.
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await wait(200);
+    expect(ahead.mock.calls.at(-1)).toEqual(['c2']);
+    // A press reads at once, before its click opens the chat; another button's does not.
+    row('chat:c3').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(ahead.mock.calls.at(-1)).toEqual(['c3']);
+    row('chat:c1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+    expect(ahead.mock.calls.at(-1)).toEqual(['c3']);
+  });
+
   it('open in the first tab, an archived one too', async () => {
     await open('old resize');
     await press('Enter');
@@ -354,6 +373,20 @@ describe('files', () => {
       reveal: { line: 42 },
       projectId: 'p1',
     });
+  });
+
+  it('come after what is known as the text is typed, as what was written in the chats does', async () => {
+    // A command matches at once; the messages and the files come from the core a moment later and
+    // stand under it, so its row stays where it is, lit, and Enter runs it.
+    index = { 'root-p1': ['src/inbox.rs'] };
+    hits = [hit('c2')];
+    await open('inbox');
+    expect(groups()).toEqual(['Commands', 'Chats', 'Files']);
+    expect(rows()).toEqual(['command:inbox', 'message:c2', 'file:C:\\src\\p1|src/inbox.rs', 'find']);
+    expect(on()).toBe('command:inbox');
+    // A title that matches brings its chats first.
+    await type('clamp');
+    expect(groups()[0]).toBe('Chats');
   });
 
   it('the last row finds the text in the files', async () => {

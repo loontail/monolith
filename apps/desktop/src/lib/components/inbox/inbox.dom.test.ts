@@ -239,20 +239,49 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
-  it('shows a row’s account letter, with its room, only under the pointer or the keys, its name kept', async () => {
-    await inbox();
+  it('shows a row’s account letter only under the pointer or the keys, over the row’s end, its name kept', async () => {
+    const ids = await inbox();
     const row = $('[data-inbox-row]');
     const account = $('[data-inbox-row] [data-inbox-account]');
-    // At rest out of the line and unseen, but read out: the row's name still says the account.
-    expect(account.className).toMatch(/(?:^|\s)tucked(?:\s|$)/);
-    expect(account.className).toContain('group-hover/inbox:untucked');
-    expect(account.className).toContain('group-focus-visible/inbox:untucked');
-    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|opacity-0)(?:\s|$)/);
+    // No part of the row's line: it stands over its end, so nothing in the row moves or is cut again
+    // as the pointer comes. At rest it is clipped away whole (never only made clear, which would draw
+    // it in a layer of its own), but read out: the row's name still says the account.
+    const classes = account.className.split(' ');
+    for (const cls of [
+      'absolute',
+      'right-(--row-side)',
+      '[clip-path:inset(50%)]',
+      'group-hover/inbox:[clip-path:none]',
+      'group-focus-visible/inbox:[clip-path:none]',
+    ])
+      expect(classes).toContain(cls);
+    expect(account.className).not.toMatch(/(?:^|\s)(?:opacity-0|invisible|hidden|tucked)(?:\s|$)/);
     expect(row.className).toContain('group/inbox');
     expect(account.querySelector('[role="img"]')?.getAttribute('aria-label')).toBeTruthy();
     expect(all('[data-inbox-account]')).toHaveLength(
       all('[data-inbox-row], [data-inbox-run], [data-inbox-chat]').length,
     );
+    // What stands where it shows gives way: the words fade out before it, from as far as it reaches
+    // over them, unless they end before the fade (`data-over-clear`: a mask takes their sharpness);
+    // a working chat's tokens go unseen under it (the scene picks-hover-inbox).
+    const FADES = [
+      'hover:[&_[data-item-text]:not([data-over-clear])]:fade-under',
+      'focus-visible:[&_[data-item-text]:not([data-over-clear])]:fade-under',
+    ];
+    for (const cls of [...FADES, '[--over:20px]']) expect(row.className.split(' ')).toContain(cls);
+    expect(row.className).not.toContain('[&_[data-item-text]]:fade-under');
+    expect(row.querySelector('[data-item-text]')).not.toBeNull();
+    // A working chat with no tokens yet: its words end at the empty value's gap, 10 px under it.
+    const run = $(`[data-inbox-run="${ids.agents}"]`);
+    expect(run.querySelector('[data-value]')?.textContent).toBe('');
+    for (const cls of [...FADES, '[--over:10px]']) expect(run.className.split(' ')).toContain(cls);
+    expect(run.className).not.toContain('[data-value]]:opacity-0');
+    // The pointer and the keys read whether the words reach the fade; the mark goes with them.
+    const words = row.querySelector('[data-item-text]');
+    row.dispatchEvent(new PointerEvent('pointerenter'));
+    expect(words?.hasAttribute('data-over-clear')).toBe(true);
+    row.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(words?.hasAttribute('data-over-clear')).toBe(false);
   });
 
   it('lists what stopped and what finished unread, the most recent first; a row opens its chat', async () => {
@@ -301,6 +330,28 @@ describe('the Inbox', () => {
     app.sessions = [chat('calm', 'p1', {}, 5)];
     await settle();
     expect(all('[data-inbox-group]').map((el) => el.dataset.inboxGroup)).toEqual(['needsYou', 'running']);
+  });
+
+  it('opens a row’s chat as the mouse’s button goes down; its click opens nothing more, a key’s does', async () => {
+    const ids = await inbox();
+    const opened = vi.spyOn(ui, 'openChat');
+    const row = $(`[data-inbox-run="${ids.turn}"]`);
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    row.dispatchEvent(down);
+    await settle();
+    expect([layout.chatId, down.defaultPrevented]).toEqual([ids.turn, true]);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(2);
+    opened.mockRestore();
   });
 
   it('opens the chat of an agent with that agent in the Agents panel', async () => {
