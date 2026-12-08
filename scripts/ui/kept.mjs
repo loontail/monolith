@@ -2,7 +2,11 @@
 // shows it is skipped by the engine (`content-visibility: hidden`: no style, layout or paint of it,
 // at every step of a resize too), and shown again it is as it was left: a long chat at the same row
 // and offset, its windowed list's rows where they belong, and what paints the panes' frost in it at
-// its place on the window (lib/frost.ts places it as it shows, not while it is hidden).
+// its place on the window (lib/frost.ts places it as it shows, not while it is hidden). A view that
+// stays through the frame of a press (`kept-press-frame`): the Git tab, the Inbox's row and a page of
+// Settings, pressed (and Git from the Inbox, whose tab goes as it is left), are chosen in the first
+// frame after the press, the view that showed still there in it as it stood, and the view they chose
+// comes in a frame after it, never one with none.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -45,7 +49,160 @@ const misplaced = (page) =>
     return found;
   });
 
+/**
+ * Presses `press` and reads every frame from the press until `view` shows: whether `chosen` holds,
+ * what `before` and `view` find on screen, and its box. Each read where the frame's callback runs.
+ */
+async function pressFrames(page, { press, chosen, before, view }) {
+  const box = await page.locator(press).first().boundingBox();
+  if (!box) throw new Error(`${press} is not on screen`);
+  await page.mouse.move(box.x + Math.min(40, box.width / 2), box.y + box.height / 2);
+  await pause(page, 300);
+  const frames = page.evaluate(
+    ([chosen, before, view]) =>
+      new Promise((done) => {
+        const shown = (selector) =>
+          [...document.querySelectorAll(selector)].find((el) =>
+            el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }),
+          ) ?? null;
+        const out = [];
+        let down = false;
+        document.addEventListener('pointerdown', () => (down = true), { capture: true, once: true });
+        const look = () => {
+          if (down) {
+            const was = shown(before);
+            const box = was?.getBoundingClientRect();
+            out.push({
+              chosen: document.querySelector(chosen) !== null,
+              before: was ? `${Math.round(box.left)}+${Math.round(box.width)}` : null,
+              view: shown(view) !== null,
+            });
+          }
+          if (out.some((f) => f.view) || out.length > 120) done(out);
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+    [chosen, before, view],
+  );
+  await pause(page, 30);
+  await page.mouse.down();
+  await pause(page, 80);
+  await page.mouse.up();
+  return frames;
+}
+
+/** Where what `selector` finds stands across the window: its left and its width, px. */
+const boxOf = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return `${Math.round(box.left)}+${Math.round(box.width)}`;
+    });
+
+/** What the frames of a press say: chosen at once, the view before it through that frame, then the next. */
+function pressed(frames, stood) {
+  const [first] = frames;
+  return {
+    chosenFirst: first?.chosen ?? false,
+    beforeFirst: first?.before ?? null,
+    viewFirst: first?.view ?? false,
+    viewCame: frames.some((f) => f.view),
+    blank: frames.filter((f) => !f.view && f.before === null).length,
+    stood,
+  };
+}
+
 export const scenes = {
+  // The Git tab (made the first time, shown again the second), the Inbox's row and a page of
+  // Settings, each pressed: the frame of the press paints first.
+  'kept-press-frame': checked('kept-press-frame', 'ref,open:working,tabs:git=atlas+chat,panel:files', async (page) => {
+    await page.locator('[data-tab-strip] [role="tab"]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 1500);
+    const chatView = '[data-tab-view="chat"]';
+    const stood = await boxOf(page, chatView);
+    for (const time of ['first', 'again']) {
+      const frames = await pressFrames(page, {
+        press: '[data-tab-strip] [data-tab-kind="git"]',
+        chosen: '[data-tab-strip] [data-tab-kind="git"][aria-selected="true"]',
+        before: chatView,
+        view: '[data-tab-view^="git"] [data-git-rows] [data-git-row]',
+      });
+      same(`the Git tab pressed, ${time}`, pressed(frames, stood), {
+        chosenFirst: true,
+        beforeFirst: stood,
+        viewFirst: false,
+        viewCame: true,
+        blank: 0,
+        stood,
+      });
+      await page.locator('[data-tab-strip] [data-tab-kind="chat"]').click();
+      await page.mouse.move(2, 600);
+      await pause(page, 600);
+    }
+    // The Inbox, which has no column beside it: the chat stays as it stood while the column goes.
+    const frames = await pressFrames(page, {
+      press: '[data-side-row="inbox"]',
+      chosen: '[data-side-row="inbox"][aria-current="page"]',
+      before: chatView,
+      view: '[data-inbox]',
+    });
+    same('the Inbox’s row pressed', pressed(frames, stood), {
+      chosenFirst: true,
+      beforeFirst: stood,
+      viewFirst: false,
+      viewCame: true,
+      blank: 0,
+      stood,
+    });
+    // Back to Git from the Inbox, whose tab the press takes from the strip: it stays through the frame.
+    await pause(page, 600);
+    const inbox = await boxOf(page, '[data-tab-view="inbox"]');
+    const back = await pressFrames(page, {
+      press: '[data-tab-strip] [data-tab-kind="git"]',
+      chosen: '[data-tab-strip] [data-tab-kind="git"][aria-selected="true"]',
+      before: '[data-tab-view="inbox"]',
+      view: '[data-tab-view^="git"] [data-git-rows] [data-git-row]',
+    });
+    same('the Git tab pressed from the Inbox', pressed(back, inbox), {
+      chosenFirst: true,
+      beforeFirst: inbox,
+      viewFirst: false,
+      viewCame: true,
+      blank: 0,
+      stood: inbox,
+    });
+    // A page of Settings, the window open at another, the page pressed made once before.
+    await page.keyboard.press('Control+Comma');
+    await page.locator('[data-settings-page]').waitFor({ timeout: 10_000 });
+    await pause(page, 600);
+    const at = await page.locator('#settings-page').getAttribute('data-settings-section');
+    const other = at === 'appearance' ? 'general' : 'appearance';
+    for (const id of [other, at]) {
+      await page.locator(`[data-settings] [role="tab"][data-section="${id}"]`).click();
+      await page.locator(`[data-settings-shown="${id}"] [data-settings-page]`).waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+    }
+    const before = `[data-settings-shown="${at}"] [data-settings-page]`;
+    const page0 = await boxOf(page, before);
+    const settings = await pressFrames(page, {
+      press: `[data-settings] [role="tab"][data-section="${other}"]`,
+      chosen: `[data-settings] [role="tab"][data-section="${other}"][aria-selected="true"]`,
+      before,
+      view: `[data-settings-shown="${other}"] [data-settings-page]`,
+    });
+    same('a page of Settings pressed', pressed(settings, page0), {
+      chosenFirst: true,
+      beforeFirst: page0,
+      viewFirst: false,
+      viewCame: true,
+      blank: 0,
+      stood: page0,
+    });
+  }),
+
   // A long chat read halfway, Git shown over it, the window resized meanwhile, the chat shown again.
   'kept-chat': checked('kept-chat', 'ref,chat-long,open:done,tabs:git=atlas+chat', async (page, tools) => {
     const log = page.locator(LOG);

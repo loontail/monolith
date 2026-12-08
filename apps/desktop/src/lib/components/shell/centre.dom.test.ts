@@ -1,11 +1,14 @@
 // The centre when the chats and projects come late: a window whose
 // lists did not load has its tabs; when "Try again" brings them, the tabs come back as they were left
-// in the same update, so the view on screen stays the same one, with its focus.
+// in the same update, so the view on screen stays the same one, with its focus. A tab a press chose
+// shows its view after the frame of the press, the one that showed staying through it.
 
+import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
-import { app, layout } from '$lib/stores';
-import { project } from '$lib/testing';
+import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { app, layout, sessions, ui } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
+import { chat, project } from '$lib/testing';
 import shellSource from './AppShell.svelte?raw';
 import Centre from './fixtures/Centre.svelte';
 
@@ -50,5 +53,35 @@ describe('lists that come after Try again', () => {
 
   it('are followed by the window before it updates, as by the fixture', () => {
     expect(shellSource).toContain('$effect.pre(followLists)');
+  });
+});
+
+describe('a tab chosen', () => {
+  it('shows its view after the frame of the press, the view that showed staying through it', async () => {
+    app.projects = [project('p1', 'atlas')];
+    app.sessions = [chat('a', 'p1', {}, 1)];
+    app.loaded = app.chatsRead = app.projectsRead = true;
+    sessions.live.set('a', new LiveSession('a'));
+    ui.openChat('a', 'p1');
+    show(Centre, {});
+    await settle();
+    const view = $('[data-tab-view="chat"]');
+    expect(view.hasAttribute('inert')).toBe(false);
+    layout.showInbox();
+    flushSync();
+    // The frame of the press: the chat still shows as it was, the Inbox is not made yet.
+    expect(layout.active.kind).toBe('inbox');
+    expect(view.hasAttribute('inert')).toBe(false);
+    expect(all('[data-inbox]')).toHaveLength(0);
+    await settle();
+    expect($('[data-tab-view="inbox"]').hasAttribute('inert')).toBe(false);
+    expect(all('[data-inbox]')).toHaveLength(1);
+    expect(view.hasAttribute('inert')).toBe(true);
+    // A chat's view comes at once: what costs in it comes after its own frame.
+    ui.openChat('a', 'p1');
+    flushSync();
+    expect(view.hasAttribute('inert')).toBe(false);
+    await cleanup();
+    sessions.live.delete('a');
   });
 });

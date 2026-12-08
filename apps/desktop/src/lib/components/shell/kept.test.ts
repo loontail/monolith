@@ -94,6 +94,26 @@ describe('kept views', () => {
     expect(shown).not.toContain('file:1');
   });
 
+  it('keep the view that stays through a press’s frame where it was, its tab gone from the strip', () => {
+    const kept = new KeptViews();
+    const tabs = [chat, git, inbox];
+    kept.shown(git);
+    expect(ids(kept.mounted({ active: inbox, tabs, all: [git], keptChat: null }))).toEqual([
+      'chat',
+      'git:p1',
+      'inbox',
+    ]);
+    // A press chose Git: the Inbox left the strip, its view stays for that frame, in its place.
+    const left = [chat, git];
+    expect(ids(kept.mounted({ active: inbox, tabs: left, all: [git], keptChat: null, held: inbox }))).toEqual(
+      ['chat', 'git:p1', 'inbox'],
+    );
+    expect(ids(kept.mounted({ active: git, tabs: left, all: [git], keptChat: null }))).toEqual([
+      'chat',
+      'git:p1',
+    ]);
+  });
+
   it('keep the chat that headed the set behind New chat', () => {
     const kept = new KeptViews();
     const fresh = tab('new', 'new');
