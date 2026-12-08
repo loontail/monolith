@@ -1,14 +1,14 @@
 <script lang="ts">
   // A thought on the line of opened work: its text set as an answer's is, quieter, with the sign of a
-  // thought beside its first line; under it how long it took and the CLI's estimate of its tokens
-  // ("6s · ≈41 tokens"), both growing while it streams, then Copy: they show under the pointer and
-  // while the keys are in it, on a line of their own that stays at rest too, unseen (the turn's line
-  // says what the turn took), so nothing under it moves as the pointer passes. Its sign
-  // stays while it streams (the turn's line has the spinner, the text its pulse at its end). Without
-  // words (summaries off, or redacted) it is one quiet row that says so, with the same facts at its
-  // right, likewise under the pointer. An agent's
-  // thought (its page in the Agents panel) comes whole and untimed: it says when it came, from the
-  // agent's start, and an estimate of its words instead.
+  // thought beside its first line; how long it took and the CLI's estimate of its tokens ("6s · ≈41
+  // tokens"), both growing while it streams, then Copy: they show under the pointer and while the
+  // keys are in it, over its last line at its end, whose words fade out before them; at rest they
+  // take no room and are clipped away (the turn's line says what the turn took), so the thought never
+  // grows and nothing under it moves as the pointer passes. Its sign stays while it streams (the
+  // turn's line has the spinner, the text its pulse at its end). Without words (summaries off, or
+  // redacted) it is one quiet row that says so, with the same facts over its end, likewise under the
+  // pointer. An agent's thought (its page in the Agents panel) comes whole and untimed: it says when
+  // it came, from the agent's start, and an estimate of its words instead.
   import { CutText } from '$lib/components/ui';
   import { Brain } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -48,6 +48,16 @@
         : formatSpan(Math.max(0, item.startedAt - agentStart));
     return [took, said, at].filter(Boolean).join(' · ');
   });
+
+  /** How wide its facts and Copy stand over its last line, px (`MessageFoot`'s `over`). */
+  let over = $state(0);
+  /**
+   * Its last block while the facts stand over its last line (under the pointer, with the keys in the
+   * thought, on a touch screen): that line's words fade out before them. Its own focus ring is not
+   * faded: it is drawn round the thought, outside what fades.
+   */
+  const FADE =
+    '[--over-h:calc(var(--fs-base)*1.5)] group-hover/message:*:last:fade-under keys:group-focus-within/message:*:last:fade-under pointer-coarse:*:last:fade-under';
 </script>
 
 <StepLine {first} {last}>
@@ -62,8 +72,8 @@
       </span>
       <div class="min-w-0 flex-1">
         <!-- Alt+Up and Alt+Down reach it as they reach a message. -->
-        <div tabindex="-1" data-message data-thought-text>
-          <Markdown blocks={item.blocks} {streaming} class="md-muted" />
+        <div tabindex="-1" data-message data-thought-text style:--over="{over}px">
+          <Markdown blocks={item.blocks} {streaming} class="md-muted {FADE}" />
         </div>
         <MessageFoot
           {meta}
@@ -72,6 +82,7 @@
           copyLabel={t('work.copyThought')}
           compact
           quiet
+          bind:over
         />
       </div>
     </div>
@@ -83,17 +94,30 @@
       <span class="grid size-4 shrink-0 place-items-center text-faint" data-step-sign>
         <Brain size={16} />
       </span>
-      <span class={['shrink-0 text-faint', streaming && 'shimmer']}>{t(verbKey('think', streaming))}</span>
-      {#if !streaming}<CutText text={t('work.thoughtHidden')} class="text-faint" />{/if}
-      <span class="min-w-1.5 flex-1"></span>
-      {#if meta}
+      <!-- The row's room: its words as wide as it is, and its facts over their end under the pointer
+           (`@container`: the words' width is the room's, 100cqw, not their cell's). -->
+      <span class="@container grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center">
         <span
-          class="shrink-0 text-label text-faint tabular-nums opacity-0 group-hover/step:opacity-100 pointer-coarse:opacity-100"
-          data-message-meta
+          class="col-start-1 row-start-1 flex min-w-0 group-hover/step:fade-under pointer-coarse:fade-under"
         >
-          {meta}
+          <span class="flex w-[100cqw] shrink-0 items-center gap-2.5">
+            <span class={['shrink-0 text-faint', streaming && 'shimmer']}>
+              {t(verbKey('think', streaming))}
+            </span>
+            {#if !streaming}<CutText text={t('work.thoughtHidden')} class="text-faint" />{/if}
+            <span class="min-w-1.5 flex-1"></span>
+          </span>
         </span>
-      {/if}
+        {#if meta}
+          <!-- Clipped away until the pointer comes (a touch screen shows it). -->
+          <span
+            class="col-start-2 row-start-1 text-label text-faint tabular-nums [clip-path:inset(50%)] group-hover/step:[clip-path:none] pointer-coarse:[clip-path:none]"
+            data-message-meta
+          >
+            {meta}
+          </span>
+        {/if}
+      </span>
     </div>
   {/if}
 </StepLine>

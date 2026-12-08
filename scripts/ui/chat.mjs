@@ -244,21 +244,54 @@ export const scenes = {
     await pause(page, 400);
     for (const [kind, shown] of await quietParts(page))
       if (shown.some((o) => o !== '0')) throw new Error(`the ${kind} step shows its figures at rest (${shown})`);
-    // A thought's time and Copy are unseen at rest, on the line of 24 px under its text that they keep,
-    // so nothing under the thought moves as the pointer comes.
+    // A thought's time and Copy take no line at rest, no empty band under its text: they stand over
+    // its last line, at its end, clipped away until the pointer or the keys come to it.
     const times = await page.locator(`${LOG} [data-thought] [data-message-meta]`).evaluateAll((els) =>
       els.map((el) => {
         for (let at = el; at && !at.matches('[data-thought]'); at = at.parentElement)
-          if (getComputedStyle(at).opacity === '0') return '0';
+          if (getComputedStyle(at).clipPath !== 'none') return '0';
         return '1';
       }),
     );
     if (times.some((o) => o !== '0')) throw new Error(`a thought shows its time at rest (${times})`);
-    const bands = await page
-      .locator(`${LOG} [data-thought="done"] [data-message-foot]`)
-      .evaluateAll((els) => els.map((el) => [getComputedStyle(el).position, el.getBoundingClientRect().height]));
-    if (bands.some(([p, h]) => p !== 'static' || Math.abs(h - 24) > 0.5))
-      throw new Error(`a thought keeps no line of 24 px under it at rest (${JSON.stringify(bands)})`);
+    /** Each done thought's foot: how it stands, and how far its column reaches under its text, px. */
+    const feet = () =>
+      page.locator(`${LOG} [data-thought="done"] [data-message-foot]`).evaluateAll((els) =>
+        els.map((el) => {
+          const text = el.closest('[data-thought]').querySelector('[data-thought-text]');
+          const [t, c, f] = [text, text.parentElement, el].map((e) => e.getBoundingClientRect());
+          return {
+            position: getComputedStyle(el).position,
+            band: Math.round(c.bottom - t.bottom),
+            right: Math.round(c.right - f.right),
+            bottom: Math.round(t.bottom - f.bottom),
+          };
+        }),
+      );
+    const bands = await feet();
+    if (bands.some((b) => b.position !== 'absolute' || b.band !== 0))
+      throw new Error(`a thought keeps a line under it at rest (${JSON.stringify(bands)})`);
+    // Under the pointer they show over its last line, at its end, and the words there fade out.
+    const thought = page.locator(`${LOG} [data-thought="done"]`).first();
+    const box = await thought.locator('[data-thought-text]').boundingBox();
+    if (!box || box.y < 0 || box.y + 12 > (page.viewportSize()?.height ?? 0))
+      throw new Error('the first thought is not in view');
+    await page.mouse.move(box.x + 8, box.y + 6);
+    await pause(page, 300);
+    const shown = await thought.evaluate((el) => {
+      const foot = el.querySelector('[data-message-foot]');
+      const last = el.querySelector('[data-thought-text] .md > :last-child');
+      return [getComputedStyle(foot).clipPath, getComputedStyle(last).maskImage !== 'none'];
+    });
+    same('a thought’s foot under the pointer, and the words under it fading', shown, ['none', true]);
+    same('where it stands: at its last line’s end', (await feet())[0], {
+      position: 'absolute',
+      band: 0,
+      right: 0,
+      bottom: 0,
+    });
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
     same('success marks', await page.locator(`${LOG} [data-step] .lucide-circle-check`).count(), 0);
   }),
   // A read under the pointer: its Open file arrow beside its path, what came of it ("212 lines") right
@@ -363,9 +396,9 @@ export const scenes = {
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,.]+k? tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
-  // The pointer makes no row taller, not even the one under it (a thought's line of its time and Copy
-  // is there at rest, unseen): over each row of the opened work and each message (the buttons under
-  // them are made on the way), every row in view keeps its height, and away from them too.
+  // The pointer makes no row taller, not even the one under it (a thought's time and Copy stand over
+  // its last line): over each row of the opened work and each message (the buttons under them are
+  // made on the way), every row in view keeps its height, and away from them too.
   'chat-hover-still': checked('chat-hover-still', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -387,7 +420,7 @@ export const scenes = {
       await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 12));
       await pause(page, 120);
       hovered++;
-      // What shows under the pointer stands in the room it kept: no row grows.
+      // What shows under the pointer stands over the row, out of its lines: no row grows.
       for (const [key, height] of await heights()) {
         const was = before.get(key);
         if (was === undefined) continue;
