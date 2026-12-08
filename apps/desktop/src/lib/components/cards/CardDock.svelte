@@ -1,14 +1,12 @@
 <script lang="ts">
   // The card that stands in place of the composer: one at a
   // time, the oldest first, the others a page away. Nothing answers it in its first SETTLE_MS on
-  // screen: a click waits for the gate, a key too, and a held key never answers; meanwhile its
-  // buttons come in over that time, so the wait shows. The keys are the
+  // screen: a click waits for the gate, a key too, and a held key never answers. The keys are the
   // keymap's: `card.allow` presses the primary button where no guard forbids it, `card.deny` refuses
   // with what was typed, `chat.stop` stops; only while the chat is on screen, the focus is in its
   // column or nowhere, and no dialog, menu or list is open. Esc does nothing here (the frame keeps it
   // from the chat); a menu inside closes on it.
-  import { tick, untrack } from 'svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { untrack } from 'svelte';
   import { IconButton } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight } from '$lib/components/ui/icons';
   import { decisionKind, SETTLE_MS } from '$lib/cards/decision';
@@ -48,32 +46,19 @@
       untrack(() => gate.hide());
       return;
     }
-    untrack(settle);
+    untrack(() => gate.show());
     return () => gate.hide();
   });
-
-  /**
-   * It settles (again): the buttons that wait for it come in over that time, so they do not look
-   * dead meanwhile but on their way; at once for a user who prefers less motion.
-   */
-  function settle(): void {
-    gate.show();
-    void tick().then(() => {
-      if (!root || prefersReducedMotion.current) return;
-      for (const button of root.querySelectorAll<HTMLElement>('[data-decision] button:disabled'))
-        button.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: SETTLE_MS, easing: 'linear' });
-    });
-  }
 
   // The window comes to the front: the click that brings it may land on the card, so it settles
   // again (the window takes the focus on that click's press, before the click). Hidden (minimized),
   // it takes nothing.
   function onfocus(): void {
-    if (visible) settle();
+    if (visible) gate.show();
   }
   function onvisibilitychange(): void {
     if (document.visibilityState === 'hidden') gate.hide();
-    else if (visible) settle();
+    else if (visible) gate.show();
   }
 
   let kind = $derived(decisionKind(entry.request));
