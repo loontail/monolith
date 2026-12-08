@@ -54,7 +54,6 @@ export interface Tokens {
   readonly 'edge-focus': string;
   readonly focus: string;
   readonly fg: string;
-  readonly 'fg-nav': string;
   readonly 'fg-muted': string;
   readonly 'fg-faint': string;
   readonly 'fg-disabled': string;
@@ -136,7 +135,6 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'edge-focus': '#6b6762',
     focus: '#a19c94',
     fg: '#e7e2da',
-    'fg-nav': '#cfcbc3',
     'fg-muted': '#c6c1b9',
     'fg-faint': '#a9a59d',
     'fg-disabled': '#726e6a',
@@ -215,7 +213,6 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'edge-focus': '#99948f',
     focus: '#5d5650',
     fg: '#221b16',
-    'fg-nav': '#3a332e',
     'fg-muted': '#4e4641',
     'fg-faint': '#635b55',
     'fg-disabled': '#95908c',

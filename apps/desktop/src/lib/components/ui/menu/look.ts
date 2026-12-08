@@ -91,7 +91,7 @@ export const menuRow = tv({
  * The words over a group of rows: "Commit and push as". Its lines are 18 high whatever the size of
  * the words, so a list of a group's rows can end at a row's foot (`LABEL_PX`).
  */
-export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-faint';
+export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-muted';
 
 /**
  * The line between groups, and over the row that adds: through the panel's padding, from its one edge
@@ -118,11 +118,14 @@ export const menuLines = 'grid min-w-0 flex-1 gap-px leading-[18px]';
 /** The second line of a row: smaller, as close to the name as the name's own lines. */
 export const menuSecond = 'text-label leading-[17px]';
 
-/** The second line of a row, by what it says. */
+/**
+ * The second line of a row, by what it says. A quiet one is in the secondary tone: the frost of a
+ * menu may stand over a page, where the faintest does not read on a lit row.
+ */
 export const menuDetail = {
   fg: 'text-fg',
   muted: 'text-muted',
-  faint: 'text-faint',
+  faint: 'text-muted',
   attention: 'text-attention',
   ok: 'text-ok',
   error: 'text-error',

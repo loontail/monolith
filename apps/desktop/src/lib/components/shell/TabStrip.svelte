@@ -550,7 +550,7 @@
                   <span class="flex min-w-0 gap-1">
                     <CutText text={tabTitle(tab)} tip />
                     {#if where}<span class="flex min-w-0 flex-1">
-                        <CutText text={where} at="start" tip class="text-faint" />
+                        <CutText text={where} at="start" tip class="text-muted" />
                       </span>{/if}
                   </span>
                 </Menu.Pick>

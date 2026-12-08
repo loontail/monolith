@@ -232,11 +232,11 @@ describe('contrast', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const on = grounds(t);
-      for (const name of ['fg', 'fg-nav', 'fg-muted', 'fg-faint'] as const) {
+      for (const name of ['fg', 'fg-muted', 'fg-faint'] as const) {
         expectReadable(t[name], on, 4.5, `${name} (${theme})`);
         expectReadable(t[name], frames(t), 4.5, `${name} on the frame (${theme})`);
       }
-      for (const name of ['fg', 'fg-nav', 'fg-muted', 'attention-text', 'info-text'] as const)
+      for (const name of ['fg', 'fg-muted', 'attention-text', 'info-text'] as const)
         expectReadable(t[name], controls(t), 4.5, `${name} on a control (${theme})`);
       // The faintest words a control has stand on it at rest (a key's hint, a plate's dot).
       expect(contrast(rgb(t['fg-faint']), rgb(t.control)), theme).toBeGreaterThanOrEqual(4.5);
@@ -418,8 +418,8 @@ describe('contrast', () => {
         contrast(local, rgb(t['selected-ground'])),
       );
       expect(contrast(rgb(t.edge), rows.selected), theme).toBeGreaterThanOrEqual(1.4);
-      // Every row's words: the message and the when, which is the secondary's on the chosen plate
-      // in an island (theme.css).
+      // Every row's words: the message and the when, which a chosen row says in the secondary tone
+      // (GraphRow).
       const { selected, ...others } = rows;
       expectReadable(t.fg, rows, 7, `fg (${theme})`);
       expectReadable(t['fg-faint'], others, 4.5, `faint (${theme})`);
@@ -842,8 +842,9 @@ describe('contrast', () => {
 // drawing is nearest their own tone, on a grid over a window of 1440 x 900, with the grain at its peak
 // there (soft light moves a tone by about a third of the grain's opacity at most): in Dusk the
 // brightest spot, in Fog the darkest, for the light of every colour of the palette and the stone's
-// own. On glass the words on the frame and the side bar's are a step stronger (theme.css,
-// `data-on-frame`): its rows in the text's colour, its quiet words in the secondary's.
+// own. On glass the frame's rows are in the text's tone and what it says quietly in the secondary,
+// the faintest only at rest on the side bar's pane; a state's words there a step stronger (theme.css,
+// `data-on-frame`).
 describe('the drawn frame', () => {
   const [W, H, STEP] = [1440, 900, 12];
   const share = (theme: Theme, name: string) => Number.parseFloat(SHEETS[theme][name] as string) / 100;
@@ -1057,14 +1058,19 @@ describe('the drawn frame', () => {
           const worst = theme === 'dark' ? lightest : darkest;
           expectReadable(t.fg, { [where]: worst }, 7, `rows (${theme}, glow ${glow})`);
           expectReadable(t['fg-muted'], { [where]: worst }, 4.5, `quiet words (${theme}, glow ${glow})`);
+          // The side bar's pane is thinner over the glow than the title row: its faintest words (a
+          // group's name, an empty list) read there at rest.
+          if (where === 'side')
+            expectReadable(t['fg-faint'], { [where]: worst }, 4.5, `faintest words (${theme}, glow ${glow})`);
         }
       }
     }
   });
 
   // An island's words stand on its frost wherever it is lit: at rest, under the pointer, on a card
-  // and on the plate of what one is on, where the light under it lifts its quietest words to the
-  // secondary's and a state's or a change's words to their frame's, a step lighter (theme.css).
+  // and on the plate of what one is on, where the light under it lifts a state's or a change's words
+  // to their frame's, a step lighter (theme.css); the tones of the text are their own there too, and
+  // a row says in the secondary there what it says faint at rest.
   it('keeps the words of an island 7:1 and its quietest 4.5:1 on its worst spot, for every project’s colour', () => {
     const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
     const lifted =
@@ -1075,7 +1081,9 @@ describe('the drawn frame', () => {
     const onPlate: Record<string, string> = {};
     for (const [, name, to] of lifted.matchAll(/--([a-z-]+): var\(--([a-z-]+)\);/gu))
       onPlate[name as string] = to as string;
-    expect(onPlate['fg-faint']).toBe('fg-muted');
+    // Three tones, the same wherever they stand: no surface draws one in another.
+    for (const name of ['fg', 'fg-muted', 'fg-faint']) expect(onPlate[name], name).toBeUndefined();
+    expect(sheet).not.toMatch(/--fg-(?:faint|muted|nav):\s*var\(/u);
     const STATES = [
       'attention-text',
       'ok-text',
@@ -1104,10 +1112,10 @@ describe('the drawn frame', () => {
         const chosen = { chosen: over(glassToken(theme, 'chosen-fill'), spot) };
         const what = `(${theme}, glow ${glow})`;
         expectReadable(t.fg, { ...on, ...chosen }, 7, `words ${what}`);
-        for (const name of ['fg-nav', 'fg-muted', 'fg-faint', ...STATES] as const) {
+        for (const name of ['fg-muted', 'fg-faint', ...STATES] as const)
           expectReadable(t[name], on, 4.5, `${name} ${what}`);
+        for (const name of ['fg-muted', ...STATES] as const)
           expectReadable(plate(name), chosen, 4.5, `${name} on the plate ${what}`);
-        }
       }
     }
   });
@@ -1118,9 +1126,9 @@ describe('the drawn frame', () => {
   // chosen a plate lighter than what it stands on (the chosen segment's), a clear step over that; one
   // pressed a faint veil of its own under the press's shade (of black in Dusk, of the ink in Fog), a
   // step down from under the pointer that is seen; one a press chooses, its plate under a fainter
-  // shade, a step up from there. Their words read on the worst spot of their region, the quiet ones on
-  // the plate in their own colour there (`--quiet-on-plate`); the states are told apart wherever they
-  // stand.
+  // shade, a step up from there. Their words read on the worst spot of their region: the text's own
+  // in every state, the quiet ones (the secondary tone: the frame's glow takes 4.5:1 from the
+  // faintest) under the pointer and pressed; the states are told apart wherever they stand.
   it('keeps its rows apart and their words 4.5:1 under the pointer, chosen and pressed, for every glow', () => {
     const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
     expect(sheet).toMatch(
@@ -1140,7 +1148,6 @@ describe('the drawn frame', () => {
       const t = TOKENS[theme];
       expect(LIT_SHARE(theme, 'side'), theme).toBeGreaterThan(0);
       expect(LIT_SHARE(theme, 'tabs'), theme).toBeGreaterThanOrEqual(LIT_SHARE(theme, 'side'));
-      const quiet = glassToken(theme, 'quiet-on-plate');
       for (const [where, region] of Object.entries(ROWS) as [keyof typeof ROWS, Region][])
         for (const glow of glows(theme)) {
           const { lightest, darkest } = extremes(theme, rgb(glow), region);
@@ -1153,7 +1160,6 @@ describe('the drawn frame', () => {
             4.5,
             `quiet words ${what}`,
           );
-          expectReadable(quiet, { chosen: worst.chosen }, 4.5, `quiet words on the plate ${what}`);
           expectReadable(t.fg, { lit }, 4.5, `words under the light under the pointer ${what}`);
           for (const spot of [lightest, darkest]) {
             const rows = rowStates(theme, spot, where);

@@ -58,7 +58,7 @@
         <tbody>
           {#each r.categories as c, i (i)}
             <tr class="border-b border-line last:border-0">
-              <td class={cn(td, c.kind === 'used' ? 'text-nav' : 'text-muted')}>
+              <td class={cn(td, c.kind === 'used' ? 'text-fg' : 'text-muted')}>
                 {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">
                     {t(KIND[c.kind] as MessageKey)}
                   </span>{/if}
@@ -87,7 +87,7 @@
                 <!-- The path gives way from its start; its kind stays. -->
                 <td class={cn(td, 'max-w-0')}>
                   <span class="flex min-w-0 items-baseline gap-1.5">
-                    <CutText text={f.path} at="start" tip class="font-mono text-caption text-nav" />
+                    <CutText text={f.path} at="start" tip class="font-mono text-caption text-fg" />
                     <span class="shrink-0 text-faint">{f.type}</span>
                   </span>
                 </td>
@@ -105,21 +105,21 @@
             {#each r.mcpTools as tool, i (`m${i}`)}
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.mcpTools')}</td>
-                <td class={cn(td, 'text-nav')}>{tool.name}</td>
+                <td class={cn(td, 'text-fg')}>{tool.name}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(tool.tokens)}</td>
               </tr>
             {/each}
             {#each r.skills.items as skill, i (`s${i}`)}
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.skills')}</td>
-                <td class={cn(td, 'text-nav')}>{skill.name}</td>
+                <td class={cn(td, 'text-fg')}>{skill.name}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(skill.tokens)}</td>
               </tr>
             {/each}
             {#each r.agents as agent, i (`a${i}`)}
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.agents')}</td>
-                <td class={cn(td, 'text-nav')}>{agent.agentType}</td>
+                <td class={cn(td, 'text-fg')}>{agent.agentType}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(agent.tokens)}</td>
               </tr>
             {/each}
@@ -146,7 +146,7 @@
             {#each r.limits as row, i (i)}
               {@const warn = row.severity === 'warning' || row.severity === 'critical'}
               <tr class="border-b border-line last:border-0" data-meter={row.kind}>
-                <td class={cn(td, 'text-nav')}>{meter(row)}</td>
+                <td class={cn(td, 'text-fg')}>{meter(row)}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums', warn && 'text-attention')}>
                   {row.percent === null ? '–' : `${Math.round(row.percent)}%`}
                 </td>

@@ -44,7 +44,7 @@
             >
               <FileTypeIcon name={file.name} />
               <CutText text={file.name} class="max-w-[180px]" />
-              <span class="shrink-0 text-label text-faint tabular-nums">{formatBytes(file.size)}</span>
+              <span class="shrink-0 text-label text-muted tabular-nums">{formatBytes(file.size)}</span>
             </span>
           {/if}
         {/snippet}

@@ -35,7 +35,7 @@
     menu = false,
     line = false,
     lead,
-    tone = 'nav',
+    tone = 'fg',
     class: className,
     onclick,
     ...rest
@@ -44,8 +44,9 @@
   /** A thing of the list is chosen on the press. */
   let handlers = $derived(selected === undefined || add || menu ? { onclick } : pressPick(onclick));
 
-  const LIST_TONE = { nav: 'text-nav', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
-  const MENU_TONE = { nav: 'text-fg', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
+  const LIST_TONE = { fg: 'text-fg', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
+  // A menu's frost may stand over a page, where the faintest does not read: a quiet row is muted.
+  const MENU_TONE = { fg: 'text-fg', error: 'text-error', faint: 'text-muted', muted: 'text-muted' };
 </script>
 
 <!-- The list scrolls in a box of its own in the panel: the line spans that box, and the panel's padding
@@ -68,7 +69,7 @@
         ]
       : [
           'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left row-press',
-          add ? 'h-10 text-nav' : ['h-12', LIST_TONE[tone]],
+          add ? 'h-10 text-fg' : ['h-12', LIST_TONE[tone]],
           selected ? 'row-chosen text-fg' : 'row-hover over:text-fg',
         ],
     className,
@@ -95,7 +96,7 @@
     {#if detail}<CutText
         text={detail}
         tip
-        class={menu ? cn(menuSecond, 'text-muted') : 'text-label text-faint'}
+        class={menu ? cn(menuSecond, 'text-muted') : cn('text-label', selected ? 'text-muted' : 'text-faint')}
       />{/if}
   </span>
   {#if busy && !add}

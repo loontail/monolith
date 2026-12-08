@@ -1543,7 +1543,7 @@ export interface NavRowProps extends Plain {
   selected?: boolean;
   /** Px from the row's left edge to its first thing. */
   indent?: number;
-  tone?: 'nav' | 'muted' | 'faint' | 'error';
+  tone?: 'fg' | 'muted' | 'faint' | 'error';
   /** In a box's corners: its radius less the inset there, as the place says (`nested`). */
   corner?: 'nested';
   why?: string;

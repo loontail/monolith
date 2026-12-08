@@ -481,17 +481,19 @@ describe('a tree row', () => {
   });
 
   it('that is selected has the colour of the text, unless its status or Git gives it another', () => {
-    expect(classes(row({}))).toContain('text-nav');
+    expect(classes(row({}))).toContain('text-fg');
     expect(classes(row({ selected: true }))).toContain('text-fg');
     expect(classes(row({ selected: true, status: 'M' }))).toContain('text-change-mod');
-    expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
+    // What Git ignores is faint, on the chosen plate the secondary: the faintest does not read there.
+    expect(classes(row({ ignored: true }))).toContain('text-faint');
+    expect(classes(row({ selected: true, ignored: true }))).toContain('text-muted');
   });
 
   it('draws its chevron in the colour of a row, not of its status, and dims what Git ignores', () => {
     // The chevron's place is the first span; the icon is its type's picture.
     const chevron = (html: string) => classes(html, '<span');
-    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-nav');
-    expect(chevron(row({ kind: 'folder' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-fg');
+    expect(chevron(row({ kind: 'folder' }))).toContain('text-fg');
     expect(chevron(row({ kind: 'folder', ignored: true }))).toContain('text-faint');
     expect(classes(row({ kind: 'folder', ignored: true }), 'data-file-icon')).toContain('opacity-50');
     expect(classes(row({ kind: 'folder' }), 'data-file-icon')).not.toContain('opacity-50');
@@ -505,7 +507,7 @@ describe('a tree row', () => {
   });
 
   it('draws an icon it is given in the colour of a row', () => {
-    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-nav');
+    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-fg');
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {

@@ -137,7 +137,7 @@
     disabled={off}
     class={cn(
       'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-left row-press',
-      chosen ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
+      chosen ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
     )}
     onclick={keep}
     data-force={force}
@@ -156,7 +156,7 @@
       tabindex="-1"
       class={cn(
         'flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none focus-inset row-press',
-        chosen ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
+        chosen ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
       )}
       data-force={force}
       data-row-kind="branch"

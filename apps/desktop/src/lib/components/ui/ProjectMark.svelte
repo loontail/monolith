@@ -82,7 +82,7 @@
   .project-mark.plain {
     background-color: var(--selected);
     box-shadow: inset 0 0 0 1px var(--line-strong);
-    color: var(--fg-nav);
+    color: var(--fg);
   }
   .project-mark.plain > :global(svg) {
     stroke-width: var(--glyph-line);

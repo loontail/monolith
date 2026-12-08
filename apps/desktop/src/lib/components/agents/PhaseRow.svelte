@@ -73,7 +73,7 @@
   let root = $derived(
     node
       ? `relative flex min-w-0 gap-2.5 px-(--row-side) pt-[7px] pb-[9px] text-row text-fg ${SIDES}`
-      : `relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-nav ${SIDES}`,
+      : `relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-fg ${SIDES}`,
   );
   // A phase's mark on the words of the row it hangs off, a level 26 px on (KidRow's).
   let pad = $derived(node ? undefined : `padding-left: calc(var(--row-side) + ${26 * level}px)`);
@@ -99,7 +99,9 @@
   <!-- The count stays whole; the title gives way. -->
   <span class="flex min-w-0 flex-1">
     <CutText text={title} tip class={TONE[tone]} />
-    {#if count}<span class="shrink-0 whitespace-pre text-faint">{SEP}{count}</span>{/if}
+    {#if count}<span class={cn('shrink-0 whitespace-pre', selected ? 'text-muted' : 'text-faint')}>
+        {SEP}{count}
+      </span>{/if}
   </span>
 {/snippet}
 
@@ -118,14 +120,14 @@
         <span
           class={cn(
             'wrap-anywhere',
-            tone === 'quiet' ? 'text-faint' : tone === 'now' ? 'text-nav' : 'text-muted',
+            tone === 'quiet' && !selected ? 'text-faint' : tone === 'now' ? 'text-fg' : 'text-muted',
           )}
         >
           {detail}
         </span>
       {/if}
       {#if facts.length > 0}
-        <span class="mt-px text-label text-faint tabular-nums">
+        <span class={cn('mt-px text-label tabular-nums', selected ? 'text-muted' : 'text-faint')}>
           {#each facts as part, i (i)}{#if i > 0}{SEP}{/if}<span class={cn(part.error && 'text-error')}>
               {part.text}
             </span>{/each}

@@ -233,7 +233,7 @@
           class={cn(
             'flex-1',
             strong && 'font-medium text-fg',
-            archived && 'text-faint',
+            archived && 'text-muted',
             acting && (status ? FADE_BEFORE_STATUS : FADE),
           )}
           data-tile-title
@@ -290,11 +290,7 @@
           inset
           aria-current={selected ? 'page' : undefined}
           tabindex={stop ? 0 : -1}
-          class={cn(
-            box,
-            'row-press',
-            selected ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
-          )}
+          class={cn(box, 'row-press', selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover')}
           {...pressPick(open)}
           ondblclick={rename}
           {onkeydown}

@@ -278,7 +278,7 @@
       {#if error?.kind === 'exclude'}
         <p class="px-1 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
       {/if}
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-nav">
+      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
         <span id="{id}-ignored">{t('find.ignored')}</span>
         <Switch
           labelledby="{id}-ignored"
@@ -289,7 +289,7 @@
           }}
         />
       </div>
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-nav">
+      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
         <span id="{id}-open">{t('find.openOnly')}</span>
         <Switch
           labelledby="{id}-open"

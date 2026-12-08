@@ -67,7 +67,7 @@
   /** It says why the pull requests are not there. */
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
-  const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
+  const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-muted' };
   // A stash's age goes on.
   $effect(() => {
     if (row.kind === 'stash') return minute.follow();
@@ -89,7 +89,7 @@
     'row flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm px-2 text-row select-none row-press',
     selected ? 'row-chosen text-fg' : 'row-hover',
     current && 'font-semibold',
-    !selected && !current && (warns ? 'text-error' : 'text-nav over:text-fg'),
+    !selected && !current && (warns ? 'text-error' : 'text-fg'),
     !selected && current && 'text-fg',
     // Alone in its group, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
@@ -161,20 +161,20 @@
       </Tip>
     {/if}
   {:else if row.kind === 'pr' && state}
-    {#if row.upstream}<span class="shrink-0 text-label text-faint">{t('git.pr.upstream')}</span>{/if}
+    {#if row.upstream}<span class="shrink-0 text-label text-muted">{t('git.pr.upstream')}</span>{/if}
     <span class={cn('shrink-0 text-label', TONES[state.tone])}>{t(state.text)}</span>
   {:else if row.kind === 'stash'}
     <!-- How old it is, quietly: two stashes with the same message are told apart. -->
     <Tip text={fullTime(row.stash.at)}>
       {#snippet children({ props })}
-        <span {...props} class="shrink-0 text-label text-faint tabular-nums" data-ref-age>
+        <span {...props} class="shrink-0 text-label text-muted tabular-nums" data-ref-age>
           {shortAge(row.stash.at, minute.now)}
         </span>
       {/snippet}
     </Tip>
   {:else if row.kind === 'worktree'}
     {#if row.worktree.missing}
-      <span class="shrink-0 text-label text-faint">{t('git.ref.missing')}</span>
+      <span class="shrink-0 text-label text-muted">{t('git.ref.missing')}</span>
     {:else if row.worktree.locked}
       <Tip text={t('git.ref.locked')}>
         {#snippet children({ props })}
@@ -210,7 +210,7 @@
 {#snippet note(tip: 'git.ref.goneTip', text: 'git.ref.gone')}
   <Tip text={t(tip)}>
     {#snippet children({ props })}
-      <span {...props} class="shrink-0 text-label text-faint">{t(text)}</span>
+      <span {...props} class="shrink-0 text-label text-muted">{t(text)}</span>
     {/snippet}
   </Tip>
 {/snippet}

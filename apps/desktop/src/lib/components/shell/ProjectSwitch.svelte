@@ -197,12 +197,12 @@
       <CutText text={problem} tip class="text-caption text-error" />
     </span>
   {:else if branch}
-    <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
+    <span class="flex min-w-0 items-center gap-[5px] text-caption text-muted" data-project-branch>
       <Branch size={12} class="shrink-0" />
       <CutText text={branch} tip />
     </span>
   {:else if listed}
-    <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
+    <CutText text={folder} at="start" class="text-caption text-muted" data-project-folder />
   {:else}
     <!-- Not read yet: a line as high, so the name does not move. -->
     <span class="block h-[1lh] text-caption" aria-hidden="true" data-project-unread></span>
@@ -282,7 +282,7 @@
                             {id}
                             class={cn(
                               'switch-name grid min-w-0 text-base font-semibold',
-                              project.missing && 'text-faint',
+                              project.missing && 'text-muted',
                             )}
                             data-project-name
                           >

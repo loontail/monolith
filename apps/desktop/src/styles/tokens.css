@@ -69,10 +69,12 @@
      stone, clearly seen on every ground and on the frame (over a field's edge by far), half the
      text's contrast or less, so the ring is seen and the words are read. */
   --focus: #a19c94;
+  /* Three tones of words, the same wherever they stand, a clear step apart: the text (names, what is
+     read), the secondary (what tells about it) and the faintest that read (4.5:1 on an island at rest
+     and under the pointer; where the frame's glow, a chosen plate or the frost over a page takes that
+     from it, what is said there is in the secondary). */
   --fg: #e7e2da;
-  --fg-nav: #cfcbc3;
   --fg-muted: #c6c1b9;
-  /* The faintest words that read: 4.5:1 on every ground, on the frame and under the pointer there. */
   --fg-faint: #a9a59d;
   /* What cannot be used now: its words and icons (about 2.5:1 on its fill, under any text that
      reads), and the ground of a button that has one, a step off the card's, so the button is seen as
@@ -279,11 +281,10 @@
   --pressed-glass: rgb(0 0 0 / 16%);
   /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
      tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
-     on its well, a clear step over one under the pointer there, a veil of the same light. The quiet
-     words on that plate: the text's own, as the frame's glow lights the plate under them. */
+     on its well, a clear step over one under the pointer there, a veil of the same light. The frame's
+     glow lights that plate: what is said on it is said in the text's tone. */
   --chosen-frame: rgb(231 226 218 / 14%);
   --hover-frame-glass: rgb(231 226 218 / 6.25%);
-  --quiet-on-plate: var(--fg);
   /* What one is on, chosen in an island: a plate of the light over the frost of the pane, with the
      plate's ring (`--chosen-ring`, the rim) and drop. The line along the top and foot of one that
      runs from side to side (a band): the rim. A row of an island under the pointer: a veil of the
@@ -374,7 +375,6 @@
   --edge-focus: #99948f;
   --focus: #5d5650;
   --fg: #221b16;
-  --fg-nav: #3a332e;
   --fg-muted: #4e4641;
   --fg-faint: #635b55;
   --fg-disabled: #95908c;
@@ -545,7 +545,6 @@
      on it. */
   --chosen-frame: #ffffff;
   --hover-frame-glass: rgb(34 27 22 / 8.5%);
-  --quiet-on-plate: var(--fg-muted);
   --chosen-fill: rgb(255 255 255 / 90%);
   --chosen-ring: var(--line-strong);
   --band-rule: var(--line-strong);

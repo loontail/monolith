@@ -157,7 +157,7 @@
                 'grid size-[38px] shrink-0 place-items-center rounded-md transition-colors',
                 on
                   ? 'bg-selected text-fg inset-ring-[1.5px] inset-ring-fg forced-colors:inset-ring-[Highlight]'
-                  : 'text-nav over:bg-hover over:text-fg focus-visible:bg-hover',
+                  : 'text-fg over:bg-hover focus-visible:bg-hover',
               )}
               tabindex={at === tabAt ? 0 : -1}
               aria-label={tile.label}

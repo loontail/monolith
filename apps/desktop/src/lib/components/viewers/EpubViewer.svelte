@@ -203,7 +203,7 @@
               <Pressable
                 class={cn(
                   'flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset row-press',
-                  i === chapter ? 'row-chosen text-fg' : 'text-nav over:bg-hover',
+                  i === chapter ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
                 )}
                 style="padding-left: {8 + item.depth * 15}px"
                 aria-current={i === chapter ? 'page' : undefined}

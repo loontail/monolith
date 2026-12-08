@@ -32,7 +32,7 @@
   )}
   {...rest}
 >
-  <span class="grid size-8 shrink-0 place-items-center rounded-md bg-selected text-nav">
+  <span class="grid size-8 shrink-0 place-items-center rounded-md bg-selected text-fg">
     <Icon size={16} />
   </span>
   <span class="grid min-w-0 flex-1 gap-px">
