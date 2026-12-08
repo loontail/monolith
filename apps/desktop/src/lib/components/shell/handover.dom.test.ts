@@ -3,7 +3,7 @@
 // switched while its composer or its tab's title field has them reads nothing of that view as it goes, and
 // a title edit saved then is that chat's; the terminal hidden hands them into the tab on screen
 // when the composer cannot take them; and a tab chosen by a key hands them on from the view that stays
-// through the frame of the press.
+// through the frame of the press, while a place of the side bar takes them with its press.
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -312,6 +312,18 @@ describe('a tab chosen while the composer has the keys', { timeout: 20_000 }, ()
     await looked();
     expect([view.hasAttribute('inert'), view.hasAttribute('data-tab-leaving')]).toEqual([true, false]);
     expect(document.activeElement).toBe(stripTab());
+  });
+
+  it('leaves them on the side bar’s Inbox, which the press gave them, as on any button', async () => {
+    ui.openChat('a', 'p1');
+    show(SideBar, {});
+    show(TabStrip, {});
+    show(Centre, { keys: true });
+    await settle();
+    composerOf('a')?.focus();
+    await click('[data-side-row="inbox"]');
+    await looked();
+    expect([layout.active.kind, document.activeElement]).toEqual(['inbox', $('[data-side-row="inbox"]')]);
   });
 
   it('follow the tab on screen as the window has them', () => {

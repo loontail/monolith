@@ -27,14 +27,17 @@ function press(el: HTMLElement, more: PointerEventInit = {}, at: HTMLElement = e
   return down.defaultPrevented;
 }
 
-/** A row on the page with `pressPick(act)`, as Svelte would wire its handlers. */
-function row(html = '<button>Row</button>'): { el: HTMLElement; act: ReturnType<typeof vi.fn> } {
+/** A row on the page with `pressPick(act, focus)`, as Svelte would wire its handlers. */
+function row(
+  html = '<button>Row</button>',
+  focus = false,
+): { el: HTMLElement; act: ReturnType<typeof vi.fn> } {
   const box = document.createElement('div');
   box.innerHTML = html;
   const el = box.firstElementChild as HTMLElement;
   document.body.append(box);
   const act = vi.fn();
-  const handlers = pressPick(act);
+  const handlers = pressPick(act, focus);
   el.addEventListener('pointerdown', handlers.onpointerdown);
   el.addEventListener('click', handlers.onclick);
   return { el, act };
@@ -64,7 +67,7 @@ describe('a row that chooses', () => {
     expect(act).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the focus where it is for a button, and moves it to a list’s row, as the press would', () => {
+  it('keeps the focus where it is for a button, and moves it to a list’s row or a place, as the press would', () => {
     const field = document.createElement('input');
     document.body.append(field);
     field.focus();
@@ -77,6 +80,12 @@ describe('a row that chooses', () => {
       expect(press(el)).toBe(true);
       expect(document.activeElement, role).toBe(el);
     }
+    // A button that asks for it (a place of the side bar) takes it before it acts, which may move it.
+    field.focus();
+    const { el: place, act } = row('<button>Inbox</button>', true);
+    act.mockImplementation(() => expect(document.activeElement).toBe(place));
+    expect(press(place)).toBe(true);
+    expect([document.activeElement, act.mock.calls.length]).toEqual([place, 1]);
   });
 
   it('chooses on the click for the keys, a touch, a key held and the other buttons', () => {

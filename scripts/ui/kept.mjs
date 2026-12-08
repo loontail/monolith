@@ -8,7 +8,8 @@
 // frame after the press, the view that showed still there in it as it stood, and the view they chose
 // comes in a frame after it, never one with none. The keys in the view that stays (`kept-press-keys`)
 // go on as from a view that went at once: Ctrl+PageDown from the chat's composer puts them on the Git
-// tab.
+// tab, and the side bar's Inbox pressed from the composer takes them on its row, as a press gives
+// them to a button.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -227,7 +228,15 @@ export const scenes = {
     same('Ctrl+PageDown from the composer', await keys(), 'data-tab-id=git:atlas');
     await page.locator('[data-tab-strip] [data-tab-kind="chat"]').click();
     await pause(page, 600);
-    same('the draft as it was typed', await composer.inputValue(), 'half a');
+    await composer.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' thought');
+    await page.locator('[data-side-row="inbox"]').click();
+    await pause(page, 600);
+    same('the Inbox pressed from the composer', await keys(), 'data-side-row=inbox');
+    await page.locator('[data-tab-strip] [data-tab-kind="chat"]').click();
+    await pause(page, 600);
+    same('the draft as it was typed', await composer.inputValue(), 'half a thought');
   }),
 
   // A long chat read halfway, Git shown over it, the window resized meanwhile, the chat shown again.
