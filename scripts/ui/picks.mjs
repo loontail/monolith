@@ -47,14 +47,21 @@ const boxes = (page, row, selectors, nth = 0) =>
       ];
     }, selectors);
 
-/** The opacity of what `selector` finds in the `nth` element `row` finds. */
-const opacity = (page, row, selector, nth = 0) =>
+/**
+ * How what `selector` finds in the `nth` element `row` finds is drawn: 'seen'; 'clipped' (clipped away
+ * whole, as what waits for the pointer is at rest: nothing of it drawn, no layer of its own); 'clear'
+ * (drawn transparent, as what gives way under it is).
+ */
+const shows = (page, row, selector, nth = 0) =>
   page
     .locator(row)
     .nth(nth)
     .evaluate((el, s) => {
       const found = el.querySelector(s);
-      return found ? Number(getComputedStyle(found).opacity) : null;
+      if (!found) return null;
+      const style = getComputedStyle(found);
+      if (style.clipPath !== 'none') return 'clipped';
+      return Number(style.opacity) === 0 ? 'clear' : 'seen';
     }, selector);
 
 /** Hovers the `nth` element `selector` finds at its start, where its words are. */
@@ -248,11 +255,11 @@ export const scenes = {
         await pause(page, 300);
         const parts = ['[data-tile-title]', '[data-mark]'];
         const rest = await boxes(page, tile, parts);
-        same(`the account at rest (${tile})`, await opacity(page, tile, '[data-chat-account]'), 0);
+        same(`the account at rest (${tile})`, await shows(page, tile, '[data-chat-account]'), 'clipped');
         await hover(page, tile);
         await shot(`picks-hover-still-tile-${tile.includes(':not') ? 'plain' : 'marked'}`);
         same(`the tile under the pointer (${tile})`, await boxes(page, tile, parts), rest);
-        same(`the account under the pointer (${tile})`, await opacity(page, tile, '[data-chat-account]'), 1);
+        same(`the account under the pointer (${tile})`, await shows(page, tile, '[data-chat-account]'), 'seen');
         // Its end fades under them, from as far as they reach over it.
         const fade = await page
           .locator(tile)
@@ -270,20 +277,31 @@ export const scenes = {
         const menu = await page.locator('[data-side-list] [data-chat-actions] [data-chat-menu]').count();
         same(`⋯ under the pointer (${tile})`, menu, 1);
       }
-      // A changed file of the Changes panel: its Edit over its counts, which give way to it unseen; its
-      // name, its folder and its counts where they were.
-      const file = '[data-panel] [data-file-row]:has([data-row-extra])';
+      // A changed file of the Changes panel: its Edit over its end, where its counts give way to it
+      // unseen and its words fade out before it; its name, its folder and its counts where they were.
+      const file = '[data-panel] [data-file-row]:has([data-row-extra]):has([data-row-counts])';
       await page.locator(file).first().waitFor({ timeout: 10_000 });
       await page.mouse.move(2, 2);
       await pause(page, 300);
       const inFile = ['[data-cut-text]', '[data-row-counts]'];
       const rest = await boxes(page, file, inFile);
-      same('Edit at rest', await opacity(page, file, '[data-row-extras]'), 0);
+      same('Edit at rest', await shows(page, file, '[data-row-extras]'), 'clipped');
       await hover(page, file);
       await shot('picks-hover-still-file');
       same('the file under the pointer', await boxes(page, file, inFile), rest);
-      same('Edit under the pointer', await opacity(page, file, '[data-row-extras]'), 1);
-      same('the counts under the pointer', await opacity(page, file, '[data-row-counts]'), 0);
+      same('Edit under the pointer', await shows(page, file, '[data-row-extras]'), 'seen');
+      same('the counts under the pointer', await shows(page, file, '[data-row-counts]'), 'clear');
+      same(
+        'its words fade out before Edit',
+        await page
+          .locator(file)
+          .first()
+          .evaluate((row) => {
+            const words = row.querySelector('[data-row-counts]').parentElement;
+            return getComputedStyle(words).maskImage !== 'none';
+          }),
+        true,
+      );
       await page.mouse.move(2, 2);
       await pause(page, 200);
     },
@@ -291,15 +309,40 @@ export const scenes = {
 
   'picks-hover-inbox': checked('picks-hover-inbox', 'ref,open:working,tabs:git=atlas+inbox', async (page) => {
     await pause(page, 900);
-    const row = '[data-inbox] [data-inbox-run]';
-    await page.locator(row).first().waitFor({ timeout: 10_000 });
-    await page.mouse.move(2, 2);
-    await pause(page, 300);
-    const parts = ['[data-cut-text]', '[data-inbox-account]'];
-    const rest = await boxes(page, row, parts);
-    same('the account at rest', await opacity(page, row, '[data-inbox-account]'), 0);
-    await hover(page, row);
-    same('the row under the pointer', await boxes(page, row, parts), rest);
-    same('the account under the pointer', await opacity(page, row, '[data-inbox-account]'), 1);
+    // A working chat's row: the account over its tokens at its end, which go unseen; and a row whose
+    // words reach its end: they fade out before the account.
+    for (const [row, under] of [
+      ['[data-inbox] [data-inbox-run]:has([data-value]:not(:empty))', 'value'],
+      ['[data-inbox] [data-inbox-row]', 'words'],
+    ]) {
+      await page.locator(row).first().waitFor({ timeout: 10_000 });
+      await page.mouse.move(2, 2);
+      await pause(page, 300);
+      const parts = ['[data-cut-text]', '[data-item-text]'];
+      const rest = await boxes(page, row, parts);
+      same(`the account at rest (${under})`, await shows(page, row, '[data-inbox-account]'), 'clipped');
+      await hover(page, row);
+      same(`the row under the pointer (${under})`, await boxes(page, row, parts), rest);
+      same(`the account under the pointer (${under})`, await shows(page, row, '[data-inbox-account]'), 'seen');
+      const end = await page
+        .locator(row)
+        .first()
+        .evaluate((el) => {
+          const account = el.querySelector('[data-inbox-account]').getBoundingClientRect();
+          const value = el.querySelector('[data-value]');
+          const words = el.querySelector('[data-item-text]');
+          return {
+            // It stands at the row's end, where the row's words or value end at rest.
+            at: Math.round((value ?? words).getBoundingClientRect().right - account.right),
+            value: value ? getComputedStyle(value).opacity : null,
+            fades: getComputedStyle(words).maskImage !== 'none',
+          };
+        });
+      same(
+        `what gives way to it (${under})`,
+        end,
+        under === 'value' ? { at: 0, value: '0', fades: false } : { at: 0, value: null, fades: true },
+      );
+    }
   }),
 };

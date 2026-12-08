@@ -239,21 +239,40 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
-  it('shows a row’s account letter only under the pointer or the keys, in a room it keeps, its name kept', async () => {
-    await inbox();
+  it('shows a row’s account letter only under the pointer or the keys, over the row’s end, its name kept', async () => {
+    const ids = await inbox();
     const row = $('[data-inbox-row]');
     const account = $('[data-inbox-row] [data-inbox-account]');
-    // At rest in its place and unseen, so nothing in the row moves as the pointer comes, but read out:
-    // the row's name still says the account.
-    expect(account.className).toMatch(/(?:^|\s)opacity-0(?:\s|$)/);
-    expect(account.className).toContain('group-hover/inbox:opacity-100');
-    expect(account.className).toContain('group-focus-visible/inbox:opacity-100');
-    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|tucked|absolute)(?:\s|$)/);
+    // No part of the row's line: it stands over its end, so nothing in the row moves or is cut again
+    // as the pointer comes. At rest it is clipped away whole (never only made clear, which would draw
+    // it in a layer of its own), but read out: the row's name still says the account.
+    const classes = account.className.split(' ');
+    for (const cls of [
+      'absolute',
+      'right-(--row-side)',
+      '[clip-path:inset(50%)]',
+      'group-hover/inbox:[clip-path:none]',
+      'group-focus-visible/inbox:[clip-path:none]',
+    ])
+      expect(classes).toContain(cls);
+    expect(account.className).not.toMatch(/(?:^|\s)(?:opacity-0|invisible|hidden|tucked)(?:\s|$)/);
     expect(row.className).toContain('group/inbox');
     expect(account.querySelector('[role="img"]')?.getAttribute('aria-label')).toBeTruthy();
     expect(all('[data-inbox-account]')).toHaveLength(
       all('[data-inbox-row], [data-inbox-run], [data-inbox-chat]').length,
     );
+    // What stands where it shows gives way: the words fade out before it, from as far as it reaches
+    // over them (a working chat's tokens go unseen under it: the scene picks-hover-inbox).
+    expect(row.className).toContain('hover:[&_[data-item-text]]:fade-under');
+    expect(row.className).toContain('focus-visible:[&_[data-item-text]]:fade-under');
+    expect(row.className).toContain('[--over:20px]');
+    expect(row.querySelector('[data-item-text]')).not.toBeNull();
+    // A working chat with no tokens yet: its words end at the empty value's gap, 10 px under it.
+    const run = $(`[data-inbox-run="${ids.agents}"]`);
+    expect(run.querySelector('[data-value]')?.textContent).toBe('');
+    expect(run.className).toContain('[--over:10px]');
+    expect(run.className).toContain('hover:[&_[data-item-text]]:fade-under');
+    expect(run.className).not.toContain('[data-value]]:opacity-0');
   });
 
   it('lists what stopped and what finished unread, the most recent first; a row opens its chat', async () => {

@@ -363,9 +363,14 @@ describe('a step on the line of work', () => {
     expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
   });
 
-  const REVEAL = ['opacity-0', 'group-hover/step:opacity-100', 'keys:group-focus-within/step:opacity-100'];
+  const REVEAL = [
+    '[clip-path:inset(50%)]',
+    'group-hover/step:[clip-path:none]',
+    'keys:group-focus-within/step:[clip-path:none]',
+  ];
+  const FADE = ['group-hover/step:fade-under', 'keys:group-focus-within/step:fade-under'];
 
-  it('a step’s figures and chevron show under the pointer and the keys, keeping their room at rest, and name its toggle', () => {
+  it('a step’s figures and chevron show under the pointer and the keys over its words’ end, clipped away at rest, and name its toggle', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -375,12 +380,23 @@ describe('a step on the line of work', () => {
       ),
     );
     const html = row(t.get('b1'));
-    for (const cls of REVEAL) expect(classOf(html, 'data-step-facts').split(' ')).toContain(cls);
-    // Unseen in its place, not taken out of the line or the page: what stands before it is cut as it
-    // is under the pointer, a screen reader still has its words, the keys reach it. Its words are under
-    // the row's press, so a click on them opens the row.
-    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|tucked|absolute|relative)\b/u);
-    for (const cls of REVEAL) expect(classOf(html, 'data-step-chevron').split(' ')).toContain(cls);
+    // They stand together over the end of the line's words, in a cell of their own: no part of the
+    // line, so nothing in it moves or is cut again as they come. At rest they are clipped away whole
+    // (never only made clear), still read out, reached by the keys.
+    const over = classOf(html, 'data-step-over').split(' ');
+    for (const cls of [...REVEAL, 'col-start-2', 'row-start-1']) expect(over).toContain(cls);
+    expect(over).not.toContain('opacity-0');
+    expect(html).toMatch(/data-step-over[^>]*>[\s\S]*data-step-facts[\s\S]*data-step-chevron/u);
+    // The words fade out before them while they show; the words' cell is as wide as the line's room
+    // and, as the row opens, takes no click: a click on the words opens the row.
+    const words =
+      /<span class="([^"]*)"[^>]*>\s*<span class="flex w-\[100cqw\]/u.exec(html)?.[1].split(' ') ?? [];
+    for (const cls of [...FADE, 'col-start-1', 'pointer-events-none']) expect(words).toContain(cls);
+    // Its figures are words under the row's press, so a click on them opens the row.
+    expect(classOf(html, 'data-step-facts')).not.toMatch(
+      /\b(hidden|invisible|tucked|absolute|relative|opacity-0)\b/u,
+    );
+    expect(classOf(html, 'data-step-chevron')).not.toMatch(/\b(opacity-0|relative)\b|clip-path/u);
     expect(html).toMatch(/data-step-chevron[^>]*>(?:\s|<!--[^>]*-->)*<svg[^>]*lucide-chevron-right/u);
     // The toggle is named by the step's words and its figures.
     const id = /id="([^"]+)-facts"/u.exec(html)?.[1] ?? '';
@@ -414,7 +430,8 @@ describe('a step on the line of work', () => {
       ev('subagentStopped', { toolUseId: 'a1', agentType: 'Explore', description: '' }),
     );
     const done = row(agent.get('a1'));
-    for (const cls of REVEAL) expect(classOf(done, 'data-step-agent')).toContain(cls);
+    expect(done).toMatch(/data-step-over[^>]*>[\s\S]*data-step-agent/u);
+    expect(classOf(done, 'data-step-agent')).not.toMatch(/\bopacity-0\b|clip-path/u);
     // A button of its own over the row's press.
     expect(classOf(done, 'data-step-agent').split(' ')).toContain('relative');
     expect(done).not.toContain('lucide-circle-check');
@@ -456,23 +473,37 @@ describe('a thought, a text and an answer', () => {
     // Without words it is one row that says so, and still what it took.
     const bare = render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body;
     expect(textOf(bare)).toBe('Thought text not shown 9s · ≈410 tokens');
-    // What it took and Copy show under the pointer and the keys, on a line that keeps its room unseen
-    // at rest, so nothing under the thought moves as the pointer passes. The turn's line says the sum.
+    // What it took and Copy show under the pointer and the keys over its last line, at its end, on no
+    // line of their own: at rest they take no room and are clipped away (never only made clear, which
+    // would draw them in a layer of their own over a layer under them), so the thought never grows
+    // and nothing under it moves as the pointer passes. The turn's line says the sum.
     const foot = classOf(html, 'data-message-foot').split(' ');
     for (const cls of [
-      'h-6',
-      'opacity-0',
-      'group-hover/message:opacity-100',
-      'keys:group-focus-within/message:opacity-100',
+      'absolute',
+      'right-0',
+      'bottom-0',
+      '[clip-path:inset(50%)]',
+      'group-hover/message:[clip-path:none]',
+      'keys:group-focus-within/message:[clip-path:none]',
     ])
       expect(foot).toContain(cls);
-    expect(foot).not.toContain('tucked');
-    // Inside the unseen line nothing hides again.
-    expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b/u);
-    expect(classOf(html, 'data-message-actions')).not.toMatch(/\b(tucked|opacity-0)\b/u);
+    expect(foot).not.toContain('opacity-0');
+    expect(html).toMatch(/<div class="relative h-0">\s*<div[^>]*data-message-foot/u);
+    // The words of its last line fade out before them while they show, as far as they reach.
+    expect(html).toContain('group-hover/message:*:last:fade-under');
+    expect(html).toContain('keys:group-focus-within/message:*:last:fade-under');
+    expect(html).toMatch(/data-thought-text[^>]*style="--over: 0px;"/u);
+    // Inside what is clipped away nothing hides again.
+    expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b|clip-path/u);
+    expect(classOf(html, 'data-message-actions')).not.toMatch(/\b(tucked|opacity-0)\b|clip-path/u);
+    // Without words its facts stand over the row's end under the pointer, clipped away at rest; the
+    // words under them fade out before them.
     const meta = classOf(bare, 'data-message-meta').split(' ');
-    for (const cls of ['opacity-0', 'group-hover/step:opacity-100']) expect(meta).toContain(cls);
-    expect(meta).not.toContain('tucked');
+    for (const cls of ['[clip-path:inset(50%)]', 'group-hover/step:[clip-path:none]', 'col-start-2'])
+      expect(meta).toContain(cls);
+    expect(meta).not.toContain('opacity-0');
+    expect(bare).toContain('group-hover/step:fade-under');
+    expect(bare).toContain('w-[100cqw]');
   });
 
   it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {

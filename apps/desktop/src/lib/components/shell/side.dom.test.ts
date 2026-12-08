@@ -674,15 +674,22 @@ describe('the Inbox', () => {
       [
         ...$(`[data-chat-row="${id}"]`).querySelectorAll('[data-tile-title] ~ *, [data-tile-title] ~ * *'),
       ].map((el) => el.getAttribute('class'));
-    // No part of the line: it stands over its end, unseen at rest, read out.
+    // No part of the line: it stands over its end, clipped away at rest (never only made clear, which
+    // would draw it in a layer of its own over a working chat's spinner), read out.
+    const CLIPPED = '[clip-path:inset(50%)]';
     expect(letter().classList).toContain('absolute');
-    expect(letter().classList).toContain('opacity-0');
+    expect(letter().classList).toContain(CLIPPED);
+    expect(letter().classList).not.toContain('opacity-0');
     expect(letter().querySelector('[data-account-avatar]')?.getAttribute('aria-label')).toBeTruthy();
+    expect(letter('w').classList).toContain(CLIPPED);
     const [rest, restW] = [line(), line('w')];
     const shown = (id = 'a') => {
       expect(title(id).className, id).toMatch(/mask-r-from-/u);
+      expect(letter(id).classList, id).not.toContain(CLIPPED);
       expect(letter(id).classList, id).not.toContain('opacity-0');
     };
+    /** A part's classes but what shows or hides it. */
+    const still = (c: string | null) => c?.replace(/\s*(?:opacity-0|\[clip-path:inset\(50%\)\])/gu, '');
     tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
     shown();
@@ -699,7 +706,7 @@ describe('the Inbox', () => {
     // The keys in the tile show it too.
     $('[data-side-row="new"]').focus();
     await settle();
-    expect(letter().classList).toContain('opacity-0');
+    expect(letter().classList).toContain(CLIPPED);
     expect(title().className).not.toMatch(/mask-r-from-/u);
     $('[data-chat-row="a"]').focus();
     await settle();
@@ -709,12 +716,8 @@ describe('the Inbox', () => {
     w.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
     shown('w');
-    expect(line('w').map((c) => c?.replace(/\s*opacity-0/u, ''))).toEqual(
-      restW.map((c) => c?.replace(/\s*opacity-0/u, '')),
-    );
-    expect(line().map((c) => c?.replace(/\s*opacity-0/u, ''))).toEqual(
-      rest.map((c) => c?.replace(/\s*opacity-0/u, '')),
-    );
+    expect(line('w').map(still)).toEqual(restW.map(still));
+    expect(line().map(still)).toEqual(rest.map(still));
   });
 });
 

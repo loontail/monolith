@@ -252,8 +252,12 @@
         {/if}
         <!-- No part of the line: it stands over the line's end, at the tile's 8 px end, seen with the
              menu's button (under the pointer, with the keys in the tile, while its menu is open) and
-             read out at rest too. -->
-        <span class={cn('absolute top-[7px] right-2 flex', !acting && 'opacity-0')} data-chat-account>
+             read out at rest too. At rest it is clipped away, not made clear: a clear letter over a
+             working chat's spinner would be drawn in a layer of its own, the tiles under it too. -->
+        <span
+          class={cn('absolute top-[7px] right-2 flex', !acting && '[clip-path:inset(50%)]')}
+          data-chat-account
+        >
           <AccountAvatar
             letter={accountLetter(item.profileLabel)}
             color={item.profileColor}

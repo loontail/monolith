@@ -653,6 +653,30 @@
   }
 }
 
+/* What a row shows only under the pointer or the keys (its figures and chevron, an account's letter,
+   its actions, a thought's time and Copy) stands over the line's end, out of the line, so nothing in
+   the line moves or is cut again as it comes. At rest it is clipped away whole
+   (`[clip-path:inset(50%)]`), never only made clear: a clear part over a spinner is drawn in a layer
+   of its own, and the rows after it with it, their words losing their sharpness. Clipped, it is
+   still read out and the keys still reach it; its row's hover and focus variants show it
+   (`[clip-path:none]`). What it stands over gives way: a mark or a figure under it goes unseen, and
+   words fade out before it, over 16 px and 4 px clear of it, with `fade-under` behind the same
+   variants on the element whose end it covers: `--over` is how far from that end it reaches (0 by
+   default: it stands right after the element), `--over-h` how high it is from the element's foot
+   (all of it unless said). */
+@utility fade-under {
+  mask-image:
+    linear-gradient(black, black),
+    linear-gradient(to left, transparent calc(var(--over, 0px) + 4px), black calc(var(--over, 0px) + 20px));
+  mask-size:
+    100% calc(100% - var(--over-h, 100%)),
+    100% var(--over-h, 100%);
+  mask-position:
+    left top,
+    left bottom;
+  mask-repeat: no-repeat;
+}
+
 /* A path, command or hash inside text. */
 @utility mono {
   font-family: var(--font-mono);

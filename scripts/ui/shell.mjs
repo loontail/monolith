@@ -481,19 +481,31 @@ export const scenes = {
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
     // A status stands after its title, in one column at the row's end: the account takes no room (at
-    // rest it is only read out); under the pointer it stands over the status, ⋯ before it, over the
-    // title's end, which fades there: nothing in the line moves or is cut again.
+    // rest it is clipped away whole and only read out, never only made clear, which would draw it in
+    // a layer of its own over a working chat's spinner); under the pointer it stands over the status,
+    // ⋯ before it, over the title's end, which fades there: nothing in the line moves or is cut again.
     const ends = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
       all.map((row) => {
         const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
         const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
         const account = row.querySelector('[data-chat-account]');
-        return title && mark && account && title.right <= mark.left && getComputedStyle(account).position === 'absolute'
+        const style = account && getComputedStyle(account);
+        return title &&
+          mark &&
+          style &&
+          title.right <= mark.left &&
+          style.position === 'absolute' &&
+          style.clipPath !== 'none' &&
+          style.opacity === '1'
           ? Math.round(row.getBoundingClientRect().right - mark.right)
           : null;
       }),
     );
-    same('each status at its row’s end, no account at rest', ends, ends.map(() => ends[0] ?? 0));
+    same(
+      'each status at its row’s end, its account clipped away at rest',
+      ends,
+      ends.map(() => ends[0] ?? 0),
+    );
     if ((ends[0] ?? 99) > 12) throw new Error(`the status stands ${ends[0]} px from its row's end`);
     const withMark = page.locator(`${side} [data-chat-row][data-chat-mark]`).first();
     /** The title's and the status's boxes, and where the account stands from the status. */

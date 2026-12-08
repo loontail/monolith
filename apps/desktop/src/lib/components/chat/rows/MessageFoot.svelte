@@ -1,15 +1,18 @@
 <script lang="ts">
   // The line under a message, at its left: its own facts (a thought's time and token estimate, an
   // answer's tokens and time), then Copy, and Fork under an answer that can be forked from. Copy and
-  // Fork show under the pointer, and while a key is on them; under the chat's last message they
-  // always stand. Under a text on the line of opened work it sits closer (`compact`), 24 px high
-  // whether its 26 px buttons are there or not. A long chat draws many of these lines as it scrolls:
-  // the buttons are made once the pointer or the keys first come to their message
-  // (`data-message-group`), and stand from then on. A thought's facts are `quiet`: they show with its
-  // buttons, under the pointer and while the keys are in the message. What waits for the pointer
-  // keeps its room unseen (a screen reader reads it, the keys reach it): a line with nothing to show
-  // at rest (quiet facts, or none, and buttons that wait) keeps its height, so nothing under the
-  // message moves as the pointer passes over it.
+  // Fork show under the pointer, and while a key is on them, right after the facts, over the line
+  // (no part of it, so nothing in it moves or is cut again as they come); under the chat's last
+  // message they always stand, in the line. Under a text on the line of opened work it sits closer
+  // (`compact`), 24 px high whether its 26 px buttons are there or not. A long chat draws many of
+  // these lines as it scrolls: the buttons are made once the pointer or the keys first come to their
+  // message (`data-message-group`), and stand from then on. A thought's facts are `quiet`: they show
+  // with its buttons, under the pointer and while the keys are in the message. A line with nothing
+  // to show at rest (quiet facts, or none, and buttons that wait for the pointer) is no line at all:
+  // under the pointer and the keys it stands over the message's last line, at its end, and the words
+  // it stands over fade out before it (its width is `over`, their `fade-under`'s `--over`), so the
+  // message never grows and nothing under it moves. Until then what waits for the pointer is clipped
+  // away: a screen reader still reads it, the keys reach it and show it.
   import { CopyButton, CutText, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -30,6 +33,11 @@
     compact?: boolean;
     /** Its facts show only under the pointer and while the keys are in the message. */
     quiet?: boolean;
+    /**
+     * How wide it stands over the message's last line, px, where it has nothing to show at rest (0
+     * otherwise): how far from that line's end the words under it fade out (`--over`).
+     */
+    over?: number;
   }
 
   let {
@@ -41,10 +49,9 @@
     always = false,
     compact = false,
     quiet = false,
+    over = $bindable(0),
   }: Props = $props();
   const t = i18n.t;
-  /** A button of the line, px (`sm`). */
-  const BUTTON_PX = 26;
   let acts = $derived(!live && (copy !== undefined || onFork !== undefined));
   /** Nothing of it shows at rest: the whole line waits for the pointer or the keys. */
   let hollow = $derived(!always && (meta === '' || quiet));
@@ -63,38 +70,71 @@
     kinds.forEach((kind) => group.addEventListener(kind, on));
     return off;
   }
+
+  /**
+   * How wide it stands over the last line, as the engine lays it out: from what the observer is told,
+   * never read from the page, so a chat kept unseen behind another tab is never laid out for it.
+   */
+  function measure(node: HTMLElement): () => void {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) over = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
 </script>
 
-{#if meta || acts}
+{#snippet buttons()}
+  {#if copy && (always || armed)}
+    <CopyButton text={copy} label={copyLabel ?? t('ui.copy')} size="sm" data-message-copy />
+  {/if}
+  {#if onFork && (always || armed)}
+    <IconButton icon={GitFork} label={t('user.fork')} size="sm" onclick={onFork} data-message-fork />
+  {/if}
+{/snippet}
+
+{#if hollow && (meta || acts)}
+  <!-- No line of its own: it stands over the message's last line, at its end, as high as that line,
+       clipped away until the pointer or the keys come to the message (a touch screen shows it). -->
+  <div class="relative h-0">
+    <div
+      class="absolute right-0 bottom-0 flex h-[calc(var(--fs-base)*1.5)] items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums [clip-path:inset(50%)] group-hover/message:[clip-path:none] keys:group-focus-within/message:[clip-path:none] pointer-coarse:[clip-path:none]"
+      data-message-foot
+      {@attach arm}
+      {@attach measure}
+    >
+      {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
+      {#if acts}
+        <span class="flex shrink-0 items-center" data-message-actions="hover">{@render buttons()}</span>
+      {/if}
+    </div>
+  </div>
+{:else if meta || acts}
   <div
     class={cn(
       'flex items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums',
       compact ? 'h-6' : 'mt-[3px] min-h-[26px]',
-      hollow &&
-        'opacity-0 group-hover/message:opacity-100 keys:group-focus-within/message:opacity-100 pointer-coarse:opacity-100',
     )}
     data-message-foot
     {@attach arm}
   >
-    {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
-    {#if acts}
-      <!-- Unseen, not hidden: the keys still reach the buttons and show them. Their room is kept before
-           they are made, so the line never grows under the pointer. -->
-      <span
-        class={cn(
-          'flex shrink-0 items-center',
-          !always &&
-            !hollow &&
-            'opacity-0 group-hover/message:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100',
-        )}
-        style:min-width="{BUTTON_PX * ((copy ? 1 : 0) + (onFork ? 1 : 0))}px"
-        data-message-actions={always ? 'always' : 'hover'}
-      >
-        {#if copy && (always || armed)}
-          <CopyButton text={copy} label={copyLabel ?? t('ui.copy')} size="sm" data-message-copy />
-        {/if}
-        {#if onFork && (always || armed)}
-          <IconButton icon={GitFork} label={t('user.fork')} size="sm" onclick={onFork} data-message-fork />
+    {#if always}
+      {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
+      {#if acts}
+        <span class="flex items-center" data-message-actions="always">{@render buttons()}</span>
+      {/if}
+    {:else}
+      <!-- Its facts; Copy and Fork right after them, where they would stand in the line, but over it:
+           clipped away until the pointer comes to the message or a key to them. -->
+      <span class="relative flex min-w-0 items-center self-stretch">
+        <CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />
+        {#if acts}
+          <span
+            class="absolute inset-y-0 left-full ml-0.5 flex items-center [clip-path:inset(50%)] group-hover/message:[clip-path:none] focus-within:[clip-path:none] pointer-coarse:[clip-path:none]"
+            data-message-actions="hover"
+          >
+            {@render buttons()}
+          </span>
         {/if}
       </span>
     {/if}
