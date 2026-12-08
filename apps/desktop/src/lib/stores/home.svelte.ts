@@ -386,7 +386,8 @@ export class HomeStore {
    * the caller's (the home composer's line, or the hand-off dialog's). The chat is there as soon as
    * it exists: its row stands in the list (`listed`) and its view comes (`onStarted`) with the
    * message in it, while the CLI starts and the message goes. A refused message is the chat's own,
-   * as any send's: its notice in the chat, the text back in its draft.
+   * as any send's: its notice in the chat, the text back in its draft, before what was typed there
+   * meanwhile; the trust gate's "Trust" sends exactly it again.
    */
   async launch(request: StartRequest): Promise<Result<SessionId>> {
     const worktreeId = request.worktreeId ?? null;
