@@ -202,10 +202,10 @@ export const scenes = {
     same('loaders once the other is read', await loaders(page), []);
   }),
 
-  // Another chat: its head names it at once; the chat that shows stays, its Agents panel too, faded
-  // back past a moment, a line along its top, until the other's stored events are read; then the
-  // other whole, with what was typed meanwhile in its composer. A chat read before comes a frame
-  // after the click, which paints first.
+  // Another chat: its head names it at once; the chat that shows stays as it was, its Agents panel
+  // too, a line along its top, until the other's stored events are read; then the other whole, with
+  // what was typed meanwhile in its composer. A chat read before comes a frame after the click, which
+  // paints first.
   'loaders:chat': checked('loaders:chat', `${CHAT},panel:agents`, async (page, { shot }) => {
     const view = () => page.locator('[data-chat-view]').getAttribute('data-chat-view');
     await page.locator('[data-chat-view="working"] [data-composer]').waitFor({ timeout: 20_000 });
@@ -228,20 +228,20 @@ export const scenes = {
     await page.locator('[data-chat-row="sketch"]').click();
     // Typed at once, before the chat is there: it waits in its draft.
     await page.keyboard.type('next');
-    // Past its moment the chat that stays fades back (and is then left to fade).
-    await page.locator('[data-chat-held].faded').waitFor({ timeout: 5_000 });
-    await pause(page, 250);
+    // The chat that stays is held, and looks as it did however long the other takes.
+    await page.locator('[data-chat-held]').waitFor({ timeout: 5_000 });
+    await pause(page, 350);
     same('loaders while the chat is read', await loaders(page), []);
     same(
       'the chat and its panel while the other is read',
       {
         head: await page.locator('[data-chat-head]').getAttribute('data-chat-head'),
         chat: await view(),
-        faded: await page.locator('[data-chat-held]').evaluate((el) => getComputedStyle(el).opacity),
+        opacity: await page.locator('[data-chat-held]').evaluate((el) => getComputedStyle(el).opacity),
         agents: await page.locator('[data-agents]').getAttribute('data-agents'),
         line: await page.locator('[data-chat-tab][data-steady="pending"]').count(),
       },
-      { head: 'sketch', chat: 'working', faded: '0.6', agents: 'working', line: 1 },
+      { head: 'sketch', chat: 'working', opacity: '1', agents: 'working', line: 1 },
     );
     await shot('loaders-chat-reading');
     await page.locator('[data-chat-view="sketch"]').waitFor({ timeout: 10_000 });

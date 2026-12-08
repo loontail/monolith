@@ -1,8 +1,8 @@
 // Another chat picked: the chat's column and the Agents and Context panels keep the chat that shows,
 // as it was, while the other's stored events are read and its cards are known, and then show the
 // other in one step, all in the same frame, a frame after the click at the soonest. The head names
-// the other at once; the chat that stands in for it fades back past a moment; a chat kept off screen
-// stands in for none.
+// the other at once; the chat that stands in for it stays as it was, only inert; a chat kept off
+// screen stands in for none.
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,25 +98,31 @@ describe('another chat', () => {
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.done]);
   });
 
-  it('names the asked chat in its head at once, and fades the one that stands in for it past a moment', async () => {
+  it('names the asked chat in its head at once, and leaves the one that stands in for it as it was', async () => {
     await read(CHAT.done);
     const props = $state({ tab: tab(CHAT.done), visible: true });
     show(ChatTab, props);
     await settle();
+    const view = one('[data-chat-view]');
+    const look = view.getAttribute('class');
     const slow = gate();
     props.tab = tab(CHAT.sketch);
     flushSync();
-    // The head is the tab's chat at once; the column stays, not faded yet.
+    // The head is the tab's chat at once; the column stays.
     expect([one('[data-chat-head]').dataset.chatHead, one('[data-chat-view]').dataset.chatView]).toEqual([
       CHAT.sketch,
       CHAT.done,
     ]);
-    expect(one('[data-chat-held]').classList.contains('faded')).toBe(false);
-    await new Promise((done) => setTimeout(done, 150));
+    // However long the other takes, the chat that stays looks as it did: held, not dimmed.
+    await new Promise((done) => setTimeout(done, 300));
     await settle();
-    expect(one('[data-chat-held]').classList.contains('faded')).toBe(true);
+    expect([one('[data-chat-held]'), view.getAttribute('class'), view.style.opacity]).toEqual([
+      view,
+      look,
+      '',
+    ]);
     await slow.open();
-    expect([one('[data-chat-view]').dataset.chatView, all('[data-chat-held], .faded').length]).toEqual([
+    expect([one('[data-chat-view]').dataset.chatView, all('[data-chat-held]').length]).toEqual([
       CHAT.sketch,
       0,
     ]);
