@@ -21,6 +21,12 @@ const KEYS: Partial<Record<TabKind, string>> = {
 /** How long it looks at most, a frame at a time: a view may still load its editor, ms. */
 const LOOK_MS = 10_000;
 
+/**
+ * A view on its way out: behind another (inert), or one that stays through the frame of the press
+ * that chose another tab (CenterArea's `data-tab-leaving`).
+ */
+const GONE = '[inert], [data-tab-leaving]';
+
 /** Nothing has the focus: the page has it, or what is gone, closing or behind another view. */
 function lost(): boolean {
   const now = document.activeElement;
@@ -28,7 +34,7 @@ function lost(): boolean {
     !(now instanceof HTMLElement) ||
     now === document.body ||
     !now.isConnected ||
-    now.closest('[inert], [data-overlay][data-state="closed"]') !== null
+    now.closest(`${GONE}, [data-overlay][data-state="closed"]`) !== null
   );
 }
 
@@ -167,13 +173,14 @@ export function trackKeys(): () => void {
 
 /**
  * The keys were in what gave way to tab `id`: another tab's view that went off screen (the centre
- * makes it inert), another tab of the strip, or something gone. The chat beside a page stays on
- * screen while the pages switch: its keys stay.
+ * makes it inert) or is on its way (it stays through the frame of the press, `data-tab-leaving`),
+ * another tab of the strip, or something gone. The chat beside a page stays on screen while the
+ * pages switch: its keys stay.
  */
 function gaveWay(at: Element, id: string): boolean {
   if (!at.isConnected) return true;
   const view = at.closest('[data-tab-view]');
-  if (view) return view.getAttribute('data-tab-view') !== id && view.hasAttribute('inert');
+  if (view) return view.getAttribute('data-tab-view') !== id && view.matches(GONE);
   const tab = at.closest('[data-tab-strip]') ? at.closest<HTMLElement>('[data-tab-id]') : null;
   return tab !== null && tab.dataset.tabId !== id;
 }
