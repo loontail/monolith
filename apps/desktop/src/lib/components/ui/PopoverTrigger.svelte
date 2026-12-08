@@ -44,6 +44,6 @@
   }
 </script>
 
-<Popover.Trigger id={id ?? uid} {disabled}>
+<Popover.Trigger bind:ref={() => popover.trigger, (el) => (popover.trigger = el)} id={id ?? uid} {disabled}>
   {#snippet child({ props })}{@render draw({ props: own(props) })}{/snippet}
 </Popover.Trigger>
