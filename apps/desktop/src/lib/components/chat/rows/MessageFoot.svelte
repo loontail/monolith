@@ -70,6 +70,18 @@
     kinds.forEach((kind) => group.addEventListener(kind, on));
     return off;
   }
+
+  /**
+   * How wide it stands over the last line, as the engine lays it out: from what the observer is told,
+   * never read from the page, so a chat kept unseen behind another tab is never laid out for it.
+   */
+  function measure(node: HTMLElement): () => void {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) over = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
 </script>
 
 {#snippet buttons()}
@@ -87,9 +99,9 @@
   <div class="relative h-0">
     <div
       class="absolute right-0 bottom-0 flex h-[calc(var(--fs-base)*1.5)] items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums [clip-path:inset(50%)] group-hover/message:[clip-path:none] keys:group-focus-within/message:[clip-path:none] pointer-coarse:[clip-path:none]"
-      bind:offsetWidth={over}
       data-message-foot
       {@attach arm}
+      {@attach measure}
     >
       {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
       {#if acts}
