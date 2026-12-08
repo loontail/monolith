@@ -1,7 +1,7 @@
 // Scenes of what chooses on the press and of what the pointer shows without moving anything
 // (components/ui/press-pick.ts). With the mouse's button still down, a chat's tile, a tab, a commit of
-// the graph and a ref are already chosen, and Git's branch step and the tab strip's + have their
-// lists open (`picks-press`), a page of Settings is chosen with the focus on it
+// the graph and a ref are already chosen, and Git's Filters, its branch step and the tab strip's +
+// have their lists open (`picks-press`), a page of Settings is chosen with the focus on it
 // (`picks-press-settings`), and a file of the Files tree is selected, opened in its tab only once the
 // button is up (`picks-press-files`); letting go changes nothing more, a second press closes a list,
 // ArrowDown opens one, and Esc gives the focus back to what opened it. Under the pointer a chat's
@@ -9,7 +9,7 @@
 // (`picks-hover-inbox`) show their account, ⋯ and Edit over what they hold, which keeps its place,
 // its size and its cut: their words, their counts and the rows themselves stand as at rest.
 
-import { checked, openRefs, pause, same } from './lib.mjs';
+import { checked, pause, same } from './lib.mjs';
 
 /** The state attribute `attr` of the `nth` element `selector` finds, read in the page. */
 const state = (page, selector, attr, nth = 0) => page.locator(selector).nth(nth).getAttribute(attr);
@@ -100,15 +100,47 @@ export const scenes = {
     await hold(page, commit, 2, async () =>
       same('the commit pressed', await state(page, `[data-git-row="${sha}"]`, 'aria-selected'), 'true'),
     );
+    // Git's Filters: its popover opens as the button goes down, and stays once it is up.
+    const filters = '[data-git-tab] [data-git-tool="filters"]';
+    const refsOpen = () => page.locator('[data-git-refs-pop]').count();
+    await hold(
+      page,
+      filters,
+      0,
+      async () => same('Filters pressed', await refsOpen(), 1),
+      async () => same('Filters let go', await refsOpen(), 1),
+    );
     // A ref in Filters: selected while the button is down, its commit shown.
-    await openRefs(page);
     const ref = '[data-git-refs] [data-ref-group="local"] [data-ref-row]:not([aria-selected="true"])';
+    await page.locator(ref).first().waitFor();
+    await pause(page, 250);
     const key = await page.locator(ref).first().getAttribute('data-ref-row');
     await hold(page, ref, 0, async () =>
       same('the ref pressed', await state(page, `[data-ref-row="${key}"]`, 'aria-selected'), 'true'),
     );
+    // The next press on Filters closes it.
+    await hold(
+      page,
+      filters,
+      0,
+      async () => same('Filters pressed again', await refsOpen(), 0),
+      async () => same('Filters let go again', await refsOpen(), 0),
+    );
+    // From the keys: ArrowDown opens it, Esc gives the focus back to it.
+    await page.locator(filters).focus();
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+    same('ArrowDown on Filters', await refsOpen(), 1);
     await page.keyboard.press('Escape');
     await pause(page, 300);
+    same(
+      'Filters closed, the focus back on it',
+      [
+        await refsOpen(),
+        await page.evaluate(() => document.activeElement?.matches('[data-git-tool="filters"]') ?? false),
+      ],
+      [0, true],
+    );
     // Git's branch step: its list opens as the button goes down, and stays once it is up.
     const step = '[data-git-tab] [data-git-toolbar] [data-git-branch]';
     await hold(

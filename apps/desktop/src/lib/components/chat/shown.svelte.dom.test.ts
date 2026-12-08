@@ -1,7 +1,8 @@
 // Another chat picked: the chat's column and the Agents and Context panels keep the chat that shows,
 // as it was, while the other's stored events are read and its cards are known, and then show the
-// other in one step, a frame after the click at the soonest. The head names the other at once; the
-// chat that stands in for it fades back past a moment; a chat kept off screen stands in for none.
+// other in one step, all in the same frame, a frame after the click at the soonest. The head names
+// the other at once; the chat that stands in for it stays as it was, only inert; a chat kept off
+// screen stands in for none.
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,12 +12,14 @@ import type { TabRef } from '$lib/layout/strip';
 import { runtime, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { app, sessions } from '$lib/stores';
+import { ANSWER_WAIT_MS } from '$lib/stores/cards.svelte';
 import AgentsOf from '../agents/AgentsPanel.svelte';
 import StopAllOf from '../agents/AgentsStopAll.svelte';
 import ContextOf from '../context/ContextView.svelte';
 import type { PanelContext } from '../shell/registry';
 import TabOf from '../shell/views/ChatTab.svelte';
 import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { CARD_FIRST_MS } from './shown.svelte';
 
 type View = Component<Record<string, unknown>>;
 const ChatTab = TabOf as unknown as View;
@@ -97,25 +100,31 @@ describe('another chat', () => {
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.done]);
   });
 
-  it('names the asked chat in its head at once, and fades the one that stands in for it past a moment', async () => {
+  it('names the asked chat in its head at once, and leaves the one that stands in for it as it was', async () => {
     await read(CHAT.done);
     const props = $state({ tab: tab(CHAT.done), visible: true });
     show(ChatTab, props);
     await settle();
+    const view = one('[data-chat-view]');
+    const look = view.getAttribute('class');
     const slow = gate();
     props.tab = tab(CHAT.sketch);
     flushSync();
-    // The head is the tab's chat at once; the column stays, not faded yet.
+    // The head is the tab's chat at once; the column stays.
     expect([one('[data-chat-head]').dataset.chatHead, one('[data-chat-view]').dataset.chatView]).toEqual([
       CHAT.sketch,
       CHAT.done,
     ]);
-    expect(one('[data-chat-held]').classList.contains('faded')).toBe(false);
-    await new Promise((done) => setTimeout(done, 150));
+    // However long the other takes, the chat that stays looks as it did: held, not dimmed.
+    await new Promise((done) => setTimeout(done, 300));
     await settle();
-    expect(one('[data-chat-held]').classList.contains('faded')).toBe(true);
+    expect([one('[data-chat-held]'), view.getAttribute('class'), view.style.opacity]).toEqual([
+      view,
+      look,
+      '',
+    ]);
     await slow.open();
-    expect([one('[data-chat-view]').dataset.chatView, all('[data-chat-held], .faded').length]).toEqual([
+    expect([one('[data-chat-view]').dataset.chatView, all('[data-chat-held]').length]).toEqual([
       CHAT.sketch,
       0,
     ]);
@@ -197,6 +206,130 @@ describe('another chat', () => {
     } finally {
       watch.disconnect();
       useRuntime(now);
+    }
+  });
+
+  it('shows a chat that waits for the user on its card once the runtime is late to say which are open', async () => {
+    await read(CHAT.done);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    show(ChatTab, props);
+    await settle();
+    const now = runtime();
+    let answer = () => {};
+    const open: Runtime['interactions']['open'] = async (...args) => {
+      await new Promise<void>((done) => (answer = done));
+      return now.interactions.open(...args);
+    };
+    useRuntime({ ...now, interactions: { ...now.interactions, open } });
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.decide}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      props.tab = tab(CHAT.decide);
+      await settle();
+      expect(one('[data-chat-view]').dataset.chatView).toBe(CHAT.done);
+      // Past its moment the chat comes with its card as its events left it; the answer keeps it.
+      await new Promise((done) => setTimeout(done, ANSWER_WAIT_MS));
+      await settle();
+      expect([one('[data-chat-view]').dataset.chatView, sessions.get(CHAT.decide)?.cardsKnown]).toEqual([
+        CHAT.decide,
+        true,
+      ]);
+      answer();
+      await settle();
+      expect(seen).toEqual(['card']);
+    } finally {
+      watch.disconnect();
+      useRuntime(now);
+    }
+  });
+
+  it('shows a chat that waits on a card the window knows with its card, before its events are read', async () => {
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.decide}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    // New chat on screen, the chat kept behind it (nothing held); then a chat on screen, held.
+    for (const visible of [false, true]) {
+      for (const id of [...sessions.live.keys()]) sessions.forget(id);
+      seen.length = 0;
+      await read(CHAT.done);
+      // The window read which cards are open when it started.
+      await sessions.refreshCards(null);
+      expect(sessions.get(CHAT.decide)?.openCards.length).toBeGreaterThan(0);
+      const props = $state({ tab: tab(CHAT.done), visible });
+      show(ChatTab, props);
+      await settle();
+      const slow = gate();
+      watch.observe(document.body, { childList: true, subtree: true });
+      try {
+        props.tab = tab(CHAT.decide);
+        props.visible = true;
+        await settle();
+        expect(all(`[data-chat-view="${CHAT.decide}"]`)).toHaveLength(0);
+        await new Promise((done) => setTimeout(done, CARD_FIRST_MS));
+        await settle();
+        // Its card, its conversation still on its way.
+        expect([one('[data-chat-view]').dataset.chatView, sessions.get(CHAT.decide)?.loaded]).toEqual([
+          CHAT.decide,
+          false,
+        ]);
+        expect([slow.waiting, all('[data-chat-held]').length, seen]).toEqual([1, 0, ['card']]);
+        await slow.open();
+        expect([sessions.get(CHAT.decide)?.loaded, seen]).toEqual([true, ['card']]);
+      } finally {
+        watch.disconnect();
+        await cleanup();
+      }
+    }
+  });
+
+  it('turns the chat’s column and its Agents panel to another chat in the same frame', async () => {
+    await read(CHAT.done);
+    await read(CHAT.sketch);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    const context = $state<PanelContext>({
+      projectId: null,
+      chat: item(CHAT.done),
+      session: sessions.get(CHAT.done) ?? null,
+    });
+    show(ChatTab, props);
+    show(AgentsPanel, { context });
+    await settle();
+    const now = () => [
+      document.querySelector<HTMLElement>('[data-chat-view]')?.dataset.chatView,
+      document.querySelector<HTMLElement>('[data-agents]')?.dataset.agents,
+    ];
+    expect(now()).toEqual([CHAT.done, CHAT.done]);
+    // What each change of the page leaves on it.
+    const seen: (string | undefined)[][] = [];
+    const watch = new MutationObserver(() => seen.push(now()));
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    try {
+      for (const id of [CHAT.sketch, CHAT.done, CHAT.sketch]) {
+        props.tab = tab(id);
+        context.chat = item(id);
+        context.session = sessions.get(id) ?? null;
+        await settle();
+        expect(now()).toEqual([id, id]);
+      }
+      expect(seen.filter(([chat, agents]) => chat !== agents)).toEqual([]);
+    } finally {
+      watch.disconnect();
     }
   });
 

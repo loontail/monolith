@@ -224,7 +224,42 @@ describe('the replay marker (CU-04)', () => {
     ]);
   });
 
-  it('shows the chat when the runtime is slow to say, and opens its cards again when it does', async () => {
+  it('shows the chat with its cards as the replay left them when the runtime is slow to say', async () => {
+    vi.useFakeTimers();
+    try {
+      const { rt } = runtime(async (onEvents) => {
+        onEvents(deadRun());
+        onEvents([marker(true)]);
+        return ok(true);
+      });
+      let answer: (open: InteractionRequest[]) => void = () => {};
+      rt.interactions.open = vi.fn(
+        () => new Promise<Result<InteractionRequest[]>>((done) => (answer = (open) => done(ok(open)))),
+      );
+      const h = hooks();
+      const store = new SessionsStore(() => rt, h, noFrames);
+      await store.open('s1');
+      const live = store.get('s1');
+      await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS - 1);
+      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([false, 'open']);
+      await vi.advanceTimersByTimeAsync(1);
+      // Late: the chat shows, its card open as the replay left it, never closed on the way.
+      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'open']);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(live?.cards[0]?.status).toBe('open');
+      answer([card]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(live?.cards[0]?.status).toBe('open');
+      const counts = h.patchSession.mock.calls.flatMap(([, patch]) =>
+        'openInteractions' in patch ? [patch.openInteractions] : [],
+      );
+      expect(counts).toEqual([1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes in place a card of the replay the runtime does not have, when its late answer comes', async () => {
     vi.useFakeTimers();
     try {
       const { rt } = runtime(async (onEvents) => {
@@ -239,12 +274,11 @@ describe('the replay marker (CU-04)', () => {
       const store = new SessionsStore(() => rt, hooks(), noFrames);
       await store.open('s1');
       const live = store.get('s1');
-      expect(live?.cardsKnown).toBe(false);
       await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
-      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'sessionEnded']);
-      answer([card]);
+      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'open']);
+      answer([]);
       await vi.advanceTimersByTimeAsync(0);
-      expect(live?.cards[0]?.status).toBe('open');
+      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'sessionEnded']);
     } finally {
       vi.useRealTimers();
     }

@@ -408,6 +408,44 @@ describe('the graph pane’s head', () => {
     expect(document.querySelector('[data-git-refs-pop] [data-ref-focus="solo"]')).not.toBeNull();
   });
 
+  it('opens Filters as the mouse’s button goes down, as the branch’s step, and with ArrowDown', async () => {
+    onTestFinished(() => {
+      gitUi.refs = null;
+    });
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    const filters = $('[data-git-toolbar] [data-git-tool="filters"]');
+    const down = () =>
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+    const clickOf = () => new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    // The press opens it, the focus in its filter; the click of that press does nothing more.
+    filters.dispatchEvent(down());
+    await settle();
+    expect(gitUi.refs).toBe(repo.id);
+    expect(document.activeElement?.closest('[data-git-refs-pop]')).not.toBeNull();
+    filters.dispatchEvent(clickOf());
+    await settle();
+    expect(gitUi.refs).toBe(repo.id);
+    // The next press closes it.
+    filters.dispatchEvent(down());
+    filters.dispatchEvent(clickOf());
+    await settle();
+    expect(gitUi.refs).toBeNull();
+    // A click of no press (a key's) still opens and closes it.
+    filters.click();
+    await settle();
+    expect(gitUi.refs).toBe(repo.id);
+    filters.click();
+    await settle();
+    expect(gitUi.refs).toBeNull();
+    // ArrowDown opens it from the keys, and does not close it.
+    filters.focus();
+    await press('ArrowDown');
+    expect(gitUi.refs).toBe(repo.id);
+    await press('ArrowDown');
+    expect(gitUi.refs).toBe(repo.id);
+  });
+
   it('leads with where it stands, the repository and the branch, a path whose branch opens its menu', async () => {
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();

@@ -2,11 +2,12 @@
   // The Git head's Filters: a tool that opens the refs of the checkout on screen (`RefsList`: its
   // filter and +, branches, pull requests, worktrees, stashes and tags, with their menus, Solo and
   // Hide) in a popover under it, its right edge under the tool's, 320 wide and as high as the window
-  // lets it, scrolling in itself. Latched on while it is open; while branches are in Solo or hidden
-  // in the graph, how many in its pill and which in its tooltip. Esc, a second press or a press
-  // outside closes it; the focus goes back to the tool. Where the head is at its shortest the tool is
-  // an item of its ⋯ menu (`folded`), and the popover hangs from that.
-  import { Popover } from '$lib/components/ui';
+  // lets it, scrolling in itself. It opens as the mouse's button goes down, as the branch's step in
+  // the head does (`pressOpen`), and with ArrowDown. Latched on while it is open; while branches are
+  // in Solo or hidden in the graph, how many in its pill and which in its tooltip. Esc, a second press
+  // or a press outside closes it; the focus goes back to the tool. Where the head is at its shortest
+  // the tool is an item of its ⋯ menu (`folded`), and the popover hangs from that.
+  import { Popover, pressOpen } from '$lib/components/ui';
   import { ListFilter } from '$lib/components/ui/icons';
   import { NO_CONDITIONS } from '$lib/git/find';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -39,6 +40,7 @@
   function toggle() {
     gitUi.refs = open ? null : repo.id;
   }
+  const press = pressOpen(toggle, () => open);
 </script>
 
 {#if !folded}
@@ -56,7 +58,9 @@
     badge={focused}
     aria-haspopup="dialog"
     aria-expanded={open}
-    onclick={toggle}
+    onpointerdown={press.onpointerdown}
+    onkeydown={press.onkeydown}
+    onclick={press.onclick}
   />
 {/if}
 {#if open && button}
