@@ -1,7 +1,9 @@
 // A chat's centred column glides to its new place when the right panel opening or closing beside it
-// moves it, and follows any other change of its place at once.
+// moves it, and follows any other change of its place at once; it says as its glide ends or stops
+// that the frost of what it holds is placed again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FROST_SETTLE } from '$lib/frost';
 import { glide, PANEL_MOVE_MS, panelMoved } from './columnGlide';
 
 /** The ResizeObservers made, by what they watch, and their callbacks. */
@@ -100,6 +102,51 @@ describe('a chat’s column', () => {
     left = 250;
     resized(box);
     expect(animate).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});
+
+describe('a glide and the frost', () => {
+  /** The glides started, in order, and what the frost heard. */
+  let glides: { cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null }[];
+  let heard: EventTarget[];
+  const hear = (event: Event) => heard.push(event.target as EventTarget);
+
+  beforeEach(() => {
+    glides = [];
+    heard = [];
+    animate.mockImplementation(() => {
+      const made = { cancel: vi.fn(), onfinish: null };
+      glides.push(made);
+      return made as unknown as Animation;
+    });
+    document.addEventListener(FROST_SETTLE, hear);
+  });
+
+  afterEach(() => document.removeEventListener(FROST_SETTLE, hear));
+
+  it('says as it ends, bubbling from the column, that the frost of what it holds is placed again', () => {
+    const stop = glide(column);
+    resized(box);
+    panelMoved();
+    left = 256;
+    resized(box);
+    expect(heard).toEqual([]);
+    glides[0]?.onfinish?.();
+    expect(heard).toEqual([column]);
+    stop();
+  });
+
+  it('says so as a glide under way stops for a move that is not the panel’s', () => {
+    const stop = glide(column);
+    resized(box);
+    panelMoved();
+    left = 256;
+    resized(box);
+    left = 250;
+    resized(box);
+    expect(glides[0]?.cancel).toHaveBeenCalled();
+    expect(heard).toEqual([column]);
     stop();
   });
 });

@@ -1,12 +1,12 @@
 // Where what paints the panes' frost stands on the window: written on each element's own style, for
 // each one that stands still while what is under it scrolls, read again (all, then written) when one
-// comes or goes, not read while it stands in a view kept behind another tab, and written again when
-// a component writes the element's whole style; a gutter placed on its own style while its scroller
-// is scrolled sideways.
+// comes or goes and when a move of the app's own that holds one ends, not read while it stands in a
+// view kept behind another tab, and written again when a component writes the element's whole style;
+// a gutter placed on its own style while its scroller is scrolled sideways.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sideScroll } from './components/ui/scrollEdge';
-import { anchorFrost, placeFrost, standsStill } from './frost';
+import { anchorFrost, FROST_SETTLE, placeFrost, standsStill } from './frost';
 
 /** Puts `el` at a box on the window. */
 function put(el: Element, left: number, top: number, width = 100, height = 40): void {
@@ -161,6 +161,28 @@ describe('the places of the frost', () => {
     at('rows').dispatchEvent(new Event('scroll'));
     play();
     expect(placeOf(at('foot'))).toBe('1056.0000px, 600.0000px');
+  });
+
+  it('reads the places again at the frame after a move of the app’s own that holds one ends', () => {
+    const at = build(PANE);
+    put(at('foot'), 1056, 671);
+    stop = anchorFrost(document.documentElement);
+    // Read while a column it is in was drawn 42 px aside, on its way.
+    put(at('foot'), 1098, 671);
+    at('rows').dispatchEvent(new Event('scroll'));
+    play();
+    expect(placeOf(at('foot'))).toBe('1098.0000px, 671.0000px');
+    // The column stands where it is laid out: the place follows it.
+    put(at('foot'), 1056, 671);
+    at('rows').dispatchEvent(new Event(FROST_SETTLE, { bubbles: true }));
+    play();
+    expect(placeOf(at('foot'))).toBe('1056.0000px, 671.0000px');
+    // A move that holds none of them reads nothing.
+    const read = vi.fn(() => DOMRect.fromRect({ x: 1, y: 1, width: 1, height: 1 }));
+    at('foot').getBoundingClientRect = read;
+    at('moving').dispatchEvent(new Event(FROST_SETTLE, { bubbles: true }));
+    play();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('writes a place again where a component wrote the element’s whole style', async () => {

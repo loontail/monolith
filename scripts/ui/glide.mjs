@@ -1,7 +1,8 @@
 // Scenes of a chat's column as the right panel opens and closes beside it (chat/columnGlide.ts): the
 // transcript's rows, the composer and the head's row glide to their new place together over the
 // panel's time rather than jump half the panel's width in one frame. Their places are read at every
-// frame of the screen from before the click to after the glide.
+// frame of the screen from before the click to after the glide; what paints the frost under them
+// (the dock, the head) never moves by a translate, so its frost stays on the frame's drawing.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -10,15 +11,17 @@ const PARTS = {
   composer: '[data-dock] .glass-composer',
   head: '[data-chat-head-row]',
 };
+/** What paints the frost round the parts: the dock under the composer, the head over the rows. */
+const FROST = ['[data-dock-float] > [data-dock]', '[data-chat-head]'];
 
 /**
  * Reads the parts' left edges after every frame for `ms`, while `act` runs (as each frame was drawn:
  * read in the frame's own callback, a layout that came since would show before what the frame does
- * with it); the samples, per frame.
+ * with it), and what paints the frost that was drawn moved; the samples, per frame.
  */
 async function sampled(page, ms, act) {
   await page.evaluate(
-    ([parts, ms]) => {
+    ([parts, frost, ms]) => {
       window.__glide = [];
       const end = performance.now() + ms;
       const look = (now) => {
@@ -26,13 +29,17 @@ async function sampled(page, ms, act) {
           const at = {};
           for (const [name, selector] of Object.entries(parts))
             at[name] = document.querySelector(selector)?.getBoundingClientRect().left ?? null;
+          at.frostMoved = frost.filter((selector) => {
+            const el = document.querySelector(selector);
+            return el !== null && (el.getAnimations().length > 0 || getComputedStyle(el).translate !== 'none');
+          });
           window.__glide.push(at);
         }, 0);
         if (now < end) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
     },
-    [PARTS, ms],
+    [PARTS, FROST, ms],
   );
   await act();
   await pause(page, ms + 200);
@@ -78,6 +85,8 @@ export const scenes = {
         new Set(all.map(([, { whole }]) => whole)).size,
         1,
       );
+      const frost = [...new Set(samples.flatMap((s) => s.frostMoved))];
+      same(`as the panel ${what}, what paints the frost drawn moved`, frost, []);
       await page.mouse.move(2, 600);
       await pause(page, 300);
     }

@@ -23,12 +23,14 @@
 // scrolls is clear), so its place changes with the layout alone. Every place is read again, all at
 // once and then written, when one of them, its parent or the window changes its size (a
 // ResizeObserver), when one comes (a MutationObserver: a view, a panel, a tab, the Settings window),
-// when a transition or an animation in one ends, and when a scroller it is in scrolls (one that
-// sticks to the edge of a scroller in a scroller). One in a view kept behind another tab is not read
-// while it is hidden (reading it would lay the hidden view out): it is placed as the view shows. One
-// in a scroller that does not stick moves with it and paints no frost. A gutter, which paints it
-// only while its scroller is scrolled sideways and moves with its rows, is placed by `sideScroll`
-// (components/ui/scrollEdge.ts) as it scrolls.
+// when a transition or an animation in one ends, when a move of the app's own that holds one ends or
+// stops (`FROST_SETTLE`: a chat's column gliding as the right panel comes, which no event of CSS
+// tells), and when a scroller it is in scrolls (one that sticks to the edge of a scroller in a
+// scroller). One in a view kept behind another tab is not read while it is hidden (reading it would
+// lay the hidden view out): it is placed as the view shows. One in a scroller that does not stick
+// moves with it and paints no frost. A gutter, which paints it only while its scroller is scrolled
+// sideways and moves with its rows, is placed by `sideScroll` (components/ui/scrollEdge.ts) as it
+// scrolls.
 
 /** What may paint the frost: a pane on the frame, and what in an island may stand on its frost. */
 export const FROST_SELECTOR = [
@@ -40,6 +42,12 @@ export const FROST_SELECTOR = [
 
 /** A view kept mounted behind another tab (shell/CenterArea.svelte): nothing in it is read. */
 export const HIDDEN_VIEW = '[data-tab-view][inert]';
+
+/**
+ * What a move of the app's own says as it ends or stops, bubbling from what moved (a Web Animation
+ * of its own, whose end no event of CSS tells): the places of what it holds are read again.
+ */
+export const FROST_SETTLE = 'frost-settle';
 
 /** A scroller of the app: what is in one moves as it scrolls. */
 const SCROLLER = '.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller';
@@ -228,6 +236,7 @@ export function anchorFrost(root: HTMLElement): () => void {
   doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
   doc.addEventListener('transitionend', onSettle, { capture: true, passive: true });
   doc.addEventListener('animationend', onSettle, { capture: true, passive: true });
+  doc.addEventListener(FROST_SETTLE, onSettle, { capture: true, passive: true });
 
   return () => {
     if (frame) win.cancelAnimationFrame(frame);
@@ -237,6 +246,7 @@ export function anchorFrost(root: HTMLElement): () => void {
     doc.removeEventListener('scroll', onScroll, { capture: true });
     doc.removeEventListener('transitionend', onSettle, { capture: true });
     doc.removeEventListener('animationend', onSettle, { capture: true });
+    doc.removeEventListener(FROST_SETTLE, onSettle, { capture: true });
     for (const el of places.keys()) {
       el.style.removeProperty('--frost-x');
       el.style.removeProperty('--frost-y');
