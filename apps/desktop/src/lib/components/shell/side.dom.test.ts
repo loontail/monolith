@@ -684,15 +684,21 @@ describe('the Inbox', () => {
     expect(letter('w').classList).toContain(CLIPPED);
     const [rest, restW] = [line(), line('w')];
     const shown = (id = 'a') => {
-      expect(title(id).className, id).toMatch(/mask-r-from-/u);
+      // Its end fades under them, unless it ends before the fade (`data-over-clear`, read as the
+      // pointer or the keys come): a mask takes its sharpness.
+      expect(title(id).className, id).toMatch(/(^|\s)not-data-over-clear:mask-r-from-/u);
+      expect(title(id).className, id).not.toMatch(/(^|\s)mask-r-from-/u);
       expect(letter(id).classList, id).not.toContain(CLIPPED);
       expect(letter(id).classList, id).not.toContain('opacity-0');
     };
     /** A part's classes but what shows or hides it. */
     const still = (c: string | null) => c?.replace(/\s*(?:opacity-0|\[clip-path:inset\(50%\)\])/gu, '');
+    expect(title().hasAttribute('data-over-clear')).toBe(false);
     tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
     shown();
+    // Nothing is laid out here: the title reaches no fade.
+    expect(title().hasAttribute('data-over-clear')).toBe(true);
     // The menu's button is no menu until it is asked for.
     expect(tile.querySelector('[data-chat-menu]')?.getAttribute('aria-haspopup')).toBe('menu');
     expect(all('[role="menu"]')).toHaveLength(0);
@@ -700,8 +706,9 @@ describe('the Inbox', () => {
     expect(all('[role="menu"]')).toHaveLength(1);
     tile.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     await settle();
-    // While its menu is open it stays.
+    // While its menu is open it stays, and so does what was read of its title.
     shown();
+    expect(title().hasAttribute('data-over-clear')).toBe(true);
     await press('Escape');
     // The keys in the tile show it too.
     $('[data-side-row="new"]').focus();

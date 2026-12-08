@@ -368,7 +368,11 @@ describe('a step on the line of work', () => {
     'group-hover/step:[clip-path:none]',
     'keys:group-focus-within/step:[clip-path:none]',
   ];
-  const FADE = ['group-hover/step:fade-under', 'keys:group-focus-within/step:fade-under'];
+  /** Not where the words end before the fade (`data-over-clear`): a mask takes their sharpness. */
+  const FADE = [
+    'not-data-over-clear:group-hover/step:fade-under',
+    'not-data-over-clear:keys:group-focus-within/step:fade-under',
+  ];
 
   it('a step’s figures and chevron show under the pointer and the keys over its words’ end, clipped away at rest, and name its toggle', () => {
     const t = timeline(
@@ -392,6 +396,8 @@ describe('a step on the line of work', () => {
     const words =
       /<span class="([^"]*)"[^>]*>\s*<span class="flex w-\[100cqw\]/u.exec(html)?.[1].split(' ') ?? [];
     for (const cls of [...FADE, 'col-start-1', 'pointer-events-none']) expect(words).toContain(cls);
+    expect(words.filter((c) => /^(group-hover|keys):.*fade-under$/u.test(c))).toEqual([]);
+    expect(html).toMatch(/<span class="[^"]*"[^>]*data-step-words/u);
     // Its figures are words under the row's press, so a click on them opens the row.
     expect(classOf(html, 'data-step-facts')).not.toMatch(
       /\b(hidden|invisible|tucked|absolute|relative|opacity-0)\b/u,
@@ -484,14 +490,29 @@ describe('a thought, a text and an answer', () => {
       'bottom-0',
       '[clip-path:inset(50%)]',
       'group-hover/message:[clip-path:none]',
-      'keys:group-focus-within/message:[clip-path:none]',
+      // The keys show it on the thought itself and on Copy, never on a link in its words: the link
+      // and its ring stay whole.
+      'keys:group-has-[[data-message]:focus]/message:[clip-path:none]',
+      'keys:focus-within:[clip-path:none]',
+      // A press on its facts is one on the words under them; Copy takes its own.
+      'pointer-events-none',
     ])
       expect(foot).toContain(cls);
     expect(foot).not.toContain('opacity-0');
+    expect(foot.some((cls) => cls.includes('group-focus-within/message'))).toBe(false);
+    expect(classOf(html, 'data-message-actions').split(' ')).toContain('pointer-events-auto');
     expect(html).toMatch(/<div class="relative h-0">\s*<div[^>]*data-message-foot/u);
-    // The words of its last line fade out before them while they show, as far as they reach.
-    expect(html).toContain('group-hover/message:*:last:fade-under');
-    expect(html).toContain('keys:group-focus-within/message:*:last:fade-under');
+    // The words of its last line fade out before them while they show, as far as they reach, unless
+    // they end before the fade (`data-over-clear`): a mask takes their sharpness.
+    expect(html).toContain('not-data-over-clear:group-hover/message:*:last:fade-under');
+    expect(html).toContain(
+      'not-data-over-clear:keys:group-has-[[data-message]:focus]/message:*:last:fade-under',
+    );
+    expect(html).toContain(
+      'not-data-over-clear:keys:group-has-[[data-message-foot]:focus-within]/message:*:last:fade-under',
+    );
+    expect(html).not.toMatch(/[" ](group-hover|keys):[^" ]*fade-under/u);
+    expect(html).not.toContain('group-focus-within/message');
     expect(html).toMatch(/data-thought-text[^>]*style="--over: 0px;"/u);
     // Inside what is clipped away nothing hides again.
     expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b|clip-path/u);
@@ -502,7 +523,10 @@ describe('a thought, a text and an answer', () => {
     for (const cls of ['[clip-path:inset(50%)]', 'group-hover/step:[clip-path:none]', 'col-start-2'])
       expect(meta).toContain(cls);
     expect(meta).not.toContain('opacity-0');
-    expect(bare).toContain('group-hover/step:fade-under');
+    expect(classOf(bare, 'data-thought-words').split(' ')).toContain(
+      'not-data-over-clear:group-hover/step:fade-under',
+    );
+    expect(bare).not.toMatch(/[" ]group-hover\/step:fade-under/u);
     expect(bare).toContain('w-[100cqw]');
   });
 

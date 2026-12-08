@@ -3,17 +3,26 @@
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
   // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). Those figures, an
   // agent's Open and the chevron show under the pointer and while the keys are in the row, over the
-  // end of its words, which fade out before them; at rest they take no room and are clipped away, so
-  // nothing in the line moves or is cut again as the pointer comes; the toggle's name says the
-  // figures, a screen reader reads them, the keys reach Open. What needs the eye stands at rest, after
-  // them: who denied it, that it waits, stopped or was interrupted, the commits and pushes it made,
-  // and Run in background while a command or an agent runs. A step that went well has no mark of its
-  // own; one that failed has a red sign that says so (opened, its body says why: a command's exit
-  // code), one that was denied a red sign, one that waits for the user's answer an amber mark. While
-  // it runs a spinner stands for its sign. The whole row opens it in place: under it, right of the
-  // line, what it did (StepBody). A file it names opens from the arrow that shows with its figures;
-  // where a server or an agent comes from is in its tooltip.
-  import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
+  // end of its words, which fade out before them where they reach that far; at rest they take no
+  // room and are clipped away, so nothing in the line moves or is cut again as the pointer comes;
+  // the toggle's name says the figures, a screen reader reads them, the keys reach Open. What needs
+  // the eye stands at rest, after them: who denied it, that it waits, stopped or was interrupted, the
+  // commits and pushes it made, and Run in background while a command or an agent runs. A step that
+  // went well has no mark of its own; one that failed has a red sign that says so (opened, its body
+  // says why: a command's exit code), one that was denied a red sign, one that waits for the user's
+  // answer an amber mark. While it runs a spinner stands for its sign. The whole row opens it in
+  // place: under it, right of the line, what it did (StepBody). A file it names opens from the arrow
+  // that shows with its figures; where a server or an agent comes from is in its tooltip.
+  import {
+    FADE_PX,
+    fadeUnder,
+    IconButton,
+    Pressable,
+    Spinner,
+    StateMark,
+    Tag,
+    Tip,
+  } from '$lib/components/ui';
   import { ArrowUpRight, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
@@ -202,9 +211,22 @@
    */
   const REVEAL =
     '[clip-path:inset(50%)] group-hover/step:[clip-path:none] keys:group-focus-within/step:[clip-path:none] pointer-coarse:[clip-path:none]';
-  /** The line's words while that shows over their end: they fade out before it. */
+  /**
+   * The line's words while that shows over their end: they fade out before it, unless they end
+   * before the fade starts (`data-over-clear`, as the pointer or the keys come to the row): then they
+   * stay as sharp as at rest.
+   */
   const FADE =
-    'group-hover/step:fade-under keys:group-focus-within/step:fade-under pointer-coarse:fade-under';
+    'not-data-over-clear:group-hover/step:fade-under not-data-over-clear:keys:group-focus-within/step:fade-under pointer-coarse:fade-under';
+  const fades = fadeUnder((row) => {
+    const mark = row.querySelector<HTMLElement>('[data-step-words]');
+    if (!mark) return null;
+    return {
+      mark,
+      limit: mark.getBoundingClientRect().right - FADE_PX,
+      over: row.querySelector('[data-step-over]'),
+    };
+  });
 
   // ---- What it opens ----
 
@@ -245,6 +267,7 @@
   <div
     class="group/step @container/step relative flex min-h-[30px] min-w-0 items-center gap-2.5 pr-1.5 text-row whitespace-nowrap"
     data-step-row
+    {@attach figured && fades}
   >
     {#if opens && onToggle}
       <Tip text={tip} lines>

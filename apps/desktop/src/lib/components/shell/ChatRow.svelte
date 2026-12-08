@@ -7,12 +7,13 @@
   // the chat's own. A fork stands right under the chat it continues, the fork's sign before its
   // title. Under the pointer, with the keys in the tile and while its menu is open, ⋯ (its menu, Pin
   // is there) and the letter of its account stand over the line's end, the account over the status,
-  // and the title fades out under them: nothing in the line moves or is cut again (a screen reader
-  // reads the account at rest too). The list's right click opens the same menu. A double click on
-  // the tile, F2 or Rename of its menu rename the chat in place: the title itself takes the caret
-  // (ChatTitleField), and the tile is no button while it does. The mouse opens the chat as its
-  // button goes down (`press-pick.ts`; a touch and the keys on the click), to write in, as Search
-  // does: its composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
+  // and the title fades out under them where it reaches them: nothing in the line moves or is cut
+  // again (a screen reader reads the account at rest too). The list's right click opens the same
+  // menu. A double click on the tile, F2 or Rename of its menu rename the chat in place: the title
+  // itself takes the caret (ChatTitleField), and the tile is no button while it does. The mouse opens
+  // the chat as its button goes down (`press-pick.ts`; a touch and the keys on the click), to write
+  // in, as Search does: its composer, or the card in its place, takes the keys. An archived chat's
+  // tile is quieter.
   import { signOf } from '$lib/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
@@ -23,6 +24,8 @@
   import {
     AccountAvatar,
     CutText,
+    FADE_PX,
+    fadeUnder,
     IconButton,
     inlinePlace,
     Menu,
@@ -53,9 +56,15 @@
    * The title's end under the menu's button and the account (from 50 px before the tile's end, the
    * button's 20 px 30 px in), never cut again: it fades out over 16 px before them, 4 px clear of the
    * button. The title ends 16 px before the tile's end, or 32 before a status (its 16 px and gaps).
+   * A title that ends before the fade starts (`data-over-clear`) stays as sharp as at rest.
    */
-  const FADE = 'mask-r-from-[calc(100%-54px)] mask-r-to-[calc(100%-38px)]';
-  const FADE_BEFORE_STATUS = 'mask-r-from-[calc(100%-38px)] mask-r-to-[calc(100%-22px)]';
+  const FADE =
+    'not-data-over-clear:mask-r-from-[calc(100%-54px)] not-data-over-clear:mask-r-to-[calc(100%-38px)]';
+  const FADE_BEFORE_STATUS =
+    'not-data-over-clear:mask-r-from-[calc(100%-38px)] not-data-over-clear:mask-r-to-[calc(100%-22px)]';
+  /** How far before the title's end the menu's button stands, px: 34, or 18 before a status. */
+  const MENU_PX = 34;
+  const MENU_BEFORE_STATUS_PX = 18;
 
   /**
    * `stop`: the list's one tab stop. `held`: its chat's menu is open (the list's right click).
@@ -171,6 +180,20 @@
     el.focus({ preventScroll: true });
   }
 
+  /**
+   * Whether the title ends before its fade, as the pointer or the keys come to the tile and while its
+   * menu is open (`fadeUnder`).
+   */
+  const fades = fadeUnder(
+    (el) => {
+      const mark = el.querySelector<HTMLElement>('[data-tile-title]');
+      if (!mark) return null;
+      const before = status ? MENU_BEFORE_STATUS_PX : MENU_PX;
+      return { mark, limit: mark.getBoundingClientRect().right - before - FADE_PX };
+    },
+    () => held || menuOpen,
+  );
+
   function rename(): void {
     if (!sessions.available || renaming) return;
     renaming = true;
@@ -281,6 +304,7 @@
   onfocusin={() => (focused = !returning)}
   onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   data-chat-tile={id}
+  {@attach fades}
 >
   {#if renaming}
     <div class={cn(box, 'row-chosen text-fg')} data-chat-renaming={id} data-chat-mark={row.mark ?? undefined}>

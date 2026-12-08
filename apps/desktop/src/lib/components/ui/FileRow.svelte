@@ -1,13 +1,15 @@
 <script lang="ts">
   // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
   // and one action; `extra` ones before it show on the row that is pointed at or that the keys are
-  // on, over its end, where its counts give way to them unseen and its words fade out before them:
-  // nothing in the row moves or is cut again. At rest they take no room and are clipped away. Its
-  // button is named by what it shows. In a list whose rows are selected (`grid`) the row is a grid's
-  // `row` that says whether it is selected and carries the full name, and the button and the actions
-  // each stand in a `gridcell`: a list box's option cannot hold buttons.
+  // on, over its end, where its counts give way to them unseen and its words fade out before them
+  // where they reach that far: nothing in the row moves or is cut again. At rest they take no room
+  // and are clipped away. Its button is named by what it shows. In a list whose rows are selected
+  // (`grid`) the row is a grid's `row` that says whether it is selected and carries the full name,
+  // and the button and the actions each stand in a `gridcell`: a list box's option cannot hold
+  // buttons.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
+  import { FADE_PX, fadeUnder } from './fadeUnder';
   import { FileTypeIcon } from './icons';
   import IconButton from './IconButton.svelte';
   import Pressable from './Pressable.svelte';
@@ -45,17 +47,30 @@
   /**
    * The extra actions show only while the pointer is on the row or the keys brought the focus into
    * it, over its end, right before its action (4 px from the row's end where it has none), as they
-   * would stand in the line: the counts under them give way unseen, the words fade out before them.
-   * At rest they are clipped away whole (never only made clear, which would draw them in a layer of
-   * their own over one under them); they are there, so Tab reaches them and a screen reader reads
-   * them.
+   * would stand in the line: the counts under them give way unseen, the words fade out before them
+   * where they reach that far. At rest they are clipped away whole (never only made clear, which
+   * would draw them in a layer of their own over one under them); they are there, so Tab reaches
+   * them and a screen reader reads them.
    */
   const SHOWN =
     '[clip-path:inset(50%)] group-hover/row:[clip-path:none] group-has-focus-visible/row:[clip-path:none]';
   /** The counts, while the extra actions stand over them. */
   const UNDER = 'group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0';
-  /** Its words and counts while the extra actions stand over their end: they fade out before them. */
-  const FADE = 'group-hover/row:fade-under group-has-focus-visible/row:fade-under';
+  /**
+   * Its words and counts while the extra actions stand over their end: they fade out before them,
+   * unless the words end before the fade starts (`data-over-clear`): then they stay as sharp as at
+   * rest.
+   */
+  const FADE =
+    'not-data-over-clear:group-hover/row:fade-under not-data-over-clear:group-has-focus-visible/row:fade-under';
+  /** Whether its words end before that fade, as the pointer or the keys come to the row (`fadeUnder`). */
+  const fades = fadeUnder((row) => {
+    const words = row.querySelector('[data-row-words]');
+    const over = row.querySelector('[data-row-extras]');
+    const mark = words?.parentElement;
+    if (!words || !over || !mark) return null;
+    return { mark, words, limit: over.getBoundingClientRect().left - FADE_PX, over };
+  });
   /**
    * Its counts end where its words start from the other side (`--end`): a card's 14, its border's
    * pixel in (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
@@ -92,7 +107,7 @@
       class={cn('flex min-w-0 flex-1 items-center gap-2.5', extras.length > 0 && FADE)}
       style:--over={extras.length > 0 ? over : undefined}
     >
-      <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
+      <span class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-row-words>
         <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
              start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
         <CutText text={name} tip class="flex-[0_1_auto]" />
@@ -148,6 +163,7 @@
   )}
   {...rest}
   {...grid ? { role: 'row', 'aria-selected': selected, 'aria-label': label } : {}}
+  {@attach extras.length > 0 && fades}
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
