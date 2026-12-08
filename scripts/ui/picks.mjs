@@ -265,15 +265,12 @@ export const scenes = {
         same(`⋯ under the pointer (${tile})`, menu, 1);
       }
       // Every tile's title fades under them where it reaches the fade, 20 px before ⋯; one that ends
-      // before it keeps its sharpness (a mask takes it). The reference has both.
+      // before it keeps its sharpness (a mask takes it).
       await measureWords(page);
       const tiles = '[data-side-list] [data-chat-tile]';
-      const reached = [];
-      for (let nth = 0; nth < (await page.locator(tiles).count()); nth++) {
-        await page.mouse.move(2, 2);
-        await pause(page, 150);
-        await hover(page, tiles, nth);
-        const fade = await page
+      /** Whether the `nth` tile's title reaches the fade, and whether it fades. */
+      const fading = (nth) =>
+        page
           .locator(tiles)
           .nth(nth)
           .evaluate((row) => {
@@ -286,12 +283,44 @@ export const scenes = {
               fades: image !== 'none',
             };
           });
+      let whole = -1;
+      for (let nth = 0; nth < (await page.locator(tiles).count()); nth++) {
+        await page.mouse.move(2, 2);
+        await pause(page, 150);
+        await hover(page, tiles, nth);
+        const fade = await fading(nth);
         if (!fade) throw new Error(`tile ${nth}: no title or no ⋯ under the pointer`);
         same(`tile ${nth}: the title fades under ⋯ where it reaches it`, fade.fades, fade.reaches);
-        reached.push(fade.reaches);
+        if (whole < 0 && !(await page.locator(tiles).nth(nth).locator('[data-tile-title][data-cut]').count()))
+          whole = nth;
       }
-      const both = [reached.includes(true), reached.includes(false)];
-      same('titles that reach ⋯, and titles that end before it', both, [true, true]);
+      // A title that changes under the pointer is read again: short it keeps its sharpness, long it
+      // fades (whatever the fonts make of the reference's titles).
+      if (whole < 0) throw new Error('no tile’s title stands whole');
+      await page.mouse.move(2, 2);
+      await pause(page, 150);
+      await hover(page, tiles, whole);
+      const retitle = (to) =>
+        page
+          .locator(tiles)
+          .nth(whole)
+          .locator('[data-tile-title]')
+          .evaluate((el, text) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode();
+            while (node && !node.data.trim()) node = walker.nextNode();
+            const was = node.data;
+            node.data = text;
+            return was;
+          }, to);
+      const title = await retitle('Fix');
+      await pause(page, 100);
+      same('a short title under ⋯', await fading(whole), { reaches: false, fades: false });
+      await retitle('Fix the flaky migration of the session runtime and its tests');
+      await pause(page, 100);
+      same('a long title under ⋯', await fading(whole), { reaches: true, fades: true });
+      await retitle(title);
+      await pause(page, 100);
       // A changed file of the Changes panel: its Edit over its end, where its counts give way to it
       // unseen and its words fade out before it; its name, its folder and its counts where they were.
       const file = '[data-panel] [data-file-row]:has([data-row-extra]):has([data-row-counts])';
