@@ -2,7 +2,7 @@
 // closes it, where the focus goes, the row a link opens at, pages that break, the keys that are
 // recorded, and that About asks nobody without a click.
 
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api, bindings, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
@@ -296,6 +296,23 @@ describe('the window', () => {
     const again = all('#settings-page button').find((b) => b.textContent?.trim() === 'Try again');
     await click(again as HTMLElement);
     expect($('#settings-page').textContent).toContain('Shown');
+  });
+
+  it('paints the press that chose a page first: the page that showed stays through its frame', async () => {
+    await page('appearance');
+    await page('general');
+    await settle();
+    const before = $('[data-settings-page]');
+    $('[data-section="appearance"]').dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+    );
+    flushSync();
+    // The row is chosen in that frame; the page it chose, loaded already, comes after it.
+    expect($('[data-section="appearance"]').getAttribute('aria-selected')).toBe('true');
+    expect($('[data-settings-page]')).toBe(before);
+    await settle();
+    expect($('#settings-page h3').textContent).toBe(en['settings.nav.appearance']);
+    expect(all('[data-settings-page]')).toHaveLength(1);
   });
 
   it('leaves the page that shows until the next one is loaded, then shows it at once', async () => {

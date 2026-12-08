@@ -103,8 +103,8 @@
 <!-- On the ends of the transcript's column (748 with its 24 px sides, narrower with the island): the
      account's mark over the first letter of the transcript or the new chat's card, the menu's icon
      over its last. Under the panel that floats over it the menu stands 8 px from the panel's edge.
-     Its row glides with the transcript's column as the right panel opens or closes beside it; the
-     head's own ground stays. -->
+     A chat's row glides with the transcript's column as the right panel opens or closes beside it;
+     the head's own ground stays. New chat's moves at once, as its card does. -->
 <Bar
   inset="transcript"
   style={under > 0 ? '--bar-end: 8px' : undefined}
@@ -113,7 +113,11 @@
   data-chat-head={chat?.session.id ?? 'new'}
   data-measure="chat-head"
 >
-  <div class="flex min-w-0 flex-1 items-center gap-2 self-stretch" {@attach glide} data-chat-head-row>
+  <div
+    class="flex min-w-0 flex-1 items-center gap-2 self-stretch"
+    {@attach chat ? glide : undefined}
+    data-chat-head-row
+  >
     {#if chat}
       {@const id = chat.session.id}
       <AccountChip sessionId={id} />

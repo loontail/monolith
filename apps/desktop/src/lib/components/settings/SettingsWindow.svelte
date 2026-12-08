@@ -3,9 +3,13 @@
   // open section. It opens where it was left, or at what a link asked for: a row is scrolled to, has
   // the focus and is lit for a moment; what else is asked for is the page's. Values apply at once,
   // so closing it never asks. X, Esc and a click outside close it, after whatever lies over it.
-  // Another section leaves the page that shows until the other's page is loaded.
+  // Another section leaves the page that shows until the other's page is loaded, and through the
+  // frame of the press that chose it: that frame is painted first, the row chosen and pressed, and the
+  // page comes after it (`afterPaint`), however long it takes to make. The window that opens shows
+  // its section at once.
   import type { Component } from 'svelte';
   import { tick, untrack } from 'svelte';
+  import { afterPaint } from '$lib/afterPaint';
   import { ErrorState, Held, Steady, Window } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, settingsAccount, ui } from '$lib/stores';
@@ -25,9 +29,25 @@
   let unloaded = $state.raw<Readonly<Partial<Record<SettingsSection, string>>>>({});
   let host = $state<HTMLElement>();
   let Page = $derived(pages[entry.id]);
+  /** The section whose page may show: the one chosen, once the frame of the press that chose it is on screen. */
+  let through = $state(untrack(() => entry.id));
+  /** The window was open when the section or the window last changed: bookkeeping. */
+  let wasOpen = false;
+  $effect.pre(() => {
+    const id = entry.id;
+    const open = ui.settings.open;
+    const was = wasOpen;
+    wasOpen = open;
+    if (id === untrack(() => through)) return;
+    if (!open || !was) {
+      through = id;
+      return;
+    }
+    return afterPaint(() => (through = id));
+  });
   /** The page that shows: the one asked for once it is loaded, or why it could not be. */
   const shown = new Held(() => {
-    const id = entry.id;
+    const id = through;
     const failed = unloaded[id];
     if (failed !== undefined) return { id, Page: null, failed };
     const Page = pages[id];
@@ -110,7 +130,7 @@
     data-settings-section={entry.id}
     class="flex min-h-0 flex-1 flex-col focus-inset [&_[data-sought]]:bg-selected"
   >
-    <Steady of={shown} scale="page">
+    <Steady of={shown} scale="page" data-settings-shown={shown.value?.id}>
       {#snippet children({ id, Page, failed: unread })}
         {#key id}
           <svelte:boundary>
