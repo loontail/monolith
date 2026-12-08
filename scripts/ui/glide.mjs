@@ -1,8 +1,10 @@
 // Scenes of a chat's column as the right panel opens and closes beside it (chat/columnGlide.ts): the
-// transcript's rows, the composer and the head's row glide to their new place together over the
-// panel's time rather than jump half the panel's width in one frame. Their places are read at every
-// frame of the screen from before the click to after the glide; what paints the frost under them
-// (the dock, the head) never moves by a translate, so its frost stays on the frame's drawing.
+// transcript's rows, the composer and the head's row glide to their new place together, from the
+// same frame, over the panel's time rather than jump half the panel's width in one frame: in the
+// reference's window, where the head's row keeps its parent's width as the island narrows, and in a
+// narrower one, where the column narrows with it. Their places are read at every frame of the screen
+// from before the click to after the glide; what paints the frost under them (the dock, the head)
+// never moves by a translate, so its frost stays on the frame's drawing.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -60,35 +62,55 @@ function moves(samples, name) {
   return { whole: Math.round(to - from), onward, between };
 }
 
+/** The most the parts were apart, in any one frame, from where they stood together before, px. */
+function apart(samples) {
+  const names = Object.keys(PARTS);
+  const whole = samples.filter((s) => names.every((name) => s[name] !== null));
+  let most = 0;
+  for (const s of whole) {
+    const moved = names.map((name) => s[name] - whole[0][name]);
+    most = Math.max(most, Math.max(...moved) - Math.min(...moved));
+  }
+  return Math.round(most);
+}
+
 export const scenes = {
-  'chat-column-glide': checked('chat-column-glide', 'ref,open:done', async (page) => {
+  'chat-column-glide': checked('chat-column-glide', 'ref,open:done', async (page, { resize }) => {
     await page.locator(PARTS.rows).first().waitFor({ timeout: 20_000 });
-    await page.mouse.move(2, 600);
-    await pause(page, 400);
-    for (const [what, sign] of [
-      ['opens', -1],
-      ['closes', 1],
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 820],
     ]) {
-      const samples = await sampled(page, 400, () => page.locator('[data-panel-button="files"]').click());
-      const all = Object.keys(PARTS).map((name) => [name, moves(samples, name)]);
-      console.log(`ui-snapshot: chat-column-glide: as the panel ${what}: ${JSON.stringify(Object.fromEntries(all))}`);
-      for (const [name, { whole, onward, between }] of all) {
-        // Up to half the panel's width and the frame before it: the column's whole move.
-        if (Math.sign(whole) !== sign || Math.abs(whole) < 100)
-          throw new Error(`as the panel ${what}, ${name} moved ${whole} px`);
-        // It glides: drawn between its two places, never at the new one before that, never back.
-        if (!onward || between === 0)
-          throw new Error(`as the panel ${what}, ${name} jumped (${between} frames between, onward ${onward})`);
+      await resize(width, height);
+      await page.mouse.move(2, height - 220);
+      await pause(page, 600);
+      for (const [what, sign] of [
+        ['opens', -1],
+        ['closes', 1],
+      ]) {
+        const at = `at ${width} x ${height}, as the panel ${what}`;
+        const samples = await sampled(page, 400, () => page.locator('[data-panel-button="files"]').click());
+        const all = Object.keys(PARTS).map((name) => [name, moves(samples, name)]);
+        console.log(`ui-snapshot: chat-column-glide: ${at}: ${JSON.stringify(Object.fromEntries(all))}`);
+        for (const [name, { whole, onward, between }] of all) {
+          // Up to half the panel's width and the frame before it: the column's whole move.
+          if (Math.sign(whole) !== sign || Math.abs(whole) < 100) throw new Error(`${at}, ${name} moved ${whole} px`);
+          // It glides: drawn between its two places, never at the new one before that, never back.
+          if (!onward || between === 0)
+            throw new Error(`${at}, ${name} jumped (${between} frames between, onward ${onward})`);
+        }
+        same(
+          `${at}, the rows, the composer and the head's row move as one`,
+          new Set(all.map(([, { whole }]) => whole)).size,
+          1,
+        );
+        // From the same frame, in every frame: none of them a frame ahead of the others.
+        same(`${at}, the most the parts were apart in a frame, px`, apart(samples), 0);
+        const frost = [...new Set(samples.flatMap((s) => s.frostMoved))];
+        same(`${at}, what paints the frost drawn moved`, frost, []);
+        await page.mouse.move(2, height - 220);
+        await pause(page, 300);
       }
-      same(
-        `as the panel ${what}, the rows, the composer and the head's row move as one`,
-        new Set(all.map(([, { whole }]) => whole)).size,
-        1,
-      );
-      const frost = [...new Set(samples.flatMap((s) => s.frostMoved))];
-      same(`as the panel ${what}, what paints the frost drawn moved`, frost, []);
-      await page.mouse.move(2, 600);
-      await pause(page, 300);
     }
   }),
 };
