@@ -335,13 +335,13 @@
     box-shadow: 0 0 0 1px var(--line);
   }
   /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
-     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, it takes
-     the press's shade (`--press-shade`) and goes into itself (theme.css, lib/pressLight.ts); a tab
-     not on screen takes a faint plate under the shade, a third of the one it is about to be, seated
-     on the frame (`--press-seat`); the one on screen keeps its plate under the shade. Not while its
-     close mark is pressed, while it is dragged, nor once the pointer is dragged away from it
-     (`data-held-off`). Dragged, the plate is lifted. The keys' ring on the one on screen takes its
-     rim's own pixel. */
+     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, it goes
+     into itself (theme.css, lib/pressLight.ts): a tab not on screen takes a row's faint veil pressed
+     (`--press-fill`) under the press's shade (`--press-shade`), seated on the frame (`--press-seat`);
+     the one on screen (a press puts it there at once) keeps its plate under a fainter shade
+     (`--press-shade-chosen`), a step up from under the pointer. Not while its close mark is pressed,
+     while it is dragged, nor once the pointer is dragged away from it (`data-held-off`). Dragged,
+     the plate is lifted. The keys' ring on the one on screen takes its rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
     background: var(--chosen-frame);
     box-shadow: 0 1px 3px var(--rim-drop);
@@ -356,6 +356,14 @@
     --veil: var(--press-shade);
   }
   :global(:root[data-glass])
+    .tab[data-on]:active:not(
+      [data-dragging],
+      [data-held-off],
+      :has(:global([data-tab-close]:active))
+    )::before {
+    --veil: var(--press-shade-chosen);
+  }
+  :global(:root[data-glass])
     .tab:not([data-on]):active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active))) {
     box-shadow: var(--press-seat);
   }
@@ -365,7 +373,7 @@
       [data-held-off],
       :has(:global([data-tab-close]:active))
     )::before {
-    background-color: var(--press-frame);
+    background-color: var(--press-fill);
   }
   :global(:root[data-glass]) .tab[data-dragging] {
     background: var(--chosen-frame);
