@@ -7,12 +7,13 @@
   // (`compact`), 24 px high whether its 26 px buttons are there or not. A long chat draws many of
   // these lines as it scrolls: the buttons are made once the pointer or the keys first come to their
   // message (`data-message-group`), and stand from then on. A thought's facts are `quiet`: they show
-  // with its buttons, under the pointer and while the keys are in the message. A line with nothing
-  // to show at rest (quiet facts, or none, and buttons that wait for the pointer) is no line at all:
-  // under the pointer and the keys it stands over the message's last line, at its end, and the words
-  // it stands over fade out before it (its width is `over`, their `fade-under`'s `--over`), so the
-  // message never grows and nothing under it moves. Until then what waits for the pointer is clipped
-  // away: a screen reader still reads it, the keys reach it and show it.
+  // with its buttons, under the pointer and while the keys are on the message itself or on a button.
+  // A line with nothing to show at rest (quiet facts, or none, and buttons that wait for the pointer)
+  // is no line at all: under the pointer and the keys it stands over the message's last line, at its
+  // end, and the words it stands over fade out before it (its width is `over`, their `fade-under`'s
+  // `--over`), so the message never grows and nothing under it moves; a press on its facts reaches
+  // the words under them. Until then what waits for the pointer is clipped away: a screen reader
+  // still reads it, the keys reach it and show it.
   import { CopyButton, CutText, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -95,17 +96,22 @@
 
 {#if hollow && (meta || acts)}
   <!-- No line of its own: it stands over the message's last line, at its end, as high as that line,
-       clipped away until the pointer or the keys come to the message (a touch screen shows it). -->
+       clipped away until the pointer comes to the message, or the keys to the message itself or to
+       its buttons (a touch screen shows it); not while the keys are on a link in its words, which
+       stays whole then. Only its buttons take the pointer: a press on its facts is one on the words
+       under them. -->
   <div class="relative h-0">
     <div
-      class="absolute right-0 bottom-0 flex h-[calc(var(--fs-base)*1.5)] items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums [clip-path:inset(50%)] group-hover/message:[clip-path:none] keys:group-focus-within/message:[clip-path:none] pointer-coarse:[clip-path:none]"
+      class="pointer-events-none absolute right-0 bottom-0 flex h-[calc(var(--fs-base)*1.5)] items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums [clip-path:inset(50%)] group-hover/message:[clip-path:none] keys:group-has-[[data-message]:focus]/message:[clip-path:none] keys:focus-within:[clip-path:none] pointer-coarse:[clip-path:none]"
       data-message-foot
       {@attach arm}
       {@attach measure}
     >
       {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
       {#if acts}
-        <span class="flex shrink-0 items-center" data-message-actions="hover">{@render buttons()}</span>
+        <span class="pointer-events-auto flex shrink-0 items-center" data-message-actions="hover">
+          {@render buttons()}
+        </span>
       {/if}
     </div>
   </div>

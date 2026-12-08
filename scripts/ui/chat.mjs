@@ -416,6 +416,92 @@ export const scenes = {
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,.]+k? tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
+  // A path at the end of a thought's last line (put there: no mocked thought ends on one). Under the
+  // pointer the thought's time stands over the line's end, yet a press on the path there is the
+  // path's; the keys on the path leave its line whole and its ring seen, and bring the time only on
+  // the thought itself or on its Copy.
+  'chat-thought-link': checked('chat-thought-link', 'ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    const thought = page.locator(`${LOG} [data-thought="done"]`).first();
+    await thought.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+    // The path as far right as the line goes.
+    await thought.evaluate((el) => {
+      const last = el.querySelector('[data-thought-text] .md > :last-child');
+      const link = document.createElement('button');
+      link.className = 'md-path inline p-0 text-left';
+      link.setAttribute('data-path-link', '');
+      link.setAttribute('data-scene-link', '');
+      link.textContent = 'session.rs';
+      link.addEventListener('click', () => (link.dataset.pressed = String(Number(link.dataset.pressed ?? 0) + 1)));
+      const words = document.createTextNode('');
+      last.append(' ', words, link);
+      let top = link.getBoundingClientRect().top;
+      for (let i = 0; i < 400; i++) {
+        words.textContent += ' x';
+        const at = link.getBoundingClientRect().top;
+        if (at > top + 2) {
+          words.textContent = words.textContent.slice(0, -2);
+          break;
+        }
+        top = at;
+      }
+    });
+    /** How the thought stands: its foot shown, its last line fading, where the keys are, the path's ring. */
+    const state = () =>
+      thought.evaluate((el) => {
+        const link = el.querySelector('[data-scene-link]');
+        const foot = el.querySelector('[data-message-foot]');
+        const last = el.querySelector('[data-thought-text] .md > :last-child');
+        return {
+          foot: getComputedStyle(foot).clipPath === 'none',
+          fades: getComputedStyle(last).maskImage !== 'none',
+          keys: document.activeElement === link ? 'path' : (document.activeElement?.getAttribute('aria-label') ?? ''),
+          ring: getComputedStyle(link).outlineStyle !== 'none',
+        };
+      });
+    // The pointer on the thought: where its time stands over the path, a press is the path's.
+    const text = await thought.locator('[data-thought-text]').boundingBox();
+    if (!text) throw new Error('the thought has no box');
+    await page.mouse.move(text.x + 8, text.y + 6);
+    await pause(page, 300);
+    const spot = await thought.evaluate((el) => {
+      const link = el.querySelector('[data-scene-link]').getBoundingClientRect();
+      const meta = el.querySelector('[data-message-meta]').getBoundingClientRect();
+      const left = Math.max(link.left, meta.left);
+      const right = Math.min(link.right, meta.right);
+      return right - left < 4 ? null : { x: (left + right) / 2, y: link.top + link.height / 2 };
+    });
+    if (!spot) throw new Error('the thought’s time does not stand over the path');
+    same('under the pointer', (await state()).foot, true);
+    same(
+      'what stands under the pointer where the time is over the path',
+      await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-scene-link') ?? false, spot),
+      true,
+    );
+    await page.mouse.click(spot.x, spot.y);
+    same('the press on it', await thought.locator('[data-scene-link]').getAttribute('data-pressed'), '1');
+    // The keys on the path: nothing stands over it, its line is whole, its ring seen.
+    await page.mouse.move(0, 0);
+    await thought.locator('[data-thought-text]').focus();
+    await page.keyboard.press('Tab');
+    await pause(page, 200);
+    same('the keys on the path', await state(), { foot: false, fades: false, keys: 'path', ring: true });
+    // On Copy, after it: the foot shows.
+    await page.keyboard.press('Tab');
+    await pause(page, 200);
+    const copy = await state();
+    same('the keys on Copy', [copy.foot, copy.keys], [true, 'Copy thought']);
+    // On the thought itself (Alt+Up and Alt+Down bring them there): the foot shows.
+    await thought.locator('[data-thought-text]').focus();
+    await pause(page, 200);
+    same('the keys on the thought', (await state()).foot, true);
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  }),
   // The pointer makes no row taller, not even the one under it (a thought's time and Copy stand over
   // its last line): over each row of the opened work and each message (the buttons under them are
   // made on the way), every row in view keeps its height, and away from them too.

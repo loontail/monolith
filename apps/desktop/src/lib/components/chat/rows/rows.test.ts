@@ -484,14 +484,23 @@ describe('a thought, a text and an answer', () => {
       'bottom-0',
       '[clip-path:inset(50%)]',
       'group-hover/message:[clip-path:none]',
-      'keys:group-focus-within/message:[clip-path:none]',
+      // The keys show it on the thought itself and on Copy, never on a link in its words: the link
+      // and its ring stay whole.
+      'keys:group-has-[[data-message]:focus]/message:[clip-path:none]',
+      'keys:focus-within:[clip-path:none]',
+      // A press on its facts is one on the words under them; Copy takes its own.
+      'pointer-events-none',
     ])
       expect(foot).toContain(cls);
     expect(foot).not.toContain('opacity-0');
+    expect(foot.some((cls) => cls.includes('group-focus-within/message'))).toBe(false);
+    expect(classOf(html, 'data-message-actions').split(' ')).toContain('pointer-events-auto');
     expect(html).toMatch(/<div class="relative h-0">\s*<div[^>]*data-message-foot/u);
     // The words of its last line fade out before them while they show, as far as they reach.
     expect(html).toContain('group-hover/message:*:last:fade-under');
-    expect(html).toContain('keys:group-focus-within/message:*:last:fade-under');
+    expect(html).toContain('keys:group-has-[[data-message]:focus]/message:*:last:fade-under');
+    expect(html).toContain('keys:group-has-[[data-message-foot]:focus-within]/message:*:last:fade-under');
+    expect(html).not.toContain('group-focus-within/message');
     expect(html).toMatch(/data-thought-text[^>]*style="--over: 0px;"/u);
     // Inside what is clipped away nothing hides again.
     expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b|clip-path/u);

@@ -2,13 +2,14 @@
   // A thought on the line of opened work: its text set as an answer's is, quieter, with the sign of a
   // thought beside its first line; how long it took and the CLI's estimate of its tokens ("6s · ≈41
   // tokens"), both growing while it streams, then Copy: they show under the pointer and while the
-  // keys are in it, over its last line at its end, whose words fade out before them; at rest they
-  // take no room and are clipped away (the turn's line says what the turn took), so the thought never
-  // grows and nothing under it moves as the pointer passes. Its sign stays while it streams (the
-  // turn's line has the spinner, the text its pulse at its end). Without words (summaries off, or
-  // redacted) it is one quiet row that says so, with the same facts over its end, likewise under the
-  // pointer. An agent's thought (its page in the Agents panel) comes whole and untimed: it says when
-  // it came, from the agent's start, and an estimate of its words instead.
+  // keys are on it or on Copy, over its last line at its end, whose words fade out before them; at
+  // rest they take no room and are clipped away (the turn's line says what the turn took), so the
+  // thought never grows and nothing under it moves as the pointer passes. A link in its text that has
+  // the keys keeps its line whole. Its sign stays while it streams (the turn's line has the spinner,
+  // the text its pulse at its end). Without words (summaries off, or redacted) it is one quiet row
+  // that says so, with the same facts over its end, likewise under the pointer. An agent's thought
+  // (its page in the Agents panel) comes whole and untimed: it says when it came, from the agent's
+  // start, and an estimate of its words instead.
   import { CutText } from '$lib/components/ui';
   import { Brain } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -52,12 +53,18 @@
   /** How wide its facts and Copy stand over its last line, px (`MessageFoot`'s `over`). */
   let over = $state(0);
   /**
-   * Its last block while the facts stand over its last line (under the pointer, with the keys in the
-   * thought, on a touch screen): that line's words fade out before them. Its own focus ring is not
-   * faded: it is drawn round the thought, outside what fades.
+   * Its last block while the facts stand over its last line (under the pointer, with the keys on the
+   * thought itself or in its foot, on a touch screen): that line's words fade out before them. Not
+   * while the keys are on a link in its text: the foot does not show then, and the link and its ring
+   * stay whole. Its own focus ring is not faded: it is drawn round the thought, outside what fades.
    */
-  const FADE =
-    '[--over-h:calc(var(--fs-base)*1.5)] group-hover/message:*:last:fade-under keys:group-focus-within/message:*:last:fade-under pointer-coarse:*:last:fade-under';
+  const FADE = [
+    '[--over-h:calc(var(--fs-base)*1.5)]',
+    'group-hover/message:*:last:fade-under',
+    'keys:group-has-[[data-message]:focus]/message:*:last:fade-under',
+    'keys:group-has-[[data-message-foot]:focus-within]/message:*:last:fade-under',
+    'pointer-coarse:*:last:fade-under',
+  ].join(' ');
 </script>
 
 <StepLine {first} {last}>
