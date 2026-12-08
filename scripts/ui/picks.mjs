@@ -57,6 +57,23 @@ const opacity = (page, row, selector, nth = 0) =>
       return found ? Number(getComputedStyle(found).opacity) : null;
     }, selector);
 
+/**
+ * How what `selector` finds in the `nth` element `row` finds is drawn: 'seen'; 'clipped' (clipped away
+ * whole, as what waits for the pointer is at rest: nothing of it drawn, no layer of its own); 'clear'
+ * (drawn transparent, as what gives way under it is).
+ */
+const shows = (page, row, selector, nth = 0) =>
+  page
+    .locator(row)
+    .nth(nth)
+    .evaluate((el, s) => {
+      const found = el.querySelector(s);
+      if (!found) return null;
+      const style = getComputedStyle(found);
+      if (style.clipPath !== 'none') return 'clipped';
+      return Number(style.opacity) === 0 ? 'clear' : 'seen';
+    }, selector);
+
 /** Hovers the `nth` element `selector` finds at its start, where its words are. */
 async function hover(page, selector, nth = 0) {
   const box = await page.locator(selector).nth(nth).boundingBox();
@@ -216,11 +233,11 @@ export const scenes = {
         await pause(page, 300);
         const parts = ['[data-tile-title]', '[data-mark]'];
         const rest = await boxes(page, tile, parts);
-        same(`the account at rest (${tile})`, await opacity(page, tile, '[data-chat-account]'), 0);
+        same(`the account at rest (${tile})`, await shows(page, tile, '[data-chat-account]'), 'clipped');
         await hover(page, tile);
         await shot(`picks-hover-still-tile-${tile.includes(':not') ? 'plain' : 'marked'}`);
         same(`the tile under the pointer (${tile})`, await boxes(page, tile, parts), rest);
-        same(`the account under the pointer (${tile})`, await opacity(page, tile, '[data-chat-account]'), 1);
+        same(`the account under the pointer (${tile})`, await shows(page, tile, '[data-chat-account]'), 'seen');
         // Its end fades under them, from as far as they reach over it.
         const fade = await page
           .locator(tile)
