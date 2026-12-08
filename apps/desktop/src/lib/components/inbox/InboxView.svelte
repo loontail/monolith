@@ -4,8 +4,9 @@
   // asks; a click opens the chat at its card (nothing is answered here). "Running": one
   // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. Every chat's
-  // row ends with its account, whose letter shows on the row under the pointer or the keys, in a room
-  // it keeps at rest too. "Stop all"
+  // row ends with its account, whose letter shows under the pointer or the keys over the row's end,
+  // where what stands gives way (its tokens unseen, its words fading out before it); at rest it takes
+  // no room and is clipped away, still read out. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
   // groups always show. Then, while they have chats, "Stopped" (failed, cut, stopped at a limit: what
   // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
@@ -55,6 +56,24 @@
 
   let { visible }: TabViewProps = $props();
   const t = i18n.t;
+
+  /**
+   * A row's words under its account's letter, while it shows over the row's end (under the pointer,
+   * with the keys on the row): they fade out before it, `--over` from their end (the letter's 20 px
+   * where they reach the row's end).
+   */
+  const WORDS_UNDER =
+    '[--over:20px] hover:[&_[data-item-text]]:fade-under focus-visible:[&_[data-item-text]]:fade-under';
+  /** A row's tokens under the letter, at the row's end: unseen while it shows. */
+  const VALUE_UNDER = 'hover:[&_[data-value]]:opacity-0 focus-visible:[&_[data-value]]:opacity-0';
+  /**
+   * A working chat's row: its tokens give way to the letter; without tokens yet the words end 10 px
+   * before the row's end (the gap to the empty value), under the letter.
+   */
+  const runUnder = (value: string): string =>
+    value
+      ? VALUE_UNDER
+      : '[--over:10px] hover:[&_[data-item-text]]:fade-under focus-visible:[&_[data-item-text]]:fade-under';
 
   /** The lists are read: what they say is so. */
   let read = $derived(app.loaded && app.chatsRead);
@@ -252,7 +271,7 @@
             mark="needsYou"
             detail={chatTitle(row.chat)}
             {...pressPick(() => openWaiting(row))}
-            class="group/inbox"
+            class="group/inbox {WORDS_UNDER}"
             data-inbox-row={row.chat.session.id}
           >
             {#snippet title()}<Tip text={line.full === line.text ? '' : visibleText(line.full)} lines>
@@ -285,14 +304,15 @@
       {:else}
         {#each running as row (row.chat.session.id)}
           {@const chatId = row.chat.session.id}
+          {@const tokens = kTokens(row.tokens)}
           <ItemRow
             mark="working"
             title={chatTitle(row.chat)}
             detail={plainTitle(row.project)}
-            value={kTokens(row.tokens)}
+            value={tokens}
             hasKids={row.agents.length > 0}
             {...pressPick(() => ui.openChat(chatId, row.chat.session.projectId))}
-            class="group/inbox"
+            class="group/inbox {runUnder(tokens)}"
             data-inbox-run={chatId}
           >
             {#snippet trailing()}{@render account(row.chat)}{/snippet}
@@ -336,11 +356,13 @@
 </div>
 
 <!-- A chat's account at its row's end: its letter shows under the pointer and while the keys' focus is
-     on the row; at rest it keeps its room unseen, so nothing in the row moves or is cut again as the
-     pointer comes, and it is read out. -->
+     on the row, over the row's end, no part of its line (what stands there gives way: the row's
+     `WORDS_UNDER`, `runUnder`), so nothing in the row moves or is cut again as the pointer comes. At
+     rest it is clipped away whole, never only made clear (which would draw it in a layer of its own
+     over one under it), and it is read out. -->
 {#snippet account(chat: SessionListItem)}
   <span
-    class="flex opacity-0 group-hover/inbox:opacity-100 group-focus-visible/inbox:opacity-100"
+    class="absolute inset-y-0 right-(--row-side) flex items-center [clip-path:inset(50%)] group-hover/inbox:[clip-path:none] group-focus-visible/inbox:[clip-path:none]"
     data-inbox-account
   >
     <AccountAvatar
@@ -360,7 +382,7 @@
     title={chatTitle(chat)}
     detail={lines.filter(Boolean).join(' · ')}
     {...pressPick(() => ui.openChat(chat.session.id, chat.session.projectId))}
-    class="group/inbox"
+    class="group/inbox {WORDS_UNDER}"
     data-inbox-chat={chat.session.id}
   >
     {#snippet trailing()}{@render account(chat)}{/snippet}

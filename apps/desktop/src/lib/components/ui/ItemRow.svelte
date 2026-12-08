@@ -109,7 +109,8 @@
   {:else if Icon}
     <span class={s.icon()}><Icon size={iconSize} /></span>
   {/if}
-  <span class={s.text()}>
+  <!-- Its words: what a row shows over its end under the pointer fades them there (`fade-under`). -->
+  <span class={s.text()} data-item-text>
     {#if typeof title !== 'string'}
       <span class={cn('truncate', mono && 'mono')} use:fullText>
         {@render title()}{#if source}<span class="ml-[7px] font-sans text-label text-muted">

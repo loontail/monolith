@@ -276,15 +276,40 @@ export const scenes = {
 
   'picks-hover-inbox': checked('picks-hover-inbox', 'ref,open:working,tabs:git=atlas+inbox', async (page) => {
     await pause(page, 900);
-    const row = '[data-inbox] [data-inbox-run]';
-    await page.locator(row).first().waitFor({ timeout: 10_000 });
-    await page.mouse.move(2, 2);
-    await pause(page, 300);
-    const parts = ['[data-cut-text]', '[data-inbox-account]'];
-    const rest = await boxes(page, row, parts);
-    same('the account at rest', await opacity(page, row, '[data-inbox-account]'), 0);
-    await hover(page, row);
-    same('the row under the pointer', await boxes(page, row, parts), rest);
-    same('the account under the pointer', await opacity(page, row, '[data-inbox-account]'), 1);
+    // A working chat's row: the account over its tokens at its end, which go unseen; and a row whose
+    // words reach its end: they fade out before the account.
+    for (const [row, under] of [
+      ['[data-inbox] [data-inbox-run]:has([data-value]:not(:empty))', 'value'],
+      ['[data-inbox] [data-inbox-row]', 'words'],
+    ]) {
+      await page.locator(row).first().waitFor({ timeout: 10_000 });
+      await page.mouse.move(2, 2);
+      await pause(page, 300);
+      const parts = ['[data-cut-text]', '[data-item-text]'];
+      const rest = await boxes(page, row, parts);
+      same(`the account at rest (${under})`, await shows(page, row, '[data-inbox-account]'), 'clipped');
+      await hover(page, row);
+      same(`the row under the pointer (${under})`, await boxes(page, row, parts), rest);
+      same(`the account under the pointer (${under})`, await shows(page, row, '[data-inbox-account]'), 'seen');
+      const end = await page
+        .locator(row)
+        .first()
+        .evaluate((el) => {
+          const account = el.querySelector('[data-inbox-account]').getBoundingClientRect();
+          const value = el.querySelector('[data-value]');
+          const words = el.querySelector('[data-item-text]');
+          return {
+            // It stands at the row's end, where the row's words or value end at rest.
+            at: Math.round((value ?? words).getBoundingClientRect().right - account.right),
+            value: value ? getComputedStyle(value).opacity : null,
+            fades: getComputedStyle(words).maskImage !== 'none',
+          };
+        });
+      same(
+        `what gives way to it (${under})`,
+        end,
+        under === 'value' ? { at: 0, value: '0', fades: false } : { at: 0, value: null, fades: true },
+      );
+    }
   }),
 };
