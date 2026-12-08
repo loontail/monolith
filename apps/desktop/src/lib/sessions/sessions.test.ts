@@ -650,6 +650,51 @@ describe('SessionsStore', () => {
     expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
   });
 
+  it('puts nothing before what was typed meanwhile when a send of files alone is refused', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const live = store.get('s1');
+    for (const code of ['profileBusy', 'trustRequired']) {
+      send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+      store.editDraft('s1', '');
+      store.addAttachments('s1', [attachment]);
+      const sent = store.send('s1');
+      // The files went; the user types on.
+      store.editDraft('s1', 'and this one');
+      answer(refused(code));
+      expect(await sent).toBe(false);
+      expect([live?.draft, live?.attachments], code).toEqual(['and this one', [attachment]]);
+      store.removeAttachment('s1', attachment.id);
+    }
+    // Cancel in the trust gate leaves it so.
+    store.cancelTrust();
+    expect(live?.draft).toBe('and this one');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends exactly the files of a send refused for trust again on "Trust"; what was typed stays', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const { rt, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    send.mockImplementationOnce(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    store.addAttachments('s1', [attachment]);
+    const sent = store.send('s1');
+    store.editDraft('s1', 'and this one');
+    answer(refused('trustRequired'));
+    expect(await sent).toBe(false);
+    await settle();
+    expect(await store.acceptTrust()).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('s1', {
+      text: '',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
+    const live = store.get('s1');
+    expect([live?.draft, live?.attachments]).toEqual(['and this one', []]);
+  });
+
   it('marks a chat as running again when a send resumed it', async () => {
     const { rt, send } = runtime({ attachEvents: vi.fn(async () => ok(false)) });
     send.mockResolvedValueOnce(ok({ queued: false, held: false, reason: null, itemId: null }));

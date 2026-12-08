@@ -308,15 +308,18 @@ const BACK_GAP = '\n\n';
 
 /**
  * A refused message goes back into the composer: the draft, or before what was typed while it was on
- * its way (New chat's first message too, whose chat takes keys as soon as it shows).
+ * its way (New chat's first message too, whose chat takes keys as soon as it shows). One of files
+ * alone has no words to put back: the draft stays as it is, with no gap before it.
  */
 function putBack(session: LiveSession, text: string): void {
+  if (text.trim() === '') return;
   const typed = session.draft.trimStart();
   session.draft = typed === '' ? text : `${text}${BACK_GAP}${typed}`;
 }
 
 /** The draft without the message `putBack` put before it; null: it is not there as it was put. */
 function withoutPutBack(draft: string, text: string): string | null {
+  if (text.trim() === '') return null;
   if (draft === text) return '';
   return draft.startsWith(`${text}${BACK_GAP}`) ? draft.slice(text.length + BACK_GAP.length) : null;
 }
