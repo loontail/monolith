@@ -3,6 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterPaint } from '$lib/afterPaint';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
@@ -388,6 +389,19 @@ describe('where the column comes from', () => {
     layout.openGit(ATLAS);
     await opened('as left');
     expect([repo.selection, pane()]).toEqual([{ kind: 'work' }, null]);
+  });
+
+  it('a commit opened from another tab shows when the Git tab’s view comes a frame after the press', async () => {
+    await opened(null);
+    const id = commits()[2] ?? '';
+    await cleanup();
+    layout.forceClose([gitId(ATLAS)]);
+    openCommit(ATLAS, repo.id, id);
+    // The centre makes the view of a tab a press chose once the frame of that press is on screen
+    // (CenterArea): the tab mounts then, and takes what it was opened at.
+    await new Promise<void>((done) => afterPaint(done));
+    await opened('as left');
+    expect([repo.selection, pane()]).toEqual([{ kind: 'commit', id }, 'commit']);
   });
 
   it('a file clicked in Files beside Git comes on screen with Files beside it, and stays', async () => {

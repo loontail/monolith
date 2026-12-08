@@ -1,6 +1,7 @@
 // What a click in the Git views opens: a diff, a commit, a worktree, a
 // pull request, a file of a repository. Opening changes nothing on disk.
 
+import { afterPaint } from '$lib/afterPaint';
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
@@ -37,11 +38,14 @@ export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): 
   if (git.view(projectId, 'tab')?.id !== repo.id) git.showInTab(projectId, repo.id);
   gitUi.aimed = aimed ? repo.id : null;
   layout.openGit(projectId);
-  // A tab that opens takes it as it mounts; one that was open already has no use for it.
+  // A tab that opens takes it as it mounts, which is once the frame of the press that opened it is
+  // on screen (CenterArea); one that was open already has no use for it, a frame after that.
   if (aimed)
-    setTimeout(() => {
-      if (gitUi.aimed === repo.id) gitUi.aimed = null;
-    }, 0);
+    afterPaint(() =>
+      afterPaint(() => {
+        if (gitUi.aimed === repo.id) gitUi.aimed = null;
+      }),
+    );
 }
 
 /** A file's diff or its history in place of the graph of the Git tab. */
