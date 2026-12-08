@@ -365,7 +365,8 @@ export class SessionsStore {
       setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
       action: (session, action, run) => this.#action(session, action, run),
       control: (session, action, run) => this.#control(session, action, run),
-      send: (session, text, attachments) => this.#send(session, text, attachments),
+      send: (session, text, attachments, via = 'send') =>
+        this.#send(session, text, attachments, via === 'command' ? 'retry' : 'send'),
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
@@ -671,11 +672,13 @@ export class SessionsStore {
   }
 
   /**
-   * Sends one message: the composer's draft or New chat's first message (`send`), the user's last
-   * message again (`retry`, which never touches the draft), or a text the user typed elsewhere
-   * (`kept`: a plan card's feedback, which has no other place; one that cannot go is kept in the
-   * draft). A refusal that needs the folder's trust opens the trust gate, which continues exactly
-   * this send on "Trust": the same text, with the same files.
+   * Sends one message: what the user wrote for it, the composer's draft, New chat's first message or
+   * a fork's (`send`, which goes back before what was typed meanwhile); the user's last message again,
+   * a session command or a message the app wrote for the user's click ("Cancel this schedule")
+   * (`retry`, which never touches the draft but to fill an empty box); or a text the user typed
+   * elsewhere (`kept`: a plan card's feedback, which has no other place; one that cannot go is kept
+   * in the draft). A refusal that needs the folder's trust opens the trust gate, which continues
+   * exactly this send on "Trust": the same text, with the same files.
    */
   async #send(
     session: LiveSession,
