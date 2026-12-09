@@ -756,7 +756,10 @@ describe('a pill of several names', () => {
     });
     show(GraphRow, props());
     const pill = $('[data-git-row] [data-ref]');
-    expect([pill.dataset.tone, pill.style.getPropertyValue('--pill-line')]).toEqual(['lane', 'var(--lane-4)']);
+    expect([pill.dataset.tone, pill.style.getPropertyValue('--pill-line')]).toEqual([
+      'lane',
+      'var(--lane-4)',
+    ]);
     // Not its kind's colours; its computer at the darker end, as HEAD's.
     expect(pill.className).not.toMatch(/bg-ref-(?!tail)/u);
     expect($('[data-git-row] [data-ref] [data-ref-places]').className).toContain('bg-ref-tail');
@@ -907,7 +910,9 @@ describe('a pill of several names', () => {
     // Wide: the pill and the count of the other name.
     show(GraphRow, props(260));
     expect(all('[data-git-row] [data-ref-more]')).toHaveLength(1);
-    expect(all('[data-git-row] :is([data-git-chats], [data-git-chat], [data-git-chats-more])')).toHaveLength(0);
+    expect(all('[data-git-row] :is([data-git-chats], [data-git-chat], [data-git-chats-more])')).toHaveLength(
+      0,
+    );
     // Narrow: the pill alone, the count gives way; under the pointer both names, no chat.
     await cleanup();
     show(GraphRow, props(90));

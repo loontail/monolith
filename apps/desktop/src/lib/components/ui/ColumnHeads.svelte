@@ -20,9 +20,10 @@
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
   /** The heads of the columns the table shows. */
   let shown = $derived(heads.filter((h) => specOf(h.id)?.fill || columns.width(h.id) > 0));
+  let ids = $derived(shown.map((h) => h.id));
   /** The column the line after column `i` sizes (`ColumnWidths.edge`), with its name. */
   function sized(i: number): { id: string; label: string; reverse: boolean } | null {
-    const edge = columns.edge(shown.map((h) => h.id), i);
+    const edge = columns.edge(ids, i);
     const head = edge && shown.find((h) => h.id === edge.id);
     return edge && head ? { ...edge, label: head.label } : null;
   }
