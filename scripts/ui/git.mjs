@@ -365,7 +365,7 @@ export const scenes = {
     run: drafted('tab', async (page) => {
       await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
-      // The picture has no pointer: it leaves the selector, which shows no ground while open.
+      // The picture has no pointer: it leaves the chip, whose plate stays while its menu is open.
       await page.mouse.move(900, 760);
       await pause(page, 400);
     }),
@@ -477,7 +477,7 @@ export const scenes = {
     await page.locator('aside[data-panel="changes"] [data-git-pane="panel"]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
     same('its button', await page.locator('[data-panel-button="changes"]').count(), 1);
-    same('the repository', (await page.locator('[data-git-repo-crumb="picker"]').innerText()).trim(), 'core');
+    same('the repository', (await page.locator('[data-git-repo-crumb="picker"] [data-cut-text]').first().innerText()).trim(), 'core');
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
