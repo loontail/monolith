@@ -174,8 +174,8 @@ export const scenes = {
     console.log(`ui-snapshot: git-refs-menu: ${JSON.stringify(local)}`);
     for (const want of [
       "Check out",
-      "Merge into main",
-      "Rebase main onto this",
+      "Merge task/usage-ring into main",
+      "Rebase main onto task/usage-ring",
       "Delete",
     ])
       if (!local.includes(want)) throw new Error(`no ${want} in ${local}`);
@@ -194,9 +194,17 @@ export const scenes = {
     await menuOn(page, "refs/heads/task/git-hunks");
     const menu = await items(page);
     console.log(`ui-snapshot: git-refs-worktree menu: ${JSON.stringify(menu)}`);
-    for (const want of ["Open", "Copy path", "Branch task/git-hunks"])
+    // The worktree's rows and its branch's in one menu: nothing nested.
+    for (const want of [
+      "Open",
+      "Merge task/git-hunks into main",
+      "Rebase main onto task/git-hunks",
+      "Rename",
+      "Copy path",
+      "Remove…",
+    ])
       if (!menu.includes(want)) throw new Error(`no ${want} in ${menu}`);
-    await page.getByRole("menuitem", { name: "Branch task/git-hunks" }).hover();
-    await pause(page, 500);
+    const nested = await page.locator('[role="menu"] [aria-haspopup="menu"]').count();
+    if (nested > 0) throw new Error(`${nested} submenus in ${menu}`);
   }),
 };

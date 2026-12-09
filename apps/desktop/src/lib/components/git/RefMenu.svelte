@@ -3,11 +3,13 @@
   // or of a name at a commit of the graph (`at`: that commit; its popovers hang at the graph's row,
   // and the refs' keys are not said). Each row has its mark; its
   // groups go from going there, bringing it together with HEAD's branch and its remote, to starting
-  // something at it, its name, and what deletes it last, in red. What does not apply is left out; a
-  // branch HEAD's branch can be fast-forwarded to offers that instead of Merge and Rebase. A local
-  // branch is pulled and pushed from here whether it is checked out or not (another one's pull goes
-  // only forward), and what it follows is set or taken away here.
-  import type { Snippet } from 'svelte';
+  // something at it, its name, and what deletes it last, in red. What does not apply is left out.
+  // A branch is brought together with HEAD's by the three that name both: Fast-forward HEAD's to it
+  // (only where HEAD's is behind it), Merge it into HEAD's, Rebase HEAD's onto it. A local branch is
+  // pulled and pushed from here whether it is checked out or not (another one's pull goes only
+  // forward), and what it follows is set or taken away here. A branch checked out in another
+  // worktree is that worktree's row with the branch's rows in it, one menu: Open stands for its
+  // Check out, Remove for its Delete.
   import { ContextMenu } from '$lib/components/ui';
   import {
     ArchiveRestore,
@@ -58,20 +60,20 @@
   import { layout, links, sessions, ui } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
 
+  type LocalRow = Extract<RefRow, { kind: 'local' }>;
+
   interface Props {
     projectId: string;
     repo: RepoState;
     row: RefRow;
     at?: string;
-    /** A worktree's: the rows of its branch, before what removes it. */
-    branch?: Snippet;
-    /** Solo and Hide are offered: not again in a worktree's submenu of its branch. */
-    focusable?: boolean;
+    /** A worktree's: its branch, whose rows are in its menu, after Solo and Hide. */
+    local?: LocalRow | null;
     /** The refs' keys are said: not where its row is no row of theirs (the branch menu's). */
     keyed?: boolean;
   }
 
-  let { projectId, repo, row, at, branch: branchRows, focusable = true, keyed = true }: Props = $props();
+  let { projectId, repo, row, at, local = null, keyed = true }: Props = $props();
   const t = i18n.t;
 
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -145,24 +147,27 @@
   {/if}
 {/snippet}
 
-<!-- What brings a branch and HEAD's branch together: a fast-forward where HEAD's is behind it. -->
+<!-- What brings a branch and HEAD's branch together, each naming both: first a fast-forward where
+     HEAD's is behind it (git's merge goes only forward there), then Merge and Rebase. -->
 {#snippet together(name: string, oid: string)}
+  {@const other = visibleText(name)}
   {#if ahead(oid)}
     <ContextMenu.Item icon={FastForward} onselect={() => void repo.act({ op: 'merge', name })}>
-      {t('git.refs.forwardTo', { branch })}
-    </ContextMenu.Item>
-  {:else}
-    <ContextMenu.Item icon={GitMerge} onselect={() => void repo.act({ op: 'merge', name })}>
-      {t('git.menu.merge', { branch })}
-    </ContextMenu.Item>
-    <ContextMenu.Item icon={GitCompare} onselect={() => void repo.act({ op: 'rebase', onto: name })}>
-      {t('git.menu.rebase', { branch })}
+      {t('git.menu.forwardTo', { branch, name: other })}
     </ContextMenu.Item>
   {/if}
+  <ContextMenu.Item icon={GitMerge} onselect={() => void repo.act({ op: 'merge', name })}>
+    {t('git.menu.merge', { name: other, branch })}
+  </ContextMenu.Item>
+  <ContextMenu.Item icon={GitCompare} onselect={() => void repo.act({ op: 'rebase', onto: name })}>
+    {t('git.menu.rebase', { branch, name: other })}
+  </ContextMenu.Item>
 {/snippet}
-{#if row.kind === 'local'}
+<!-- A local branch's rows. `there`: in its worktree's menu, after the worktree's Open and its Solo and
+     Hide; its Check out and Delete are the worktree's Open and Remove. -->
+{#snippet localRows(row: LocalRow, there: boolean)}
   {@const b = row.branch}
-  {@const goes = !b.current}
+  {@const goes = !b.current && !there}
   {@const joins = !b.current && current !== null && free}
   {@const remoteUp =
     b.upstream !== null && !b.gone && remotes.some((r) => b.upstream?.startsWith(`${r.name}/`))}
@@ -179,17 +184,17 @@
     <ContextMenu.Item icon={LogIn} keys={key('Enter')} onselect={() => checkOut(projectId, repo, b.name)}>
       {t('git.menu.checkOut')}
     </ContextMenu.Item>
+    <ContextMenu.Divider />
   {/if}
-  {#if focusable}
-    {#if goes}<ContextMenu.Divider />{/if}
+  {#if !there}
     {@render focusRows(row.key)}
   {/if}
   {#if joins}
-    {#if goes || focusable}<ContextMenu.Divider />{/if}
+    <ContextMenu.Divider />
     {@render together(b.name, b.oid)}
   {/if}
   {#if syncs}
-    {#if goes || focusable || joins}<ContextMenu.Divider />{/if}
+    <ContextMenu.Divider />
     {#if pulls}
       <ContextMenu.Item icon={ArrowDownToLine} onselect={() => repo.pull()}>
         {t('git.menu.pull')}
@@ -247,7 +252,7 @@
       </ContextMenu.Item>
     {/if}
   {/if}
-  {#if goes || focusable || joins || syncs}<ContextMenu.Divider />{/if}
+  <ContextMenu.Divider />
   <ContextMenu.Item icon={GitBranchPlus} onselect={() => branchAt(b.oid, b.name)}>
     {t('git.menu.branchHere')}
   </ContextMenu.Item>
@@ -265,7 +270,7 @@
   <ContextMenu.Item icon={Copy} onselect={() => void copyText(b.name)}>
     {t('git.menu.copyName')}
   </ContextMenu.Item>
-  {#if !b.current && b.worktree === null}
+  {#if !b.current && b.worktree === null && !there}
     <ContextMenu.Divider />
     <ContextMenu.Item
       icon={Trash2}
@@ -276,6 +281,9 @@
       {t('git.menu.delete')}
     </ContextMenu.Item>
   {/if}
+{/snippet}
+{#if row.kind === 'local'}
+  {@render localRows(row, false)}
 {:else if row.kind === 'remote'}
   {@const full = `${row.remote}/${row.branch.name}`}
   {@const name = row.branch.name}
@@ -350,6 +358,11 @@
   {@const branchKey = focusKeyOf(row)}
   {#if branchKey}
     {@render focusRows(branchKey)}
+  {/if}
+  {#if local}
+    {@render localRows(local, true)}
+  {/if}
+  {#if branchKey || local}
     <ContextMenu.Divider />
   {/if}
   {#if folder}
@@ -370,10 +383,6 @@
     >
       {t(w.locked ? 'git.menu.unlock' : 'git.menu.lock')}
     </ContextMenu.Item>
-  {/if}
-  {#if branchRows}
-    <ContextMenu.Divider />
-    {@render branchRows()}
   {/if}
   {#if !w.main}
     <ContextMenu.Divider />
