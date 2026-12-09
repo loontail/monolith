@@ -5,12 +5,13 @@
 import { tv } from '../tv';
 
 /**
- * A panel over the page. Its place and scrolling come from what opens it; it comes out of what opened
- * it and fades where it stands as it goes, alike on every system (theme.css `pop-motion`). Going it
- * takes no click: one meant for what is under it reaches that, and a second click on a row cannot
- * pick it again. `data-quiet`: opened by the pointer, the focused pick is not lit yet. Under glass the
- * frost of menus with its rim inside its own box (theme.css `frost`, `frost-pop`): no border, its
- * rows 4 px in, 6 round in its 10.
+ * A panel over the page. Its place and scrolling come from what opens it; it grows out of its corner
+ * that faces what opened it and shrinks a little toward it as it fades going, alike on every system
+ * (theme.css `pop-motion`; the origin is each content's `origin-(…)`). Going it takes no click: one
+ * meant for what is under it reaches that, and a second click on a row cannot pick it again.
+ * `data-quiet`: opened by the pointer, the focused pick is not lit yet. Under glass a plate nearly
+ * solid with its rim inside its own box (theme.css `frost`, `frost-pop`): no border, its rows 4 px
+ * in, 6 round in its 10.
  */
 export const menuPanel =
   'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! pop-motion frost frost-pop glass:p-1';
