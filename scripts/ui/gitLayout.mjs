@@ -1,18 +1,11 @@
-// Scenes of the Git tab's layout and its variants in the lab: the head of tools as each `gittoolbar`
-// variant lays it out (a: Filters first, Find alone at the end; b: the tools first, Filters and a
-// field-like Find at the end; c: the tools in the middle), Filters' popover of groups with the local
-// branches' list beside its row, the Changes head's repository picker as each `repopicker` variant
-// draws it (a: a quiet link; b: a chip with its branch; c: the repository and its branch, two steps)
-// and its menu, a commit's file opened over the whole island, and a commit's files in compact rows.
-// Each in Dusk and in Fog.
+// Scenes of the Git tab's layout: the head of tools (the tools from its start, Filters and a
+// field-like Find at its end), Filters' popover of groups with the local branches' list beside its
+// row, the Changes head's repository picker (a chip with its branch) and its menu, a commit's file
+// opened over the whole island, and a commit's files in compact rows. Each in Dusk and in Fog.
 
 import { mock, pause, same } from './lib.mjs';
 
 const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
-
-/** The variant lab's choice of `axis`, as its panel sets it. */
-const lab = (page, axis, value) =>
-  page.evaluate(([a, v]) => document.documentElement.setAttribute(`data-lab-${a}`, v), [axis, value]);
 
 /** A scene of the Git tab at 1440 x 900, `name` in Dusk and `name-fog` in Fog. */
 const both = (name, flags, run) => ({
@@ -34,17 +27,10 @@ const away = async (page) => {
 };
 
 export const scenes = {
-  ...Object.assign(
-    {},
-    ...['a', 'b', 'c'].map((v) =>
-      both(`gl-head-${v}`, '', async (page, { shot }) => {
-        await lab(page, 'gittoolbar', v);
-        await pause(page, 500);
-        await away(page);
-        await shot(`gl-head-${v}`);
-      }),
-    ),
-  ),
+  ...both('gl-head', '', async (page, { shot }) => {
+    await away(page);
+    await shot('gl-head');
+  }),
   ...both('gl-filters', '', async (page, { shot }) => {
     await page.locator('[data-git-toolbar] [data-git-tool="filters"]').click();
     await page.locator('[data-git-refs-pop] [data-git-refs-group="local"]').hover();
@@ -53,21 +39,14 @@ export const scenes = {
     await shot('gl-filters');
     same('one list beside', await page.locator('[data-git-refs-side]').count(), 1);
   }),
-  ...Object.assign(
-    {},
-    ...['a', 'b', 'c'].map((v) =>
-      both(`gl-repo-${v}`, 'git-repos', async (page, { shot }) => {
-        await lab(page, 'repopicker', v);
-        await pause(page, 400);
-        await away(page);
-        await shot(`gl-repo-${v}`);
-        await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
-        await page.locator('[role="menu"]').waitFor();
-        await away(page);
-        await shot(`gl-repo-${v}-open`);
-      }),
-    ),
-  ),
+  ...both('gl-repo', 'git-repos', async (page, { shot }) => {
+    await away(page);
+    await shot('gl-repo');
+    await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
+    await page.locator('[role="menu"]').waitFor();
+    await away(page);
+    await shot('gl-repo-open');
+  }),
   ...both('gl-diff', '', async (page, { shot }) => {
     await page.locator('[data-git-rows] [data-git-row]').nth(1).click();
     const file = page.locator('aside[data-panel="commit"] [data-file-row]').first();

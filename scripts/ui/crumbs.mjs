@@ -1,11 +1,12 @@
-// Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): "Changes / atlas" beside a chat
-// and in Git, its picker where there is a choice, in Git always, and a worktree's,
-// "Context / Loaded", a file's
-// folders in its tab and in Git's centre, and an archive's entry. In each the separator stands as far
-// from the ink of the words before it as from the ink of those after it, within 1 px, read off a
-// picture of the row; every name is of the title's size and on its baseline; a step that is a link
-// keeps its words where they are under the pointer, where it changes colour and is underlined with no
-// plate round it, and its focus ring shows whole. Each in Dusk and in Fog.
+// Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): "Changes / atlas" beside a chat,
+// the Changes head's repository picker where there is a choice, in Git always, and a worktree's (a
+// chip after the window's name, no separator), "Context / Loaded", a file's folders in its tab and in
+// Git's centre, and an archive's entry. In each the separator stands as far from the ink of the words
+// before it as from the ink of those after it, within 1 px, read off a picture of the row; every name
+// is of the title's size and on its baseline; a step that is a link keeps its words where they are
+// under the pointer, where it changes colour and is underlined with no plate round it; the chip keeps
+// its words where they are under the pointer and has a plate there and while its menu is open; each
+// one's focus ring shows whole. Each in Dusk and in Fog.
 
 import { checked, findInChat, pause, same } from './lib.mjs';
 
@@ -192,8 +193,30 @@ async function linkChecks(page, shot, name, link) {
   same('underlined under the pointer', over.line, 'underline');
   if (over.color === rest.color) throw new Error(`its colour stays ${rest.color} under the pointer`);
   await shot(`${name}-over`);
+  await ringChecks(page, shot, name, found);
+}
+
+/**
+ * The Changes head's repository chip (`link`, a selector): no plate at rest; under the pointer a
+ * plate and its words where they were. Pictures `<name>-over` and `<name>-focus`.
+ */
+async function chipChecks(page, shot, name, link) {
+  const found = page.locator(link).first();
   await away(page);
-  // Reached by the keys: from it to what follows and back.
+  const [rest, restAt] = [await lookOf(found), await wordsAt(found)];
+  same('no plate at rest', rest.plate, false);
+  await found.hover();
+  await pause(page, 300);
+  const [over, overAt] = [await lookOf(found), await wordsAt(found)];
+  same('the words under the pointer', overAt, restAt);
+  same('a plate under the pointer', over.plate, true);
+  await shot(`${name}-over`);
+  await ringChecks(page, shot, name, found);
+}
+
+/** `found` reached by the keys, from it to what follows and back: its focus ring shows whole. */
+async function ringChecks(page, shot, name, found) {
+  await away(page);
   await found.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
@@ -245,44 +268,44 @@ export const scenes = {
     same('plain words', await page.locator('[data-git-repo-crumb]').getAttribute('data-crumb'), 'words');
     await shot('rest');
   }),
-  // Several repositories: the repository is a picker, a quiet link with its chevron; its menu opens
-  // under it while the words stay lit.
+  // Several repositories: the repository is a picker, a chip with its branch and chevron; its menu
+  // opens under it while its plate stays.
   ...both('crumbs-changes-picker', `${CHAT},panel:changes,git-repos`, async (page, { shot }) => {
     await chatOpened(page);
-    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
+    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await linkChecks(page, shot, 'picker', '[data-git-repo-crumb="picker"]');
+    await chipChecks(page, shot, 'picker', '[data-git-repo-crumb="picker"]');
     await page.locator('[data-git-repo-crumb="picker"]').click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await page.mouse.move(700, 600);
     await pause(page, 300);
-    same('lit while its menu is open', (await lookOf(page.locator('[data-git-repo-crumb="picker"]'))).line, 'underline');
+    same('its plate while its menu is open', (await lookOf(page.locator('[data-git-repo-crumb="picker"]'))).plate, true);
     await shot('open');
     await page.keyboard.press('Escape');
   }),
   // A chat in a worktree: the picker with the worktree's sign before the name.
   ...both('crumbs-changes-worktree', `${CHAT},panel:changes,git-worktree`, async (page, { shot }) => {
     await chatOpened(page);
-    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
+    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await linkChecks(page, shot, 'worktree', '[data-git-repo-crumb="picker"]');
+    await chipChecks(page, shot, 'worktree', '[data-git-repo-crumb="picker"]');
   }),
   // Inside Git the repository is always the tab's picker.
   ...both('crumbs-changes-git', GIT, async (page, { shot }) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await chatOpened(page);
-    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
+    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
   }),
-  // Inside Git the Changes head's repository is the tab's picker, a quiet link to its menu.
+  // Inside Git the Changes head's repository is the tab's picker, a chip that opens its menu.
   ...both('crumbs-git-head', GIT, async (page, { resize, shot }) => {
     await resize(1440, 900);
     await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
     await pause(page, 400);
     same('no path in the graph’s head', await page.locator('[data-git-toolbar] [data-git-where]').count(), 0);
-    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
+    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await linkChecks(page, shot, 'repository', '[data-git-repo-crumb="picker"]');
+    await chipChecks(page, shot, 'repository', '[data-git-repo-crumb="picker"]');
     await away(page);
   }),
   // "Context / Loaded": the page a picker of the panel's pages.

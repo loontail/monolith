@@ -1,23 +1,21 @@
 <script lang="ts">
   // The graph pane's head: 44 px at the top of the graph's island, in its flow, over the graph (a file
   // opened in the graph's place takes the head's room too). Its tools, one toolbar in groups parted by
-  // air: Filters at its start, over the column of names it filters (the refs in a popover of groups,
-  // each group's list in a popover beside it, `RefsFilters`; how many branches are in Solo or hidden
-  // in a pill after it), the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes
-  // (Branch, Stash, Pop), the history (Undo, Redo), and Find alone at its end, latched on while its
-  // window shows over the graph, how many kinds of condition filter in a pill after it. Which
-  // repository it shows is picked in the right column's head (Changes); only where none can be read
-  // does this head have the picker, alone. Each tool says its name as far as the head has room
-  // (`tiers`), and what it has no room for at all is in a menu (⋯) after the history (at the
-  // shortest Filters too); the sync action that is due says it longest, filled, or quieter while the
-  // commit column shows a main button of its own that can run, so that one main button shows; Pull
-  // and Push keep their counts when not due. A debug build's variant lab lays the head out other ways
-  // (`gittoolbar`): b, the tools at the start and Filters and a field-like Find at the end; c, the
-  // tools in the middle between Filters and Find.
+  // air: from its start the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes
+  // (Branch, Stash, Pop) and the history (Undo, Redo); at its end Filters (the refs in a popover of
+  // groups, each group's list in a popover beside it, `RefsFilters`; how many branches are in Solo or
+  // hidden in a pill after it) and Find, drawn as the field it opens: its name and keys, latched on
+  // while its window shows over the graph, how many kinds of condition filter as a figure in it.
+  // Which repository it shows is picked in the right column's head (Changes); only where none can be
+  // read does this head have the picker, alone. Each tool says its name as far as the head has room
+  // (`tiers`; Find's field 200 px wide, then 120 without its keys, then its icon alone), and what it
+  // has no room for at all is in a menu (⋯) after the history (at the shortest Filters too); the sync
+  // action that is due says it longest, filled, or quieter while the commit column shows a main
+  // button of its own that can run, so that one main button shows; Pull and Push keep their counts
+  // when not due.
   import { Bar, Crumb, Crumbs, CutText, IconButton, Keys, Menu, Pressable, Tip } from '$lib/components/ui';
   import { Ellipsis, FolderGit2, Git, ListFilter, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
-  import { labVariant } from '$lib/dev/lab.svelte';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
@@ -60,9 +58,6 @@
   let { projectId, repo }: { projectId: string; repo: RepoState | null } = $props();
   const t = i18n.t;
 
-  /** How the head is laid out: the variant lab's choice in a debug build, else 'a'. */
-  let shape = $derived(labVariant('gittoolbar'));
-
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
   let view = $derived(repo?.view ?? git.view(projectId, 'tab'));
   let worktree = $derived(view?.kind === 'worktree');
@@ -100,13 +95,12 @@
   let filtersFolded = $derived(tier === LAST_TIER);
   /**
    * What makes the head wider or narrower but its own width: the tool that is due, the counts,
-   * Find's field, the layout; not Find's count, which stands over its icon. Words, so that a state
-   * read again as it was is no change.
+   * Filters' pill, Find's figure. Words, so that a state read again as it was is no change.
    */
   let holds = $derived(
     JSON.stringify([
       [due?.tool, due?.n, look, groups[0]?.[0], countOf('pull')?.n, countOf('push')?.n],
-      [filtered, repo?.focus?.names.length, repo === null, shape],
+      [filtered, repo?.focus?.names.length, repo === null],
     ]),
   );
   /** The head is measured again whenever what it holds changes (and whenever its own width does). */
@@ -139,72 +133,56 @@
 </script>
 
 <!-- Filters: the refs, in a popover of their groups; in the head's ⋯ at its shortest, no room taken. -->
-{#snippet filters(shown: RepoState, align: 'start' | 'end')}
+{#snippet filters(shown: RepoState)}
   <span class={filtersFolded ? 'contents' : 'flex shrink-0 items-center'} data-git-tools="filters">
     <RefsFilters
       {projectId}
       repo={shown}
       words={named('filters', tier, false)}
       folded={filtersFolded ? more : null}
-      {align}
     />
   </span>
 {/snippet}
 
-<!-- Find: a tool, or (lab b) a box that looks like the field it opens. -->
+<!-- Find: a box that looks like the field it opens; where the head is short its icon alone, and the
+     figure beside it while conditions filter. -->
 {#snippet find(shown: RepoState)}
-  <span class={cn('flex shrink-0 items-center', shape !== 'b' && 'ml-auto')} data-git-tools="find">
-    {#if shape === 'b'}
-      <Tip text={findTip} keys={primaryCaps('KeyF')}>
-        {#snippet children({ props })}
-          <Pressable
-            {...props}
-            pressed={shown.find.shown}
-            class={cn(
-              'flex h-8 shrink-0 items-center gap-2 rounded-nested border border-edge bg-(--field) pr-1.5 pl-[9px] text-row text-faint transition-colors glass-field over:border-edge-focus aria-pressed:border-edge-focus aria-pressed:text-muted glass:pl-2.5',
-              tier === 0 ? 'w-[200px]' : tier < 4 ? 'w-[120px]' : 'w-8 justify-center px-0 glass:px-0',
-            )}
-            aria-label={t('git.find.tool')}
-            onclick={toggleFind}
-            data-git-tool="find"
-          >
-            <Search size={14} class="shrink-0" />
-            {#if tier < 4}<CutText text={t('git.find.tool')} class="flex-1 text-left" />{/if}
-            <!-- How many kinds of condition filter, in the text's colour, before its keys. -->
-            {#if filtered > 0}
-              <span class="shrink-0 font-semibold text-fg tabular-nums" data-git-tool-badge>{filtered}</span>
-            {/if}
-            {#if tier === 0}<Keys keys={primaryCaps('KeyF')} size="sm" tone="muted" />{/if}
-          </Pressable>
-        {/snippet}
-      </Tip>
-    {:else}
-      <ToolButton
-        id="find"
-        icon={Search}
-        label={t('git.find.tool')}
-        tip={findTip}
-        keys={primaryCaps('KeyF')}
-        words={named('find', tier, false)}
-        on={shown.find.shown}
-        badge={filtered}
-        onclick={toggleFind}
-      />
-    {/if}
+  <span class="flex shrink-0 items-center" data-git-tools="find">
+    <Tip text={findTip} keys={primaryCaps('KeyF')}>
+      {#snippet children({ props })}
+        <Pressable
+          {...props}
+          pressed={shown.find.shown}
+          class={cn(
+            'flex h-8 shrink-0 items-center gap-2 rounded-nested border border-edge bg-(--field) pr-1.5 pl-[9px] text-row text-faint transition-colors glass-field over:border-edge-focus aria-pressed:border-edge-focus aria-pressed:text-muted glass:pl-2.5',
+            tier === 0
+              ? 'w-[200px]'
+              : tier < 4
+                ? 'w-[120px]'
+                : filtered > 0
+                  ? 'gap-1.5 px-2 glass:px-2'
+                  : 'w-8 justify-center px-0 glass:px-0',
+          )}
+          aria-label={t('git.find.tool')}
+          onclick={toggleFind}
+          data-git-tool="find"
+        >
+          <Search size={14} class="shrink-0" />
+          {#if tier < 4}<CutText text={t('git.find.tool')} class="flex-1 text-left" />{/if}
+          <!-- How many kinds of condition filter, in the text's colour, before its keys. -->
+          {#if filtered > 0}
+            <span class="shrink-0 font-semibold text-fg tabular-nums" data-git-tool-badge>{filtered}</span>
+          {/if}
+          {#if tier === 0}<Keys keys={primaryCaps('KeyF')} size="sm" tone="muted" />{/if}
+        </Pressable>
+      {/snippet}
+    </Tip>
   </span>
 {/snippet}
 
-<Bar
-  inset="tools"
-  gap={GROUP_GAP}
-  data-measure="git-toolbar"
-  data-git-toolbar
-  data-git-layout={shape === 'a' ? undefined : shape}
-  data-tier={tier}
-  {@attach fit}
->
+<Bar inset="tools" gap={GROUP_GAP} data-measure="git-toolbar" data-git-toolbar data-tier={tier} {@attach fit}>
   {#if repo}
-    <!-- One Tab stop: the arrows go from tool to tool, Filters the first, Find the last. -->
+    <!-- One Tab stop: the arrows go from tool to tool, Fetch (or Publish) the first, Find the last. -->
     <div
       role="toolbar"
       aria-label={t('git.tool.label')}
@@ -212,13 +190,9 @@
       style:gap="{GROUP_GAP}px"
       {@attach roving}
     >
-      {#if shape !== 'b'}{@render filters(repo, 'start')}{/if}
-      {#each groups as group, i (group)}
+      {#each groups as group (group)}
         {@const shown = group.filter((tool) => !menu.includes(tool))}
-        {#if shown.length > 0}<span
-            class={cn('flex shrink-0 items-center gap-0.5', shape === 'c' && i === 0 && 'ml-auto')}
-            data-git-tools={group[0]}
-          >
+        {#if shown.length > 0}<span class="flex shrink-0 items-center gap-0.5" data-git-tools={group[0]}>
             {#each shown as tool (tool)}
               {@const state = tools?.[tool]}
               {@const run = runningOf(repo, tool)}
@@ -306,14 +280,11 @@
           </Menu.Content>
         </Menu.Root>
       {/if}
-      {#if shape === 'b'}
-        <span class="ml-auto flex shrink-0 items-center" style:gap="{GROUP_GAP}px">
-          {@render filters(repo, 'end')}
-          {@render find(repo)}
-        </span>
-      {:else}
+      <!-- Filters and Find together at the head's end. -->
+      <span class="ml-auto flex shrink-0 items-center" style:gap="{GROUP_GAP}px">
+        {@render filters(repo)}
         {@render find(repo)}
-      {/if}
+      </span>
     </div>
   {:else}
     <!-- Nothing can be read: the picker of the project's repositories alone, its icon Git's sign. -->

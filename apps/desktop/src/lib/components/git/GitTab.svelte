@@ -147,8 +147,7 @@
 
   /**
    * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
-   * it, else, a file in the graph's place, under that file's head; at the branch's step in the right
-   * column's head where that has one (the variant lab's `repopicker` c).
+   * it, else, a file in the graph's place, under that file's head.
    */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -158,7 +157,6 @@
       return;
     }
     switchAt =
-      document.querySelector<HTMLElement>('[data-panel="changes"] button[data-git-repo-branch]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
       root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');

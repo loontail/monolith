@@ -184,11 +184,11 @@
 }
 
 /* A menu or a popover coming and going (`menuPanel`), alike on every system: it fades in over
-   `--motion-enter` as it slides 4 px out of what opened it (`data-side`, where it stands from that),
-   decelerating, and fades where it stands over `--motion-exit`. Nothing overshoots, nothing waits:
-   it is open and closed at once, only its picture follows; what it hangs from places it. The variant
-   lab (`popmotion`, debug builds) tries others: b grows from 96 % out of the corner that faces what
-   opened it and shrinks to 98 % as it goes, c fades alone, d is there at once and fades as it goes. */
+   `--motion-enter` as it grows from 96 % out of its corner that faces what opened it (the origin its
+   content sets, `origin-(--bits-…-transform-origin)`), decelerating, and fades over `--motion-exit`
+   as it shrinks to 98 % toward that corner. Nothing overshoots, nothing waits: it is open and closed
+   at once, only its picture follows; what it hangs from places it. The way in holds nothing once it
+   ends: an open one stands with no transform, so its words keep ClearType. */
 @utility pop-motion {
   &[data-state='open'] {
     animation: pop-in var(--motion-enter) var(--ease);
@@ -196,42 +196,17 @@
   &[data-state='closed'] {
     animation: pop-out var(--motion-exit) var(--ease-exit) forwards;
   }
-  &[data-side='bottom'] {
-    --pop-from-y: -4px;
-  }
-  &[data-side='top'] {
-    --pop-from-y: 4px;
-  }
-  &[data-side='right'] {
-    --pop-from-x: -4px;
-  }
-  &[data-side='left'] {
-    --pop-from-x: 4px;
-  }
-  :root[data-lab-popmotion='b'] & {
-    --pop-from-x: 0;
-    --pop-from-y: 0;
-    --pop-from-scale: 0.96;
-    --pop-to-scale: 0.98;
-  }
-  :root[data-lab-popmotion='c'] & {
-    --pop-from-x: 0;
-    --pop-from-y: 0;
-  }
-  :root[data-lab-popmotion='d'] &[data-state='open'] {
-    animation: none;
-  }
 }
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translate(var(--pop-from-x, 0), var(--pop-from-y, 0)) scale(var(--pop-from-scale, 1));
+    transform: scale(0.96);
   }
 }
 @keyframes pop-out {
   to {
     opacity: 0;
-    transform: scale(var(--pop-to-scale, 1));
+    transform: scale(0.98);
   }
 }
 
@@ -2353,11 +2328,12 @@
     }
   }
 }
-/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) refine
-   the frost they are (with `frost`): thinner and clamped harder, lit from the top and a shade deeper
-   at the foot (`--pop`, `--pop-filter`, `--pop-paint`), its rim and its shadow (`--pop-rim`,
-   `--pop-drop`). Through the hole in a live page it is the card, as the frost is; under more
-   contrast or reduced transparency it is the frost, which is the card there and blurs nothing. */
+/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) are a
+   plate nearly solid over the frost they are (with `frost`): the card at 96 or 97 %, the little that
+   shows through blurred (`--pop`, `--pop-filter`), a soft light from its top to its foot
+   (`--pop-paint`), its rim and a shadow deeper than a plate's (`--pop-rim`, `--pop-drop`). Through
+   the hole in a live page it is the card, as the frost is; under more contrast or reduced
+   transparency it is the frost, which is the card there and blurs nothing. */
 @utility frost-pop {
   :root[data-glass] &.frost {
     box-shadow: var(--pop-rim), var(--pop-drop);

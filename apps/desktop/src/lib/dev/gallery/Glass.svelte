@@ -165,7 +165,7 @@
       <div class="relative flex flex-wrap items-start gap-4 p-5 pb-20">
         {@render overlays()}
       </div>
-      <!-- Samples of a menu's frost over paper and over black, as the frost's above. -->
+      <!-- Samples of a menu's plate over paper and over black, as the frost's above. -->
       <span
         class="absolute bottom-6 left-[40%] h-4 w-12 rounded-xs frost frost-pop"
         data-frost-sample="paper, menu"
