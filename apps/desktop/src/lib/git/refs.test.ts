@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { LocalRef, RefsView, Tip, WorktreeRef } from './api';
 import {
   chatsIn,
+  chipFits,
   PILL_LEAST,
   refLabels,
-  rowNames,
   rowOfTip,
   splitRemote,
   syncOf,
@@ -200,24 +200,16 @@ describe('the pills of a commit', () => {
     expect(tipOf(remoteOnly, {}, ['origin'])).toBeUndefined();
   });
 
-  it('keep a pill a few letters wide: beside it the chats give way first, the chip last', () => {
-    // A worktree with six chats and another name at its commit, in columns of the cell's room.
-    expect(rowNames(Infinity, 1, 6)).toEqual({ chip: true, avatars: 2, counted: true });
-    expect(rowNames(186, 1, 6)).toEqual({ chip: true, avatars: 2, counted: true });
-    expect(rowNames(150, 1, 6)).toEqual({ chip: true, avatars: 1, counted: true });
-    // The column's default: one avatar, the others in the list under the pointer.
-    expect(rowNames(126, 1, 6)).toEqual({ chip: true, avatars: 1, counted: false });
-    expect(rowNames(100, 1, 6)).toEqual({ chip: true, avatars: 0, counted: false });
-    expect(rowNames(76, 1, 6)).toEqual({ chip: false, avatars: 0, counted: false });
-    // What they take leaves the pill its least.
-    for (const room of [76, 100, 126, 150, 186]) {
-      const { chip, avatars, counted } = rowNames(room, 1, 6);
-      const beside =
-        (chip ? 30 : 0) + (avatars > 0 ? 4 + 24 + (avatars - 1) * 16 : 0) + (counted ? 2 + 14 : 0);
-      expect(room - beside, `room ${room}`).toBeGreaterThanOrEqual(PILL_LEAST);
-    }
-    // One chat and no other name: its avatar, where there is room for it.
-    expect(rowNames(126, 0, 1)).toEqual({ chip: false, avatars: 1, counted: true });
+  it('keep a pill a few letters wide: beside it the chip that counts the others stands only where it leaves that', () => {
+    // One other name: its chip is 30 px with the gap before it.
+    expect(chipFits(Infinity, 1)).toBe(true);
+    expect(chipFits(PILL_LEAST + 30, 1)).toBe(true);
+    expect(chipFits(PILL_LEAST + 29, 1)).toBe(false);
+    // Twelve others: a figure wider.
+    expect(chipFits(PILL_LEAST + 30, 12)).toBe(false);
+    expect(chipFits(PILL_LEAST + 37, 12)).toBe(true);
+    // No other name, no chip.
+    expect(chipFits(Infinity, 0)).toBe(false);
   });
 
   it('stand each for its row of the refs, which their menus and double clicks act on', () => {

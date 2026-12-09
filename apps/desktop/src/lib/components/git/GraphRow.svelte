@@ -17,7 +17,7 @@
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
+  import type { LocalRef, Tip as RefTip } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
   import { laneColor, laneSoft, type GraphNode } from '$lib/git/graph/paths';
@@ -62,11 +62,9 @@
     onpill?: (tip: RefTip) => void;
     /** A pill was double-clicked. */
     onopen?: (tip: RefTip) => void;
-    /** The repository's worktrees: a worktree's pill has its chats beside it. */
-    worktrees?: readonly WorktreeRef[];
     /** The local branches: a branch's pill says how it stands with its upstream. */
     locals?: readonly LocalRef[];
-    /** The names' column's width, px: what does not fit beside a pill gives way. */
+    /** The names' column's width, px: the count of the others gives way where it does not fit. */
     refsWidth?: number;
   }
 
@@ -90,7 +88,6 @@
     onclick,
     onpill,
     onopen,
-    worktrees,
     locals,
     refsWidth,
     ...rest
@@ -153,7 +150,6 @@
     {tips}
     {remotes}
     {locals}
-    {worktrees}
     room={refsWidth}
     onrow={onclick}
     {onpill}

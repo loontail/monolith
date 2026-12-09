@@ -1,24 +1,21 @@
 <script lang="ts">
   // The names at a commit, in the graph's first column: the first of them as a pill (a local branch
-  // and its remote's at this commit are one, with a computer and a cloud after the name), a chip that
-  // counts the others, and after a worktree's pill the chats that work in it. The pill keeps room for a few
-  // letters of its name: in a narrow column the chats give way first (to one avatar, then none),
-  // the chip last. Under the pointer a pill whose name is cut, one of several names, or one whose
-  // chats are not all beside it shows them whole over the lanes, each pill as in the row (a pair is
-  // one) with its chats, without moving a thing: several in a panel, one alone where it stands. On a
+  // and its remote's at this commit are one, with a computer and a cloud after the name) and a chip
+  // that counts the others; branches and tags only, no chats. The pill keeps room for a few letters
+  // of its name: in a narrow column the chip gives way. Under the pointer a pill whose name is cut,
+  // or one of several names, shows them whole over the lanes, each pill as in the row (a pair is
+  // one), without moving a thing: several in a panel, one alone where it stands. On a
   // pill a click goes to its name among the refs, a double click checks a branch out or goes to its
   // worktree (`onopen`), a right click opens its menu (the graph reads `data-git-ref`). Each pill is
   // in the colour of its commit's line (RefPill's `lane`), a grey outline where Find does not keep
   // the row (`off`); a thin line of that colour runs from the names to the Graph column, where
   // GraphCell takes it on to the node (`RefLink`).
   import { RefPill } from '$lib/components/ui';
-  import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
-  import { chatsIn, refLabels, rowNames, worktreeOfTip } from '$lib/git/refs';
+  import type { LocalRef, Tip } from '$lib/git/api';
+  import { chipFits, refLabels } from '$lib/git/refs';
   import { refPill } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app } from '$lib/stores';
   import RefLink from './RefLink.svelte';
-  import WorktreeChats from './WorktreeChats.svelte';
 
   /** The pills with no ground of their own: one shown whole over the lanes stands on the row's. */
   const OUTLINED: ReadonlySet<string> = new Set(['remote', 'tag']);
@@ -35,9 +32,7 @@
     remotes: readonly string[];
     /** The local branches: how each stands with its upstream. */
     locals?: readonly LocalRef[];
-    /** The repository's worktrees: a worktree's pill has its chats beside it. */
-    worktrees?: readonly WorktreeRef[];
-    /** The column's width, px: what does not fit beside the pill gives way. */
+    /** The column's width, px: the chip gives way where it does not fit beside the pill. */
     room?: number;
     /** A pill was clicked: its row is selected first (with the click: Ctrl and Shift select several). */
     onrow: (event: MouseEvent) => void;
@@ -59,7 +54,6 @@
     tips,
     remotes,
     locals = [],
-    worktrees = [],
     room = Infinity,
     onrow,
     onpill,
@@ -77,19 +71,11 @@
   let entries = $derived(
     labels.map((label) => {
       const tip = label.tips[0];
-      const worktree = tip ? worktreeOfTip(tip, worktrees) : null;
-      return {
-        tip,
-        key: tip?.full ?? label.name,
-        pill: refPill(label, locals, remotes),
-        chats: worktree ? chatsIn(worktree, app.sessions) : [],
-      };
+      return { tip, key: tip?.full ?? label.name, pill: refPill(label, locals, remotes) };
     }),
   );
-  /** The chats of the worktrees whose names stand here, once each. */
-  let chats = $derived([...new Map(entries.flatMap((e) => e.chats).map((c) => [c.session.id, c])).values()]);
-  /** What the cell has room for beside the pill (its padding is 6 and 8 px). */
-  let fit = $derived(rowNames(room - 14, labels.length - 1, chats.length));
+  /** The chip has room beside the pill (the cell's padding is 6 and 8 px). */
+  let chip = $derived(chipFits(room - 14, labels.length - 1));
 
   let cell = $state<HTMLElement>();
   let lead = $state<HTMLElement>();
@@ -104,7 +90,7 @@
     const name = pill?.querySelector<HTMLElement>('.truncate');
     if (!cell || !pill || !name) return;
     const cut = name.scrollWidth > name.clientWidth;
-    if (!many && !cut && fit.avatars >= chats.length) return;
+    if (!many && !cut) return;
     const at = cell.getBoundingClientRect();
     const p = pill.getBoundingClientRect();
     const rows = cell.closest('[data-git-rows]')?.getBoundingClientRect();
@@ -155,7 +141,7 @@
           }}
           data-git-ref={first.tips[0]?.full}
         />
-        {#if labels.length > 1 && fit.chip}
+        {#if labels.length > 1 && chip}
           <span
             class="more shrink-0 border border-line-strong text-caption text-muted tabular-nums select-none"
             data-ref-more
@@ -164,7 +150,6 @@
           </span>
         {/if}
       </span>
-      {#if fit.avatars > 0}<WorktreeChats {chats} most={fit.avatars} counted={fit.counted} />{/if}
     {/if}
   </span>
   {#if first && color}
@@ -219,7 +204,6 @@
         }}
         data-git-ref={entry.tip?.full}
       />
-      {#if entry.chats.length > 0}<WorktreeChats chats={entry.chats} />{/if}
     </span>
   {/each}
 {/snippet}
