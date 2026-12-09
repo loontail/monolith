@@ -1,9 +1,8 @@
 // The Changes window in a DOM, one in every place of the right column: its head names the repository
-// after its own name, the Git tab's picker inside Git, beside a chat a picker where there is a choice
-// and plain text elsewhere, and
-// ends in ↗ (beside a chat) and ⋯; under it the changes and the commit, without a branch or sync row.
-// Inside Git it shows the tab's checkout, a row's diff takes the graph's place, and what runs and the
-// New branch popover are the tab's.
+// after its own name, the same chip inside Git and beside a chat, a picker of the project's
+// repositories where there is a choice, and ends in ↗ (beside a chat) and ⋯; under it the changes and
+// the commit, without a branch or sync row. Inside Git it shows the tab's checkout, a row's diff takes
+// the graph's place, and what runs and the New branch popover are the tab's.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -90,26 +89,39 @@ describe('the Changes window’s entry', () => {
 });
 
 describe('the repository in the head', () => {
-  it('is plain text where there is one, its branch in its tooltip', async () => {
+  /** The menu's rows, each its name and its branch. */
+  const rows = () => all('[data-overlay="menu"] [role^="menuitem"]');
+  const SEVERAL = [
+    'atlas main',
+    'web main',
+    'docs-site main',
+    'billing-sdk fix/rounding',
+    'proto v2.3.1',
+    'infra Sign in to GitLab',
+  ];
+
+  it('is the chip without a chevron where there is one: words, its branch in its tooltip', async () => {
     await project();
     show(RepoCrumb, { context: context() });
     await settle();
     expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
-    expect(words(crumb())).toBe('atlas');
+    expect(words(crumb())).toBe('atlas main');
+    expect(words(crumb()?.querySelector('[data-git-repo-branch]'))).toBe('main');
     expect(crumb()?.getAttribute('data-tip')).toBe('atlas · on main');
-    // Not a control: nothing to press or to Tab to.
+    expect(crumb()?.querySelector('svg.lucide-chevron-down')).toBeNull();
+    // Not a control: nothing to press or to Tab to, and no slash before it.
     expect(crumb()?.querySelector('button')).toBeNull();
     expect(crumb()?.closest('button')).toBeNull();
-    // After the window's name, the slash Context's page has.
-    expect(words(crumb()?.previousElementSibling)).toBe('/');
+    expect(crumb()?.tabIndex).toBe(-1);
+    expect(document.querySelector('[data-crumb-sep]')).toBeNull();
   });
 
-  it('is plain text for the one nested repository of a folder that is none', async () => {
+  it('is the chip without a chevron for the one nested repository of a folder that is none', async () => {
     await project('ref,git-nested=one');
     show(RepoCrumb, { context: context() });
     await settle();
     expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
-    expect(words(crumb())).toBe('core');
+    expect(named()).toBe('core');
   });
 
   it('names what a detached HEAD is at', async () => {
@@ -125,26 +137,19 @@ describe('the repository in the head', () => {
     await settle();
     const picker = $('[data-git-repo-crumb="picker"]');
     expect(picker.hasAttribute('data-git-repository')).toBe(true);
-    // A chip: the repository's name and its branch, no slash before it.
+    // The same chip, its chevron after the branch, no slash before it.
     expect(words(picker)).toBe('atlas main');
     expect(words(picker.querySelector('[data-git-repo-branch]'))).toBe('main');
+    expect(picker.querySelector('svg.lucide-chevron-down')).not.toBeNull();
     expect(document.querySelector('[data-crumb-sep]')).toBeNull();
     expect(picker.getAttribute('data-tip')).toBe('atlas · on main');
     // The repository's sign: a worktree's folder is not this.
     expect(picker.querySelector('svg.lucide-folder-git-2')).toBeNull();
     await click(picker);
-    const rows = all('[data-overlay="menu"] [role="menuitemradio"]');
     // Each its name over its branch, or what is wrong with it.
-    expect(rows.map((r) => words(r))).toEqual([
-      'atlas main',
-      'web main',
-      'docs-site main',
-      'billing-sdk fix/rounding',
-      'proto v2.3.1',
-      'infra Sign in to GitLab',
-    ]);
-    expect(rows[0]?.getAttribute('aria-checked')).toBe('true');
-    await click(rows.find((r) => r.textContent?.includes('web')) as HTMLElement);
+    expect(rows().map((r) => words(r))).toEqual(SEVERAL);
+    expect(rows()[0]?.getAttribute('aria-checked')).toBe('true');
+    await click(rows().find((r) => r.textContent?.includes('web')) as HTMLElement);
     await settle();
     expect(git.view(ATLAS, 'panel', null)?.name).toBe('web');
     expect(git.view(ATLAS, 'tab')?.name).toBe('web');
@@ -170,28 +175,49 @@ describe('the repository in the head', () => {
     await vi.waitFor(() => expect(words(crumb())).toBe('web main'));
   });
 
-  it('is the picker inside Git, the tab’s one, even with one repository: its worktrees and New worktree…', async () => {
-    const repo = await project();
-    // The tab reads the names for its graph.
+  it('inside Git is the same picker: the project’s repositories alone, its pick the tab’s', async () => {
+    const repo = await project('ref,git-repos');
+    // The tab reads the names for its graph, its worktrees among them: the menu lists none.
     await repo.needRefs();
     await inGit();
     onTestFinished(() => git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? ''));
     show(RepoCrumb, { context: context() });
     await settle();
+    await click('[data-git-repo-crumb="picker"]');
+    expect(rows().map((r) => words(r))).toEqual(SEVERAL);
+    expect(rows().every((r) => r.getAttribute('role') === 'menuitemradio')).toBe(true);
+    expect(document.querySelector('[data-overlay="menu"] [role="presentation"]')).toBeNull();
+    await click(rows().find((r) => r.textContent?.includes('billing-sdk')) as HTMLElement);
+    await settle();
+    expect(git.view(ATLAS, 'tab')?.name).toBe('billing-sdk');
+  });
+
+  it('inside Git with one repository is the chip without a chevron, its worktrees not in it', async () => {
+    const repo = await project();
+    await repo.needRefs();
+    await inGit();
+    show(RepoCrumb, { context: context() });
+    await settle();
+    expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
+    expect(words(crumb())).toBe('atlas main');
+    expect(crumb()?.closest('button')).toBeNull();
+  });
+
+  it('inside Git lists a worktree the tab shows first, checked, the repositories to go back to', async () => {
+    await project('ref,git-worktree');
+    await inGit();
+    git.showInTab(ATLAS, 'wt-git-hunks');
+    onTestFinished(() => git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? ''));
+    show(RepoCrumb, { context: context() });
+    await settle();
     const picker = $('[data-git-repo-crumb="picker"]');
-    expect(words(picker)).toBe('atlas main');
+    expect(words(picker)).toBe('git-hunks task/git-hunks');
     await click(picker);
-    const rows = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
-    expect(rows()).toEqual([
-      'atlas main',
-      'git-hunks task/git-hunks',
-      'portability task/portability',
-      'New worktree…',
-    ]);
-    expect(words($('[data-overlay="menu"] [role="presentation"]'))).toBe('Worktrees');
-    // A worktree picked shows in the tab.
-    await click(all('[data-overlay="menu"] [role^="menuitem"]')[1] ?? '');
-    expect(git.view(ATLAS, 'tab')?.name).toBe('git-hunks');
+    expect(rows().map((r) => words(r))).toEqual(['git-hunks task/git-hunks', 'atlas main']);
+    expect(rows()[0]?.getAttribute('aria-checked')).toBe('true');
+    await click(rows()[1] ?? '');
+    await settle();
+    expect(git.view(ATLAS, 'tab')?.name).toBe('atlas');
   });
 });
 
