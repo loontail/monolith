@@ -2301,6 +2301,36 @@
     }
   }
 }
+/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) refine
+   the frost they are (with `frost`): thinner and clamped harder, lit from the top and a shade deeper
+   at the foot (`--pop`, `--pop-filter`, `--pop-paint`), its rim and its shadow (`--pop-rim`,
+   `--pop-drop`). Through the hole in a live page it is the card, as the frost is; under more
+   contrast or reduced transparency it is the frost, which is the card there and blurs nothing. */
+@utility frost-pop {
+  :root[data-glass] &.frost {
+    box-shadow: var(--pop-rim), var(--pop-drop);
+  }
+  :root[data-glass] &.frost:not([data-over-page]) {
+    background-color: var(--pop);
+    background-image: var(--pop-paint);
+    backdrop-filter: var(--pop-filter);
+  }
+  :root[data-glass] &.frost[data-over-page] {
+    box-shadow: var(--pop-rim);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    :root[data-glass] &.frost:not([data-over-page]) {
+      background-color: var(--card);
+    }
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    :root[data-glass] &.frost:not([data-over-page]) {
+      background-color: var(--frost);
+      background-image: none;
+      backdrop-filter: var(--frost-filter);
+    }
+  }
+}
 /* What floats over moving content in an island (the composer, the Git tools, a find bar, a toast of
    the dock): denser frost. Its ring is the rim; a field's (the composer) sets its own. */
 @utility frost-plate {

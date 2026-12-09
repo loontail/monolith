@@ -11,11 +11,11 @@ import { tv } from '../tv';
  * stands as it goes. `data-instant`: it is there at once, as the system's menus are on the Mac
  * (`instantMenus`). Going it takes no click: one meant for what is under it reaches that, and a second
  * click on a row cannot pick it again. `data-quiet`: opened by the pointer, the focused pick is not
- * lit yet. Under glass the light frost with its rim inside its own box (theme.css `frost`): no border,
- * its rows 4 px in, 6 round in its 10.
+ * lit yet. Under glass the frost of menus with its rim inside its own box (theme.css `frost`,
+ * `frost-pop`): no border, its rows 4 px in, 6 round in its 10.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.985] data-instant:data-[state=open]:animate-none frost glass:p-1';
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.985] data-instant:data-[state=open]:animate-none frost frost-pop glass:p-1';
 
 /** The system's menus on the Mac appear at once: so do the app's there (`data-instant`). */
 export const instantMenus = (): boolean => isMac();
