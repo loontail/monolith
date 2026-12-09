@@ -10,12 +10,13 @@
     base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors glass:border-0',
     variants: {
       size: {
-        xs: 'relative hit-area size-5 rounded-sm',
+        xs: 'relative hit-area size-control-xs rounded-sm',
         row: 'size-6 rounded-sm',
-        sm: 'size-[26px] rounded-sm',
-        md: 'size-[30px] rounded-md',
-        lg: 'size-8 rounded-md',
-        pop: 'size-[34px] rounded-sm',
+        sm: 'size-control-sm rounded-sm',
+        md: 'size-control rounded-md',
+        lg: 'size-control-md rounded-md',
+        /** Beside a field in a popover's list, as high as the field and its rows. */
+        pop: 'size-control rounded-sm',
       },
       variant: {
         ghost: 'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:text-fg',

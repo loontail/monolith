@@ -21,7 +21,7 @@
   {...rest}
   aria-hidden="true"
   class={cn(
-    'relative inline-grid size-5 shrink-0 place-items-center rounded-nested text-faint opacity-60 transition-[color,background-color,opacity,--veil] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
+    'relative inline-grid size-control-xs shrink-0 place-items-center rounded-nested text-faint opacity-60 transition-[color,background-color,opacity,--veil] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
     className,
   )}
   onpointerdown={(e) => e.stopPropagation()}
@@ -33,7 +33,7 @@
   data-press
 >
   {#if dirty}
-    <span class="size-[7px] rounded-full bg-muted group-hover/tab:hidden"></span>
+    <span class="size-dot rounded-full bg-muted group-hover/tab:hidden"></span>
     <X size={12} class="hidden group-hover/tab:block" />
   {:else}
     <X size={12} />

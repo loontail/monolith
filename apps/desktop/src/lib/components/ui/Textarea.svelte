@@ -46,7 +46,7 @@
     mono ? 'font-mono text-code' : 'text-base',
     bare
       ? 'bg-transparent'
-      : 'rounded-md border surface-ground px-[13px] py-[11px] transition-colors glass-field glass:px-[14px] glass:py-3',
+      : 'rounded-md border surface-ground px-3.5 py-3 transition-colors glass-field',
     // The border says what is wrong; the focus is a ring around it then.
     !bare &&
       (invalid
