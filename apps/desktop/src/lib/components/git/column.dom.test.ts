@@ -345,10 +345,11 @@ describe('the column’s buttons', () => {
 describe('the refs', () => {
   it('a click on a branch shows its commit in Commit details; the arrows only select', async () => {
     await opened(null);
-    // In the head's Filters, which stays open as its rows are chosen.
+    // In the head's Filters, a group's list beside its row, which stays open as its rows are chosen.
     await click('[data-git-tool="filters"]');
-    const list = $('[data-git-refs] [role="listbox"]');
-    const main = $('[data-git-refs] [data-ref-row="local main"]');
+    await click('[data-git-refs-group="local"]');
+    const list = $('[data-git-refs-side="local"] [role="listbox"]');
+    const main = $('[data-git-refs-side="local"] [data-ref-row="local main"]');
     await click(main);
     expect([repo.selection.kind, pane()]).toEqual(['commit', 'commit']);
     layout.closePanel();
@@ -357,12 +358,16 @@ describe('the refs', () => {
     await press('ArrowDown');
     expect(pane()).toBeNull();
     // A stash's row too, by Enter.
-    const stash = all('[data-git-refs] [data-ref-row]').find((el) => el.dataset.refRow?.startsWith('stash '));
+    await click('[data-git-refs-group="stashes"]');
+    const stashes = $('[data-git-refs-side="stashes"] [role="listbox"]');
+    const stash = all('[data-git-refs-side="stashes"] [data-ref-row]').find((el) =>
+      el.dataset.refRow?.startsWith('stash '),
+    );
     if (!stash) throw new Error('no stash row');
     await click(stash);
     layout.closePanel();
     await settle();
-    list.focus();
+    stashes.focus();
     await press('Enter');
     expect([repo.selection.kind, pane()]).toEqual(['stash', 'commit']);
   });
