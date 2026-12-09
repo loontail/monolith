@@ -332,12 +332,11 @@ export const scenes = {
     await away(page);
     await tools.shot('rc-git-files-open');
   }),
-  // Several repositories in Git: the toolbar has the picker, the Changes head says the one in plain
-  // words.
+  // Several repositories in Git: the Changes head has the picker, the toolbar none.
   ...both('rc-git-repos', `${GIT},git-repos`, async (page) => {
     await gitOpened(page);
-    same('the toolbar’s picker', await page.locator('[data-git-toolbar] [data-git-repository]').count(), 1);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 0, more: 1 });
+    same('no picker in the toolbar', await page.locator('[data-git-toolbar] [data-git-repository]').count(), 0);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 0, more: 1 });
     await away(page);
   }),
   // A stash, and several commits, in Commit details.
@@ -416,7 +415,7 @@ export const scenes = {
     same('it floats open', await page.locator('aside[data-panel="commit"][data-panel-floating]').count(), 1);
     const [graph, column] = [await box(page, '[data-git-graph-island]'), await box(page, 'aside[data-panel]')];
     same('the graph ends beside it', Math.round(column.x - graph.x - graph.width), 8);
-    same('the branch’s step in the graph’s head', await page.locator('[data-git-toolbar] [data-git-branch]:visible').count(), 1);
+    same('Filters in the graph’s head', await page.locator('[data-git-toolbar] [data-git-tool="filters"]:visible').count(), 1);
     await away(page, 450, 2);
     await tools.shot('rc-narrow-900-commit');
     await commitRow(page, 1).locator('[data-git-subject]').click();

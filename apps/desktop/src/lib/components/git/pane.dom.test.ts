@@ -3,21 +3,11 @@
 // commit's files.
 
 import type { Component } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git, gitDialogs } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
-import {
-  change,
-  fakeGitApi,
-  fileDiff,
-  ok,
-  REPO_ID,
-  repoBrief,
-  repoDetail,
-  repoList,
-  repoView,
-} from '$lib/git/fake';
+import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList, repoView } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { app, layout } from '$lib/stores';
@@ -648,7 +638,7 @@ describe('the files of a commit', () => {
     expect(repo.centre).toBeNull();
   });
 
-  it('offers Edit on a file the work tree has, not on one gone from it since the commit', async () => {
+  it('offers no Edit on a commit’s files in compact rows, and a double click opens no tab', async () => {
     const repo = await pane('tab');
     await cleanup();
     const projectId = `pane-${project}`;
@@ -683,47 +673,17 @@ describe('the files of a commit', () => {
       });
       await settle();
       expect(asked, 'one question for the files the commit kept').toEqual([['src/a.rs', 'src/b.rs']]);
-      const edit = (path: string) => row(path).querySelector<HTMLElement>('[data-row-extra]');
-      expect(edit('src/b.rs')).toBeNull();
-      expect(edit('src/old.rs')).toBeNull();
-      rowButton('src/b.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      // No Edit on its rows, a double click opens no tab: the diff's head has Edit, Blame and History.
+      expect(all('[data-row-extra]')).toHaveLength(0);
+      for (const path of ['src/a.rs', 'src/b.rs'])
+        rowButton(path).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
       await settle();
       expect(
         layout.tabs.some((t) => t.kind === 'file'),
         'a double click opens no tab of it',
       ).toBe(false);
-      await click(edit('src/a.rs') as HTMLElement);
-      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
-      expect(layout.active.target?.path).toBe('src/a.rs');
-      // A double click on a file the work tree has: its tab, in the Diff of this commit from its
-      // first change, where Edit opens too.
-      const added = (n: number, text: string) => ({
-        kind: 'add' as const,
-        old: null,
-        new: n,
-        text,
-        noNewline: false,
-      });
-      useGitApi(
-        fakeGitApi({
-          gitDiff: (_repo, source) =>
-            ok(
-              fileDiff({
-                path: source.path,
-                what: 'text',
-                hunks: [{ oldStart: 3, newStart: 3, section: '', lines: [added(4, 'b')] }],
-              }),
-            ),
-        }),
-      );
-      layout.forceClose(layout.tabs.map((t) => t.id));
-      rowButton('src/a.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
-      await vi.waitFor(() => expect(layout.active.reveal?.line).toBe(4));
-      expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff' });
-      expect(git.diffSource(layout.active.id)).toMatchObject({
-        kind: 'past',
-        past: { kind: 'commit', id: 'c1', path: 'src/a.rs' },
-      });
+      // Compact rows, as a tree's.
+      expect(row('src/a.rs').classList.contains('h-7')).toBe(true);
     } finally {
       layout.forceClose(layout.tabs.map((t) => t.id));
       useWorkspace(workspaceBindings);

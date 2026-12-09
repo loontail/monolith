@@ -98,23 +98,26 @@ export const openSearch = async (page, text = '') => {
   await pause(page);
 };
 /**
- * Search's "Check out a branch" in the Git tab: the branch menu opens under the branch's step of the
- * graph's head, which this gives back (what the list hangs from).
+ * Search's "Check out a branch" in the Git tab: the branch menu opens under the graph head's Branch
+ * tool, which this gives back (what the list hangs from).
  */
 export const openBranches = async (page) => {
   await openSearch(page, 'Check out a branch');
   await page.keyboard.press('Enter');
   await page.locator('[data-git-branches]').waitFor();
-  return page.locator('[data-git-tab] [data-git-toolbar] [data-git-branch]');
+  return page.locator('[data-git-tab] [data-git-toolbar] [data-git-tool="branch"]');
 };
 /**
- * The refs of the Git tab, in the graph head's Filters popover: opened where they are not, and
- * given back. The pointer leaves the tool, which a picture shows latched.
+ * The refs of the Git tab, in the graph head's Filters: the popover of their groups opened where it
+ * is not, and `group`'s list beside its row (local branches unless asked), given back. The pointer
+ * leaves the tool, which a picture shows latched.
  */
-export const openRefs = async (page) => {
-  const refs = page.locator('[data-git-refs-pop] [data-git-refs]');
+export const openRefs = async (page, group = 'local') => {
+  const refs = page.locator(`[data-git-refs-side="${group}"] [data-git-refs]`);
   if (!(await refs.isVisible())) {
-    await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+    if (!(await page.locator('[data-git-refs-pop]').isVisible()))
+      await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+    await page.locator(`[data-git-refs-pop] [data-git-refs-group="${group}"]`).click();
     await refs.waitFor();
     await page.waitForTimeout(250);
   }

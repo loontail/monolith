@@ -1,5 +1,6 @@
 // The Changes window in a DOM, one in every place of the right column: its head names the repository
-// after its own name, a picker beside a chat where there is a choice and plain text elsewhere, and
+// after its own name, the Git tab's picker inside Git, beside a chat a picker where there is a choice
+// and plain text elsewhere, and
 // ends in ↗ (beside a chat) and ⋯; under it the changes and the commit, without a branch or sync row.
 // Inside Git it shows the tab's checkout, a row's diff takes the graph's place, and what runs and the
 // New branch popover are the tab's.
@@ -153,15 +154,39 @@ describe('the repository in the head', () => {
     expect(picker.querySelector('svg.lucide-folder-git-2')).not.toBeNull();
   });
 
-  it('is plain text inside Git, where the toolbar has the picker, even with several', async () => {
+  it('inside Git follows the tab’s pick', async () => {
     await project('ref,git-repos');
     await inGit();
     show(RepoCrumb, { context: context() });
     await settle();
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
+    expect(crumb()?.dataset.gitRepoCrumb).toBe('picker');
     expect(words(crumb())).toBe('atlas');
     git.showInTab(ATLAS, 'web');
     await vi.waitFor(() => expect(words(crumb())).toBe('web'));
+  });
+
+  it('is the picker inside Git, the tab’s one, even with one repository: its worktrees and New worktree…', async () => {
+    const repo = await project();
+    // The tab reads the names for its graph.
+    await repo.needRefs();
+    await inGit();
+    onTestFinished(() => git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? ''));
+    show(RepoCrumb, { context: context() });
+    await settle();
+    const picker = $('[data-git-repo-crumb="picker"]');
+    expect(words(picker)).toBe('atlas');
+    await click(picker);
+    const rows = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
+    expect(rows()).toEqual([
+      'atlas main',
+      'git-hunks task/git-hunks',
+      'portability task/portability',
+      'New worktree…',
+    ]);
+    expect(words($('[data-overlay="menu"] [role="presentation"]'))).toBe('Worktrees');
+    // A worktree picked shows in the tab.
+    await click(all('[data-overlay="menu"] [role^="menuitem"]')[1] ?? '');
+    expect(git.view(ATLAS, 'tab')?.name).toBe('git-hunks');
   });
 });
 

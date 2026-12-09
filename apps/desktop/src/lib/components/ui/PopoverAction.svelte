@@ -4,7 +4,8 @@
   // shaded at once while it is pressed (the × of one that can be cleared is a press of its own).
   // Forced colours keep the ring. At its end, as a menu's row has them: what it is set to (`value`,
   // in the text's colour, cut before its name is), else the chevron of a next step that opens beside
-  // it (`more`), or its switch (`on`: a toggle, `aria-pressed`). A row that can be set may end in a
+  // it (`more`, how many that holds before it: `count`), or its switch (`on`: a toggle,
+  // `aria-pressed`). A row that can be set may end in a
   // × that takes it out while it is (`clear`): the row and the × are lit as one, the row's ground
   // standing under both (its frame's: the row's own element stays the same as the × comes and goes,
   // and keeps the focus), the × only its glyph brighter under the pointer, its 20 px centred as far
@@ -18,7 +19,7 @@
   import SwitchMark from './SwitchMark.svelte';
   import type { PopoverActionProps } from './types';
 
-  let { label, icon: Icon, value, more = false, on, clear, ...rest }: PopoverActionProps = $props();
+  let { label, icon: Icon, value, more = false, count, on, clear, ...rest }: PopoverActionProps = $props();
 
   const LIT = 'over:bg-hover keys:focus-visible:bg-hover';
   /** Its words keep their width beside a value; else they take the row and are cut. */
@@ -31,6 +32,7 @@
   {#if set}
     <CutText text={value ?? ''} tip class="ml-auto min-w-0 font-medium" data-row-value />
   {:else if more}
+    {#if count}<span class="shrink-0 text-label text-muted tabular-nums" data-row-count>{count}</span>{/if}
     <ChevronRight size={14} class="shrink-0 text-faint" />
   {/if}
   {#if on !== undefined}<SwitchMark {on} />{/if}

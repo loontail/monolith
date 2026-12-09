@@ -1,9 +1,10 @@
 <script lang="ts">
   // The files of a commit or a stash, as a list with their folders or as a tree of them (the head's
-  // toggle, kept for every commit): a click shows the diff in place of the graph, a click on the
-  // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
-  // The card reaches down to the foot of the panel and scrolls on its own; where what stands over it
-  // leaves less room than seven rows, the panel scrolls instead.
+  // toggle, kept for every commit), in compact rows with no actions of their own: a click shows the
+  // diff in place of the graph (its head has Edit, Blame and History), a click on the file that shows
+  // brings the graph back; a double click is the one click. The card reaches down to the foot of the
+  // panel and scrolls on its own; where what stands over it leaves less room than seven rows, the
+  // panel scrolls instead.
   import type { Snippet } from 'svelte';
   import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
   import {
@@ -14,17 +15,15 @@
     History,
     List,
     ListTree,
-    Pencil,
   } from '$lib/components/ui/icons';
   import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
-  import { fileTarget, fullPath, notInWorkTree, openAtChange, openFile, openHistory } from '$lib/git/open';
+  import { fileTarget, fullPath, notInWorkTree, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
-  import { openFile as openTab } from '$lib/workspace/open';
   import { copyText } from '$lib/workspace/external';
   import ChangeTree from './ChangeTree.svelte';
   import FileList from './FileList.svelte';
@@ -52,7 +51,7 @@
   const open = (e: ChangeEntry) => repo.open(source(e));
   /**
    * A click on the file that shows again: the graph comes back. The second click of a double click
-   * leaves it be: the double click opens the file.
+   * leaves it be: a double click shows the diff as one click does.
    */
   const toggle = (e: ChangeEntry, event: UIEvent) => {
     if (event.detail > 1) return;
@@ -80,23 +79,6 @@
   const fileOf = (e: ChangeEntry) => {
     const target = inTree(e);
     return target && !gone.has(targetId('file', target)) ? target : null;
-  };
-
-  function edit(e: ChangeEntry) {
-    const target = fileOf(e);
-    if (target) void openAtChange(target, repo.id, source(e));
-  }
-
-  /** The file in a tab of its own, in Edit. */
-  const editor = (e: ChangeEntry) => {
-    const target = fileOf(e);
-    return target
-      ? {
-          label: t('git.files.edit'),
-          icon: Pencil,
-          onclick: () => void openTab(target, null, { mode: 'edit', focus: 'editor' }),
-        }
-      : undefined;
   };
 
   const rows = () => [...(list?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
@@ -182,7 +164,6 @@
               entries={files}
               {selected}
               onopen={toggle}
-              ondblclick={edit}
               beside={figures}
               {note}
               head={shape}
@@ -194,14 +175,13 @@
               entries={files}
               {selected}
               onopen={toggle}
-              edit={editor}
-              ondblclick={edit}
               beside={figures}
               {note}
               head={shape}
               more={truncated ? t('git.files.more') : undefined}
               first
               fill={7}
+              compact
             />
           {/if}
         </div>

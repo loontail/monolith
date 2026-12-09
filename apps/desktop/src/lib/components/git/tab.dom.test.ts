@@ -5,7 +5,8 @@
 // chats beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
 // cuts out stands pinned at the edge; Solo is the Branch row of Find's Filters; the graph's island
-// has its head of tools in its flow, Find a popup over its rows that moves none of them; the toolbar's
+// has its head of tools in its flow, which a file in the graph's place takes the room of, Find a popup
+// over its rows that moves none of them; the toolbar's
 // Find keeps its name while Find filters; the rows Find does not keep lose their colour; under Only
 // matches the uncommitted changes stay and a run of hidden commits opens.
 
@@ -1113,8 +1114,9 @@ describe("the graph's island", () => {
     // Nothing kept free over the first row.
     const rows = $('[data-git-rows]');
     expect([rows.style.paddingTop, rows.style.scrollPaddingTop]).toEqual(['', '']);
-    // Every tool is the head's, the sync ones first.
+    // Every tool is the head's, Filters first, then the sync ones.
     expect(all('[data-git-toolbar] [data-git-tool]').map((b) => b.dataset.gitTool)).toEqual([
+      'filters',
       'fetch',
       'pull',
       'push',
@@ -1123,9 +1125,20 @@ describe("the graph's island", () => {
       'pop',
       'undo',
       'redo',
-      'filters',
       'find',
     ]);
+  });
+
+  it('gives its whole height to a file opened in the graph’s place, the head of tools too, and has them back as it closes', async () => {
+    const shown = await opened();
+    shown.open({ kind: 'unstaged', path: 'crates/runtime/src/session.rs', from: null });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-toolbar]')).toBeNull());
+    // The file's own head is the first of the island's.
+    expect(all('[data-git-middle] [data-pane-head]')[0]?.dataset.measure).toBe('git-diff-head');
+    expect(document.querySelector('[data-git-rows]')).toBeNull();
+    shown.back();
+    await vi.waitFor(() => expect(document.querySelector('[data-git-rows]')).not.toBeNull());
+    expect($('[data-git-middle]').firstElementChild).toBe($('[data-git-toolbar]'));
   });
 
   it('opens Find in a popup of its own over the rows, the tools and the rows where they were', async () => {

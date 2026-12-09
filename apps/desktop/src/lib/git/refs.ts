@@ -164,6 +164,20 @@ export function refGroups(
     .filter(({ id, rows }) => rows.length > 0 || (wanted === '' && (id === 'local' || id === 'remote')));
 }
 
+/**
+ * Rows that say how a group stands, not what it holds: Add a remote, the pull requests loading or not
+ * read.
+ */
+const STATE_ROWS: ReadonlySet<RefRow['kind']> = new Set([
+  'addRemote',
+  'prsLoading',
+  'prsFailed',
+  'prsSignIn',
+]);
+
+/** How many a group holds: none where it holds only a row that says how it stands. */
+export const heldOf = (group: RefGroup): number => group.rows.filter((r) => !STATE_ROWS.has(r.kind)).length;
+
 /** The commit a row stands at. */
 export function commitOf(row: RefRow): string | null {
   switch (row.kind) {
