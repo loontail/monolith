@@ -483,8 +483,8 @@ export const scenes = {
   },
   // Live (hard constraint 7: Bypass in any folder), after live-start: the plain project
   // chat's Bypass row asks Monolith's question at the plate, whose Turn on turns it on (a quiet
-  // chat restarts on the click with --allow-dangerously-skip-permissions, in Bypass), and "Turn off
-  // Bypass for this chat" drops the flag at the next launch.
+  // chat restarts on the click with --allow-dangerously-skip-permissions, in Bypass), and Ask first
+  // leaves Bypass, the opt-in kept.
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
@@ -510,7 +510,7 @@ export const scenes = {
   'live-bypass-off': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
-    await page.getByRole('menuitemradio', { name: 'Turn off Bypass for this chat' }).click();
+    await page.getByRole('menuitemradio', { name: /^Ask first/u }).click();
     await pause(page, 1500);
     await typeInComposer(page, 'perm: run the tool again');
     await pause(page, 5000);

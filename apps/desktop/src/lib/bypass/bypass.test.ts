@@ -67,17 +67,12 @@ describe('the Bypass row', () => {
     expect(en[BLOCK_TEXT.worktreeRemoved]).toBe('The worktree was removed');
   });
 
-  it('sets up through the dialog, then offers the mode and its turn-off', () => {
+  it('sets up through the dialog, then offers the mode', () => {
     expect(bypassRow(null, false)).toEqual({ kind: 'setup' });
     expect(bypassRow(null, true)).toEqual({ kind: 'on' });
-    expect(bypassRow('worktreeRemoved', false)).toEqual({
-      kind: 'off',
-      reason: 'worktreeRemoved',
-      canTurnOff: false,
-    });
-    // An opted-in chat that policy now blocks can still turn its opt-in off.
-    expect(bypassRow('policy', true)).toEqual({ kind: 'off', reason: 'policy', canTurnOff: true });
-    expect(bypassRow('worktreeRemoved', true)).toMatchObject({ canTurnOff: false });
+    expect(bypassRow('worktreeRemoved', false)).toEqual({ kind: 'off', reason: 'worktreeRemoved' });
+    // Blocked, an opted-in chat has the row off too: another mode is how it leaves Bypass.
+    expect(bypassRow('policy', true)).toEqual({ kind: 'off', reason: 'policy' });
   });
 
   it('shows Bypass on the chip only while the row is on', () => {
@@ -416,18 +411,17 @@ describe('the bypass sub-store', () => {
     expect(store.get('s1')?.parts.bypass.optIn).toBe(false);
   });
 
-  it('turning it off leaves Bypass for the mode the runtime names', async () => {
-    const { store, setBypassOptIn } = setup(
-      ok({ optIn: false, restartAtNextMessage: true, permissionMode: 'default' }),
-    );
+  it('another mode leaves Bypass and keeps the opt-in: no turn-off reaches the runtime', async () => {
+    const { store, setBypassOptIn, setPermissionMode } = setup();
     await store.open('s1');
     const s = store.get('s1') as LiveSession;
     s.parts.bypass.optIn = true;
     s.options = { ...s.options, permissionMode: BYPASS_MODE };
-    expect(await store.bypass.turnOff('s1')).toBe(true);
-    expect(setBypassOptIn).toHaveBeenCalledWith('s1', false);
-    expect(s.parts.bypass.optIn).toBe(false);
-    expect(s.options.permissionMode).toBe('default');
+    await store.setPermissionMode('s1', 'auto');
+    expect(setPermissionMode).toHaveBeenCalledWith('s1', 'auto');
+    expect(setBypassOptIn).not.toHaveBeenCalled();
+    expect(s.parts.bypass.optIn).toBe(true);
+    expect('turnOff' in store.bypass).toBe(false);
   });
 
   it('follows the replay, the change events and the launches; events never turn it on alone', async () => {

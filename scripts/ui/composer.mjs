@@ -201,8 +201,8 @@ const tooltip = async (page) => {
 };
 
 /**
- * Where the open menu, Ultracode, the plate (`model`, `mode`) and the composer it stands in (the
- * pickers open beside the composer: its card's top, its rail's foot) stand.
+ * Where the open menu, Ultracode and the plate (`model`, `mode`) stand: these menus hang from their
+ * plate, not from the composer.
  */
 const menuBoxes = (page, within, chip = "model") =>
   page.evaluate(
@@ -225,16 +225,16 @@ const menuBoxes = (page, within, chip = "model") =>
           ),
         ),
         plate: box(plate),
-        card: box(plate?.closest("[data-composer-root]") ?? plate),
       };
     },
     [within, chip],
   );
 
 /**
- * Where a plate's menu stands: `over` or `under` the composer whose rail holds the plate (the plate
- * itself where none does), 6 px from it, its left at the card's (as the `/` and `@` lists' is); else
- * how far it is from there.
+ * Where a plate's menu stands: `over` or `under` the box it hangs from, 6 px from it, its left at
+ * the box's; else how far it is from there. The box is the plate (the model's and the mode's menus),
+ * or the `card` of the composer whose rail holds the plate (where New chat starts, as the `/` and `@`
+ * lists' left is the card's).
  */
 const besidePlate = ({ menu, plate, card = plate }) => {
   const near = (a, b) => Math.abs(a - b) <= 1.5;
@@ -250,9 +250,8 @@ export const scenes = {
   ...ref("work", { sizes: WORKING }),
   ...ref("limit", { sizes: CHAT }),
 
-  // The pickers, each from its plate: over the composer, its left at the card's, in a chat and in New
-  // chat (over the composer, not over the plate, so it covers no text of the composer). The
-  // model plate has the effort and Ultracode under the models, one line each. A model says beside
+  // The pickers, each from its plate: over the plate, its left at the plate's, as a dropdown that
+  // opens up, in a chat and in New chat. The model plate has the effort and Ultracode under the models, one line each. A model says beside
   // its name only what limits it ("Uses credits", "up to High"); what it is for is its tooltip. The
   // effort is named alone, and no line under its switch: each level's tooltip says what it does.
   // The modes have their signs.
@@ -313,6 +312,38 @@ export const scenes = {
       same("the first model's tooltip", tip, said[0]?.tip || tip);
       if (tip === "")
         throw new Error("the model under the pointer says nothing");
+    },
+  ),
+  // A catalog as the CLI lists it, the earlier versions after the newest: the menu shows the newest
+  // of each family, the others behind "More models", which picks nothing and leaves the menu open.
+  "composer-model-more": checked(
+    "composer-model-more",
+    done("many-models"),
+    async (page) => {
+      await openChip(page, "Model");
+      const rows = page.locator(
+        '[role="menu"][data-state="open"] [data-menu-scroll] [role="menuitemradio"]',
+      );
+      const names = () =>
+        rows.evaluateAll((all) =>
+          all.map((r) => r.textContent?.replace(/\s+/gu, " ").trim()),
+        );
+      same("the models", await names(), [
+        "Fable 5.2 Uses credits",
+        "Opus 5.5 Default",
+        "Sonnet 5.5",
+        "Haiku 5.5 up to High",
+        "More models",
+      ]);
+      await page.getByRole("menuitemradio", { name: "More models" }).click();
+      await pause(page, 300);
+      same("the models with the earlier ones", (await names()).length, 14);
+      const plate = page.locator('[data-chip="model"]:visible');
+      same(
+        "nothing picked",
+        (await plate.getAttribute("aria-label"))?.startsWith("Model: Opus 5.5"),
+        true,
+      );
     },
   ),
   "composer-mode-menu": checked("composer-mode-menu", done(), async (page) => {
@@ -454,7 +485,7 @@ export const scenes = {
     },
   ),
   // The window at its smallest: the models scroll, the effort switch and Ultracode stay in the
-  // menu, which stays over the composer at its plate.
+  // menu, which stays over its plate.
   "composer-model-menu-min": checked(
     "composer-model-menu-min",
     done(),
@@ -723,8 +754,8 @@ export const scenes = {
       );
     },
   ),
-  // In the card mid-page the menus open at their plates too, over the composer, never at the top of
-  // the card.
+  // In the card mid-page the menus open at their plates too, over them, never at the top of the
+  // card.
   "new-model-menu": checked("new-model-menu", NEW_CHAT, async (page) => {
     await openChip(page, "Model");
     same("the menu", besidePlate(await menuBoxes(page, IN_NEW)), "over");
@@ -756,8 +787,8 @@ export const scenes = {
       "over",
     );
   }),
-  // The window at its smallest: the model menu, taller than the room over the composer, stays at its
-  // plate, over the composer or under it, its models scrolling.
+  // The window at its smallest: the model menu, taller than the room over its plate, stays at its
+  // plate, over it or under it, its models scrolling.
   "new-model-menu-min": checked(
     "new-model-menu-min",
     NEW_CHAT,
@@ -936,24 +967,38 @@ export const scenes = {
       same("rows cut", cut, []);
     },
   ),
-  // Turned off from its menu's last row, without a question: the chat goes to Ask first.
+  // Left for another mode: no row turns the opt-in off, and Bypass comes back without a question.
   "composer-bypass-off": checked(
     "composer-bypass-off",
     "worktree,bypass,open:mw1",
     async (page) => {
-      const off = () =>
-        page.getByRole("menuitemradio", {
-          name: "Turn off Bypass for this chat",
-        });
       await openModeMenu(page);
-      await off().click();
+      same(
+        "a row that turns it off",
+        await page.getByRole("menuitemradio", { name: /turn off/iu }).count(),
+        0,
+      );
+      await page.getByRole("menuitemradio", { name: /^Ask first/u }).click();
       await pause(page, 900);
-      const plate = await page
-        .locator('[data-chip="mode"]')
-        .getAttribute("aria-label");
-      same("the plate", plate, "Permission mode: Ask first");
+      const plate = page.locator('[data-chip="mode"]:visible');
+      same(
+        "the plate",
+        await plate.getAttribute("aria-label"),
+        "Permission mode: Ask first",
+      );
       await openModeMenu(page);
-      same("the row once off", await off().count(), 0);
+      await page.getByRole("menuitemradio", { name: /^Bypass/u }).click();
+      await pause(page, 900);
+      same(
+        "no question",
+        await page.locator("[data-bypass-confirm]").count(),
+        0,
+      );
+      same(
+        "the plate again",
+        await plate.getAttribute("data-mode-chip"),
+        "bypass",
+      );
     },
   ),
 

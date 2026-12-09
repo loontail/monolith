@@ -35,18 +35,15 @@ export function bypassBlock({ removed, views }: BypassFacts): BypassBlock | null
 
 /** What the mode menu's Bypass row offers. */
 export type BypassRow =
-  /**
-   * Disabled, with its reason. An opted-in chat that policy now blocks can still turn its
-   * opt-in off (`canTurnOff`).
-   */
-  | { kind: 'off'; reason: BypassBlock; canTurnOff?: boolean }
+  /** Disabled, with its reason. */
+  | { kind: 'off'; reason: BypassBlock }
   /** Available, not opted in: its pick asks Monolith's question first (each time). */
   | { kind: 'setup' }
-  /** Opted in: Bypass is a mode to pick, and the opt-in can be turned off. */
+  /** Opted in: Bypass is a mode to pick, without the question; another mode leaves it. */
   | { kind: 'on' };
 
 export function bypassRow(block: BypassBlock | null, optIn: boolean): BypassRow {
-  if (block) return { kind: 'off', reason: block, canTurnOff: optIn && block === 'policy' };
+  if (block) return { kind: 'off', reason: block };
   return optIn ? { kind: 'on' } : { kind: 'setup' };
 }
 
