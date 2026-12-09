@@ -76,17 +76,17 @@ const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
   'the head’s first tool': { at: '[data-git-toolbar] [data-git-tool="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
-// The refs in the head's Filters: a popover 240 wide of their groups, and beside the local branches'
-// row their list, 320 wide and 10 round, 4 px of padding under glass; its filter and + in its top
-// corners, 34 high and its 10 less 4 round; a row the popover's width less 4 a side, 30 high and 6
-// round; the filter's glyph where the rows' words start, 12 px in.
+// The refs in the head's Filters: one panel 560 wide and 10 round, 4 px of padding under glass; its
+// filter and + across its top, 34 high and its 10 less 4 round; under them the groups' rail, each
+// group 30 high and 6 round, 4 px in, and beside it the chosen group's list, its rows 6 px from the
+// line between them, 30 high and 6 round.
 const REFS = {
-  'the groups': { at: '[data-git-refs-pop]', w: 240, radius: 10, pad: '4px' },
-  'the refs': { at: '[data-git-refs-side]', w: 320, radius: 10, pad: '4px' },
+  'the panel': { at: '[data-git-refs-pop]', w: 560, radius: 10, pad: '4px' },
   'the filter': { at: '[data-git-refs-head] [data-field-box]', h: 34, radius: 6 },
   'the +': { at: '[data-git-refs-create]', w: 34, h: 34, radius: 6 },
-  'git-ref': { w: 312, h: 30, radius: 6 },
-  'the filter’s glyph': { at: '[data-git-refs-head] [data-field-box] svg', of: '[data-git-refs-side]', x: 12 },
+  'a group': { at: '[data-git-refs-group="local"]', w: 186, h: 30, radius: 6, of: '[data-git-refs-pop]', x: 4 },
+  'the list': { at: '[data-git-refs-side]', w: 359, pad: '6px 0px 0px 6px' },
+  'git-ref': { w: 353, h: 30, radius: 6 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -258,10 +258,10 @@ const tab = (flags, run = async () => {}) =>
     await run(page, tools);
   });
 /** A scene of the Git tab with its refs open, the head's Filters. */
-const refsTab = (flags, run = async () => {}) =>
+const refsTab = (flags, run = async () => {}, group = 'local') =>
   tab(flags, async (page, tools) => {
     await ready(page);
-    await openRefs(page);
+    await openRefs(page, group);
     await run(page, tools);
   });
 /** A scene of the Changes panel. */
@@ -504,25 +504,37 @@ export const scenes = {
   'git-graph-loading': tab('git-graph-load'),
   'git-graph-failed': tab('git-graph-failed'),
   // The first load of a connected host's list: its row with a spinner, or the scene fails.
-  'git-prs-loading': refsTab('git-prs:loading', async (page) => {
-    await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
-  }),
-  'git-prs-error': refsTab('git-prs:error'),
+  'git-prs-loading': refsTab(
+    'git-prs:loading',
+    async (page) => {
+      await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
+    },
+    'prs',
+  ),
+  'git-prs-error': refsTab('git-prs:error', undefined, 'prs'),
   'git-prs-none': refsTab('git-prs:none'),
-  'git-prs-signin': refsTab('git-prs:signin'),
-  'git-prs-scope': refsTab('git-prs:scope', async (page) => {
-    await page.locator('[data-ref-row="prsSignIn"]').hover();
-    await pause(page, 900);
-  }),
+  'git-prs-signin': refsTab('git-prs:signin', undefined, 'prs'),
+  'git-prs-scope': refsTab(
+    'git-prs:scope',
+    async (page) => {
+      await page.locator('[data-ref-row="prsSignIn"]').hover();
+      await pause(page, 900);
+    },
+    'prs',
+  ),
   // The row signs in to the host of the requests for the repository's profile.
-  'git-prs-signin-click': refsTab('git-prs:signin', async (page) => {
-    await page.locator('[data-ref-row="prsSignIn"]').click();
-    const dialog = page.locator('[role="dialog"]');
-    await dialog.waitFor({ timeout: 5000 });
-    await pause(page, 500);
-    const text = await dialog.innerText();
-    if (!/Sign in to GitHub/u.test(text)) throw new Error(`the dialog says ${text}`);
-  }),
+  'git-prs-signin-click': refsTab(
+    'git-prs:signin',
+    async (page) => {
+      await page.locator('[data-ref-row="prsSignIn"]').click();
+      const dialog = page.locator('[role="dialog"]');
+      await dialog.waitFor({ timeout: 5000 });
+      await pause(page, 500);
+      const text = await dialog.innerText();
+      if (!/Sign in to GitHub/u.test(text)) throw new Error(`the dialog says ${text}`);
+    },
+    'prs',
+  ),
   'git-clean-panel': panel('git-clean'),
   'git-local-panel': panel('git-local'),
   'git-worktree-panel': panel('git-worktree'),
@@ -739,10 +751,10 @@ export const scenes = {
       }),
     ]),
   ),
-  // The refs in the head's Filters: a popover of their groups under the tool, its left edge under the
-  // tool's, or its right edge where it would pass the head's end, the local branches' list beside its row, its filter and + in its top corners; in Dusk, in
-  // Fog and in the narrowest window, where the list is as high as the window lets it and scrolls in
-  // itself.
+  // The refs in the head's Filters: one panel under the tool, its left edge under the tool's, or its
+  // right edge where it would pass the head's end, its filter and + across its top, the groups' rail
+  // beside the local branches' list; in Dusk, in Fog and in the narrowest window, where the list is as
+  // high as the window lets it and scrolls in itself.
   'git-refs-open': { ...refsTab(''), sizes: REFS },
   'git-refs-open-light': { ...refsTab('theme:light'), sizes: REFS },
   'git-refs-open-narrow': refsTab('narrow,git-refs-many', async (page) => {
@@ -3033,20 +3045,21 @@ export const scenes = {
     same('Shift+F6 in the graph to the column', await focus(), 'gitColumn');
     await press(page, 'Shift+F6');
     same('Shift+F6 in the column to the graph', await focus(), 'gitGraph');
-    // Alt+F: Filters' groups; → opens a group's list beside it, its filter with the focus; ↓ goes
-    // into the list, the graph following.
+    // Alt+F: Filters, its filter with the focus; ↓ goes into the local branches' list, the graph
+    // following; ← to the rail, whose ↓ shows the next group, → back into its list.
     await press(page, 'Alt+KeyF');
-    await page.locator('[data-git-refs-pop]').waitFor();
-    await page.locator('[data-git-refs-group="local"]').focus();
-    await press(page, 'ArrowRight');
-    await page.locator('[data-git-refs-side="local"]').waitFor();
+    await page.locator('[data-git-refs-pop] [data-git-refs-side="local"]').waitFor();
     same('the filter has the focus', await page.evaluate(() => document.activeElement?.tagName), 'INPUT');
     await press(page, 'ArrowDown', 'ArrowDown');
     same('a ref selects its commit', (await selected()).length, 40);
+    await press(page, 'ArrowLeft', 'ArrowDown');
+    same('the rail shows Remote', await page.locator('[data-git-refs-side="remote"]').count(), 1);
+    await press(page, 'ArrowRight');
+    same('into its list', await page.evaluate(() => document.activeElement?.getAttribute('role')), 'listbox');
     await page.keyboard.type('tag');
     same('typing filters', await page.getByPlaceholder('Filter').inputValue(), 'tag');
-    // Esc clears the filter, then closes the list, then Filters; the focus goes back to the graph.
-    await press(page, 'Escape', 'Escape', 'Escape');
+    // Esc clears the filter, then closes Filters; the focus goes back to the graph.
+    await press(page, 'Escape', 'Escape');
     same('the refs closed', await page.locator('[data-git-refs-pop]').count(), 0);
     // Alt+B: the branch menu at the Branch tool.
     await page.locator('[data-git-rows]').focus();
