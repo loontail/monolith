@@ -4,10 +4,10 @@
   // survives the tab being hidden. `onlease` hands the lease to the viewer, which talks to
   // the frame through it. A tab kept mounted while another shows (its panel inert) gives its frame
   // back to the pool, out of sight, and takes it again as it shows. In a view a Handover makes
-  // unseen behind the one on screen, the frame is veiled: in its place, drawing, out of sight until
-  // the view shows.
+  // unseen behind the one on screen, or in one that gave way to a wait, the frame is veiled: in its
+  // place, drawing, out of sight until the view shows.
   import { onMount, untrack } from 'svelte';
-  import { handoverPlace } from '$lib/components/ui';
+  import { handoverPlace, unseen } from '$lib/components/ui';
   import { frames, type FrameHandler, type Lease } from '$lib/viewers/frames.svelte';
   import type { ViewerPage } from '$lib/viewers/protocol';
 
@@ -80,7 +80,7 @@
   });
 
   $effect(() => {
-    const veiled = here.state === 'coming';
+    const veiled = unseen(here.state);
     if (lease) lease.veiled = veiled;
   });
 </script>

@@ -91,7 +91,8 @@ function twoParts(id: string, card: InteractionRequest) {
   return { more };
 }
 
-const loaders = () => all('[data-state-view="loading"]').length;
+/** The views' own waits: not the spinner in place of what showed past the moment. */
+const loaders = () => all('[data-state-view="loading"]:not([data-steady-late])').length;
 const tab = (chatId: string): TabRef => ({ id: 'chat', kind: 'chat', title: '', projectId: null, chatId });
 
 /** The chats of the window, by id. */
@@ -116,7 +117,7 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('another chat', () => {
-  it('leaves the chat that shows in its column until it is read, then shows it whole', async () => {
+  it('leaves the chat that shows in its column for a moment, then a spinner, until it is read', async () => {
     await read(CHAT.done);
     const props = $state({ tab: tab(CHAT.done), visible: true });
     show(ChatTab, props);
@@ -132,10 +133,19 @@ describe('another chat', () => {
     expect(one('[data-chat-tab]').dataset.steady).toBe('pending');
     // Nothing typed or clicked goes to the chat the user has left.
     expect(view.inert).toBe(true);
+    // Past the moment it gives way, laid out still where it stands, unseen, to a spinner.
+    await vi.waitFor(() => expect(all('[data-chat-tab] > [data-steady-late]')).toHaveLength(1));
+    expect([one('[data-chat-view]'), one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+      view,
+      true,
+    ]);
     await slow.open();
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.sketch]);
     expect(one('[data-chat-tab]').dataset.steady).toBe('ready');
-    expect(one('[data-chat-view]').inert).toBe(false);
+    expect([one('[data-chat-view]').inert, one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+      false,
+      false,
+    ]);
     // A chat read before shows at once.
     props.tab = tab(CHAT.done);
     await settle();

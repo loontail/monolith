@@ -7,8 +7,8 @@
   // viewer that is (as one outside a menu closes it). What can be done
   // with the one shown, and the small pictures of the strip, are the caller's; a small picture is
   // drawn while its cell is in view or near the one shown. The viewer is the `media` container: the
-  // caller's actions can fold in a narrow one. Another picture leaves the one drawn where it was
-  // until the next is drawn; a spinner only while none was.
+  // caller's actions can fold in a narrow one. Another picture leaves the one drawn where it was for
+  // a moment (`GRACE_MS`), and a spinner past it, until the next is drawn; a spinner while none was.
   import { Dialog } from 'bits-ui';
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -19,6 +19,7 @@
   import { setModal } from './around';
   import CutText from './CutText.svelte';
   import { giveBack, openers } from './focus';
+  import { Overdue } from './hold.svelte';
   import IconButton from './IconButton.svelte';
   import { ChevronLeft, ChevronRight, ImageOff, Maximize2, Minus, Plus, X } from './icons';
   import Pressable from './Pressable.svelte';
@@ -86,6 +87,8 @@
   let drawn: Drawn | null = null;
   /** The picture drawn before, where it was, while the next one is not drawn yet. */
   let previous = $state.raw<Drawn | null>(null);
+  /** The next one is not drawn past the moment: the one before gave way to the spinner. */
+  const overdue = new Overdue(() => previous !== null);
 
   /** One picture at one address: each comes fitted, and loads anew. */
   let shown = $derived(`${item?.key ?? ''}|${src ?? ''}`);
@@ -323,9 +326,9 @@
   let percent = $derived(`${Math.round(scale * 100)}%`);
 </script>
 
-<!-- The picture drawn before while the next is not drawn, else a spinner. -->
+<!-- The picture drawn before while the next is not drawn, for a moment; else a spinner. -->
 {#snippet waiting()}
-  {#if previous}
+  {#if previous && !overdue.late}
     <img
       src={previous.src}
       alt=""

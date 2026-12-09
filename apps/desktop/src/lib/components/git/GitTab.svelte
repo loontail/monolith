@@ -9,12 +9,13 @@
   // its head ends on a line there (`scrollEdge`).
   // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
-  // that shows stays, a line along the top of the graph's island past a moment, until the other's
-  // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
-  // is read; then it takes the whole island, the head of tools too, its own head at the island's top,
-  // and closed it gives the head and the graph back as they were (GraphView keeps where its rows were).
+  // that shows stays for a moment, then gives way to a spinner in the middle of the graph's island
+  // (its frame stays), until the other's state, names and first commits are read. A file opened in
+  // the graph's place leaves the graph so until the file is read; then it takes the whole island, the
+  // head of tools too, its own head at the island's top, and closed it gives the head and the graph
+  // back as they were (GraphView keeps where its rows were).
   import { tick, untrack } from 'svelte';
-  import { Island, LateLine, Steady } from '$lib/components/ui';
+  import { Island, LoadingState, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
   import { dayOf } from '$lib/days';
@@ -104,6 +105,8 @@
   });
   /** A file stands in the graph's place. */
   let filed = $derived(Boolean(repo?.centre) && fileShown);
+  /** The checkout that shows gave way to the other's wait. */
+  let away = $state(false);
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
   let today = $derived(dayOf(minute.now));
@@ -235,8 +238,8 @@
 >
   {#if repo}
     {@const shown = repo}
-    <!-- Another checkout on its way: its late line along the graph's island, not across the frame. -->
-    <Steady of={{ value: shown, pending: onScreen.switching }} late={false}>
+    <!-- Another checkout on its way: its wait in the graph's island, whose frame stays. -->
+    <Steady of={{ value: shown, pending: onScreen.switching }} hides={false} bind:late={away}>
       {#snippet children(repo)}
         <div class="relative flex min-h-0 flex-1">
           <!-- The graph's island, the main one: its head of tools at its top, then the graph (Find's
@@ -244,8 +247,11 @@
                or a file in the place of both, its own head at the top. A file opened is laid out unseen
                under them until it is read, then takes their place. -->
           <Island main class="flex-1" data-git-graph-island>
-            {#if onScreen.switching}<LateLine />{/if}
-            <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
+            <div
+              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'invisible']}
+              data-git-middle
+              data-pane
+            >
               {#if !filed}<GitToolbar {projectId} {repo} />{/if}
               {#if repo.centre}
                 <!-- Once it shows, Esc in the right column comes back to it, as to the graph. -->
@@ -273,6 +279,10 @@
                 </Steady>
               {/if}
               <OpStatus {projectId} {repo} look="card" />
+              {#if away}
+                <!-- Seen over the island's body, which is not. -->
+                <LoadingState scale="page" after={0} class="visible absolute inset-0" data-steady-late />
+              {/if}
             </div>
           </Island>
         </div>

@@ -1,11 +1,20 @@
 // What a view shows while the next thing it is to show is on its way: the last one that was ready
-// stays as it was until the next one is, which then takes its place at once. A view never goes
-// blank between two things; only where nothing was shown yet is there a wait to show (`Steady`,
-// whose spinner is LoadingState's). An answer to an older ask never replaces a newer one.
+// stays as it was for a moment (`GRACE_MS`), so what comes at once takes its place with no flash;
+// past that moment it gives way to a spinner in the middle of the view's room, and the next takes
+// the spinner's place as it is ready. Where nothing showed yet there is a wait to show only
+// (`Steady`, whose spinner is LoadingState's). An answer to an older ask never replaces a newer one.
 //
 // - `Held`: of what a store has, or not yet (a commit read by id, a repository's first reads): its
 //   value while it is ready, else the one it had last.
 // - `Latest`: of what a view asks for itself, by a key: the newest ask wins, whenever each answers.
+// - `Overdue`: a wait past `GRACE_MS`, where what showed gives way to the spinner.
+
+/**
+ * How long what showed stays while the next is on its way, ms, before it gives way to a spinner: an
+ * answer within about a tenth of a second reads as at once, so one that comes in that time takes its
+ * place with no spinner coming and going, and anything later is a wait the user sees as one.
+ */
+export const GRACE_MS = 100;
 
 /** What `Steady` reads of a `Held` or a `Latest`. */
 export interface SteadyOf<T> {
@@ -119,5 +128,32 @@ export class Latest<T, E = unknown> implements SteadyOf<T> {
     this.value = undefined;
     this.error = null;
     this.pending = false;
+  }
+}
+
+/**
+ * `pending` held longer than `GRACE_MS`: what showed gives way to the spinner (`late`), until it is
+ * no longer pending. A wait that goes on through another ask does not start its moment again. Make it
+ * where a component's `$derived` would stand: it runs an effect.
+ */
+export class Overdue {
+  readonly #pending: () => boolean;
+  readonly #now: boolean = $derived.by(() => this.#pending());
+  /** The moment passed while it was pending: bookkeeping, `late` is what is read. */
+  #over = $state(false);
+
+  /** Pending past the moment. */
+  readonly late: boolean = $derived.by(() => this.#now && this.#over);
+
+  constructor(pending: () => boolean) {
+    this.#pending = pending;
+    $effect(() => {
+      if (!this.#now) {
+        this.#over = false;
+        return;
+      }
+      const timer = setTimeout(() => (this.#over = true), GRACE_MS);
+      return () => clearTimeout(timer);
+    });
   }
 }

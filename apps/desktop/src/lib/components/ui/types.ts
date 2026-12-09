@@ -1795,19 +1795,26 @@ export interface LoadingStateProps extends Plain {
   text?: string | Snippet;
   /** False: it repeats a state beside it that is told already, so it is no live region. */
   live?: boolean;
+  /** Ms before it shows (`LATE_MS`); 0 where it takes the place of what showed (`GRACE_MS` passed). */
+  after?: number;
 }
 
 /** What stays while the next is on its way (`Steady`). */
 export interface SteadyProps<T> extends Plain {
   /** A `Held` or a `Latest` (hold.svelte.ts). */
   of: SteadyOf<T>;
-  /** Of the first wait's spinner, LoadingState's; `row` also keeps what shows a line of its own. */
+  /**
+   * Of its spinner, LoadingState's: `page`, `panel` in the middle of its box; `row` a line in place of
+   * what showed, its box sized by what it holds.
+   */
   scale?: 'page' | 'panel' | 'row';
   /**
-   * It draws the late line along its own top (default). False where what it shows is several islands
-   * with the frame between them: the view draws `LateLine` in its main island, so the line never
-   * crosses the frame.
+   * Past `GRACE_MS` it hides what showed and stands its spinner in its place (default). False where
+   * what it shows is an island with a frame of its own: the view does so in that island from `late`,
+   * so the frame stays; and while the same thing is read again (a new version of it), which keeps it.
    */
+  hides?: boolean;
+  /** Bound: what showed waited past `GRACE_MS` for the next and gave way to the spinner. */
   late?: boolean;
   /** What shows, given the value that shows. */
   children: Snippet<[T]>;

@@ -9,6 +9,7 @@ import { PREVIEW_DOCS } from '$lib/dev/mocks/previewDocs';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { $ as one, all, cleanup, click, settle, show } from '../ui/dom';
+import { GRACE_MS } from '../ui/hold.svelte';
 import ArchiveViewerOf from './ArchiveViewer.svelte';
 import DataViewerOf from './DataViewer.svelte';
 import FontViewerOf from './FontViewer.svelte';
@@ -79,7 +80,7 @@ afterEach(async () => {
 });
 
 describe('an archive', () => {
-  it('keeps the entry that shows, its row too, while another is read, then shows the other', async () => {
+  it('keeps the entry that shows for a moment while another is read, then a spinner, then the other', async () => {
     const slow = gate('previewArchiveEntry');
     show(ArchiveViewer, viewerOf('build/release.zip'));
     await settle();
@@ -90,10 +91,12 @@ describe('an archive', () => {
     await click('[data-archive-entry="Cargo.toml"]');
     await settle();
     expect(slow.waiting).toBeGreaterThan(0);
-    // The README as it was, its row naming it; no spinner is on screen.
-    expect(all('[data-handover-view="going"] [data-archive-entry-view="markdown"]')).toHaveLength(1);
+    // Past the moment the README gives way, laid out still where it stood, unseen, to one spinner over
+    // the pane.
+    await vi.waitFor(() => expect(all('[data-archive-pane] > [data-steady-late]')).toHaveLength(1));
+    expect(all('[data-handover-view="hidden"] [data-archive-entry-view="markdown"]')).toHaveLength(1);
     expect(heads()[0]).toContain('README.md');
-    expect(all('[data-handover-view="going"] [data-state-view="loading"]')).toHaveLength(0);
+    expect(all('[data-handover-view="hidden"] [data-state-view="loading"]')).toHaveLength(0);
     expect(one('[data-archive-pane]').dataset.handover).toBe('pending');
     await slow.open();
     expect([entryView(), heads().length, one('[data-archive-pane]').dataset.handover]).toEqual([
@@ -129,7 +132,8 @@ describe('a workbook', () => {
     props.stat = { ...props.stat, version: { tag: 't2', size: 4096 } };
     await settle();
     expect(slow.waiting).toBe(1);
-    // The same grid, as it was; no spinner, a busy line over it.
+    await new Promise((done) => setTimeout(done, GRACE_MS + 50));
+    // The same grid, as it was, busy: a new version of the same sheet never gives way to a spinner.
     expect([
       one('[data-data-viewer] [role="grid"]') === grid,
       all('[data-state-view="loading"]').length,

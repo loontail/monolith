@@ -4,8 +4,9 @@
   // screen is picked in the file's header (TablePicker), so the grid has all of the room. Formulas
   // are not evaluated; a database is read with one fixed query per table and from a copy in memory,
   // so nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A
-  // new version on disk is read again on the same sheet. Another sheet, or a new version, leaves the
-  // one that shows on screen until the next one's first rows are read.
+  // new version on disk is read again on the same sheet. Another sheet leaves the one that shows on
+  // screen for a moment, then a spinner in its place, until the next one's first rows are read; a
+  // new version of the same sheet leaves it until then.
   import { untrack } from 'svelte';
   import { EmptyState, Steady } from '$lib/components/ui';
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
@@ -88,8 +89,8 @@
   });
 
   /**
-   * Another table, or the same of a new version: the one on screen stays until the picked one's
-   * first page is read, and then gives way to it whole.
+   * Another table, or the same of a new version: the one on screen stays (another table's for a
+   * moment, then its wait) until the picked one's first page is read, and then gives way to it whole.
    */
   async function select(index: number): Promise<void> {
     current = index;
@@ -227,7 +228,10 @@
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else}
         <!-- Nothing read yet, the tables or the first sheet: its wait shows. -->
-        <Steady of={{ value: sheet ?? undefined, pending: asking !== null || tables === null }}>
+        <Steady
+          of={{ value: sheet ?? undefined, pending: asking !== null || tables === null }}
+          hides={sheet === null || current !== sheet.index}
+        >
           {#snippet children(on)}
             {#if on.total === 0 && columns.length === 0}
               <EmptyState scale="page" text={t('preview.data.empty')} />
