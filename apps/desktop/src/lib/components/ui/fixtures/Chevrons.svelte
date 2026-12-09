@@ -4,6 +4,7 @@
   // disclosure.
   import Button from '../Button.svelte';
   import Crumb from '../Crumb.svelte';
+  import { Check } from '../icons';
   import * as Menu from '../menu/menu';
   import Plate from '../Plate.svelte';
   import * as Popover from '../popover-parts';
@@ -48,7 +49,7 @@
   <Popover.Content label="Branches" pad="info">Branches</Popover.Content>
 </Popover.Root>
 
-<SplitButton label="Commit" more="Commit and more" onclick={() => undefined}>
+<SplitButton icon={Check} label="Commit" more="Commit and more" onclick={() => undefined}>
   {#snippet menu()}
     <Menu.Content>
       <Menu.Picks bind:value>
