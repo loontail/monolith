@@ -66,6 +66,50 @@ export const MOCK_MODELS: ModelInfo[] = [
   },
 ];
 
+/** The newest models alone: `many-models` lists the earlier versions after them, as the CLI does. */
+const NEWEST = MOCK_MODELS.length;
+
+/** The earlier versions the CLI lists after the newest (2.1.331's catalog). */
+const EARLIER: [
+  value: string,
+  name: string,
+  description: string,
+  levels: ModelInfo['supportedEffortLevels'],
+][] = [
+  [
+    'claude-fable-5-1',
+    'Fable 5.1',
+    'Most capable for your hardest and longest-running tasks',
+    [...ALL_LEVELS],
+  ],
+  ['claude-haiku-4-5-20251001', 'Haiku 4.5', 'Fastest for quick answers', []],
+  ['claude-sonnet-5', 'Sonnet 5', 'Efficient for routine tasks', [...ALL_LEVELS]],
+  ['claude-opus-5', 'Opus 5', 'Best for everyday, complex tasks', [...ALL_LEVELS]],
+  ['claude-fable-5', 'Fable 5', 'Most capable for your hardest and longest-running tasks', [...ALL_LEVELS]],
+  ['claude-opus-4-8', 'Opus 4.8', 'Best for everyday, complex tasks', [...ALL_LEVELS]],
+  ['claude-opus-4-7', 'Opus 4.7', 'Best for everyday, complex tasks', [...ALL_LEVELS]],
+  ['claude-opus-4-6', 'Opus 4.6', 'Best for everyday, complex tasks', ['low', 'medium', 'high', 'max']],
+  ['claude-sonnet-4-6', 'Sonnet 4.6', 'Efficient for routine tasks', ['low', 'medium', 'high', 'max']],
+];
+
+/** The catalog as the flags have it: the earlier versions too with `many-models`. */
+function listEarlier(on: boolean): void {
+  MOCK_MODELS.splice(NEWEST);
+  if (!on) return;
+  for (const [value, displayName, description, levels] of EARLIER)
+    MOCK_MODELS.push({
+      value,
+      resolvedModel: value,
+      displayName,
+      description,
+      supportsEffort: levels.length > 0,
+      supportedEffortLevels: levels,
+      supportsAdaptiveThinking: true,
+      supportsFastMode: false,
+      supportsAutoMode: levels.length > 0,
+    });
+}
+
 /** The model id a catalog value runs as. */
 export const resolved = (model: string | null): string =>
   MOCK_MODELS.find((m) => m.value === (model ?? 'default'))?.resolvedModel ?? model ?? 'claude-opus-5-5';
@@ -81,6 +125,7 @@ export const composer: MockArea = {
     'internal-error': 'the running chat reports an internal error (the BT-05 banner)',
     unlisted:
       'with ref: Claude Client has no chat, as an account just linked: no catalog is kept, its model menu asks its CLI',
+    'many-models': 'the catalog lists the earlier versions after the newest, as the CLI does (14 models)',
   },
   reference: (world) => {
     if (world.flags.has('unlisted')) world.chats = world.chats.filter((c) => c.profileId !== 'refclient');
@@ -105,6 +150,7 @@ export const composer: MockArea = {
       );
   },
   init: (world) => {
+    listEarlier(world.flags.has('many-models'));
     if (!world.flags.has('stored-options')) return;
     for (const chat of world.chats)
       world.session(chat).options = {
