@@ -28,17 +28,17 @@
   {role}
   data-notice
   class={cn(
-    // Its icon 16 px in, its last button as far from the end as from the top and the foot, 12; under
-    // glass its padding takes the border's pixel.
-    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-[11px] pr-[11px] pl-[15px] glass-card glass:py-3 glass:pr-3 glass:pl-4',
+    // Its icon 14 px in, as a word box's words, its last button as far from the end as from the top
+    // and the foot, 12 (under forced colours the border's pixel more).
+    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-3 ps-pop pe-3 glass-card',
     className,
   )}
   {...rest}
 >
-  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-2.5">
+  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-icon">
     <Icon size={16} class={cn('shrink-0', toneText[tone])} />
     <!-- Lines of 20: on one line it is 44 high, on whole pixels. -->
-    <span class="min-w-0 flex-1 leading-5 wrap-anywhere">{@render children()}</span>
+    <span class="min-w-0 flex-1 leading-name wrap-anywhere">{@render children()}</span>
   </div>
   {#if action || actions || onclose}
     <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-2">
