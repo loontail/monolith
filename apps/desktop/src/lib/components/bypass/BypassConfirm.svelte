@@ -12,6 +12,7 @@
   import { Button, Popover } from '$lib/components/ui';
   import { ShieldOff } from '$lib/components/ui/icons';
   import { Gate, READ_MS } from '$lib/gate.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import { pickerBox } from '../composer/picker';
@@ -46,7 +47,7 @@
 <Popover.Root bind:open={() => open, (next) => !next && sessions.bypass.cancel()}>
   <Popover.Content
     over={() => pickerBox(anchor)}
-    width={300}
+    width={POP_WIDTH.md}
     pad="info"
     side="top"
     align="start"

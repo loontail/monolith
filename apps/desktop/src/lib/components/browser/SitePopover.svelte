@@ -154,7 +154,7 @@
     data-browser-site-popover={site}
     data-measure="browser-site"
   >
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-icon">
       <Icon size={16} class={cn('shrink-0', warns && 'text-attention')} />
       <div class="grid min-w-0 leading-snug">
         <CutText text={title} tip class="font-semibold" data-browser-site-title />
