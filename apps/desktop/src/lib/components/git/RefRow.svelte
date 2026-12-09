@@ -7,7 +7,7 @@
   // over its end under the pointer and the keys: what stands there gives way unseen and its words
   // fade before them where they reach that far; at rest they are clipped away whole. They are the
   // pointer's: the keys have Space and Shift+Space in the list, which their tooltips say.
-  import { CutText, FADE_PX, fadeUnder, IconButton, pressPick, Spinner, Tip } from '$lib/components/ui';
+  import { CutText, FADE_PX, fadeUnder, pressPick, Spinner, Tip } from '$lib/components/ui';
   import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { capsOf } from '$lib/keys/chord';
   import { fullTime, shortAge } from '$lib/age';
@@ -16,7 +16,7 @@
   import { minute } from '$lib/git/minute.svelte';
   import { worktreeName, type RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { cn } from '$lib/utils';
   import SyncCount from './SyncCount.svelte';
@@ -254,47 +254,63 @@
     {/if}
   </span>
   {#if switches}
-    <!-- The pointer's: the list's keys are Space and Shift+Space. -->
+    <!-- The pointer's: the list's keys are Space and Shift+Space, which their tooltips say. No
+         control of their own inside an option, so out of the tree a screen reader reads. -->
     <span
       class={cn('absolute inset-y-0 right-1 flex items-center gap-0.5', SHOWN)}
       aria-hidden="true"
       data-ref-switches
     >
-      <IconButton
-        icon={Focus}
-        label={t(focused === 'solo' ? 'git.solo.remove' : 'git.solo.solo')}
-        keys={SOLO_KEYS}
-        size="row"
-        variant="toggle"
-        active={focused === 'solo'}
-        flat
-        tabindex={-1}
-        onpointerdown={own}
-        onclick={(event) => {
-          event.stopPropagation();
-          onsolo?.();
-        }}
-        data-ref-switch="solo"
-      />
-      <IconButton
-        icon={EyeOff}
-        label={t(focused === 'hide' ? 'git.solo.show' : 'git.solo.hide')}
-        keys={HIDE_KEYS}
-        size="row"
-        variant="toggle"
-        active={focused === 'hide'}
-        flat
-        tabindex={-1}
-        onpointerdown={own}
-        onclick={(event) => {
-          event.stopPropagation();
-          onhide?.();
-        }}
-        data-ref-switch="hide"
-      />
+      {@render toggle(
+        'solo',
+        Focus,
+        focused === 'solo' ? 'git.solo.remove' : 'git.solo.solo',
+        SOLO_KEYS,
+        onsolo,
+      )}
+      {@render toggle(
+        'hide',
+        EyeOff,
+        focused === 'hide' ? 'git.solo.show' : 'git.solo.hide',
+        HIDE_KEYS,
+        onhide,
+      )}
     </span>
   {/if}
 </div>
+
+<!-- A switch: 24 square, 6 round, its icon muted until the pointer is on it; on, the selected ground
+     and the text's colour; pressed, it goes into itself as every control does (`data-press`). -->
+{#snippet toggle(
+  which: 'solo' | 'hide',
+  Icon: typeof Focus,
+  label: MessageKey,
+  keys: readonly string[],
+  run: (() => void) | undefined,
+)}
+  {@const on = focused === which}
+  <Tip text={t(label)} {keys} names>
+    {#snippet children({ props })}
+      <span
+        {...props}
+        class={cn(
+          'grid size-6 place-items-center rounded-sm transition-colors down:veil-pressed',
+          on ? 'bg-selected text-fg' : 'text-muted over:bg-hover over:text-fg',
+        )}
+        onpointerdown={own}
+        onclick={(event) => {
+          event.stopPropagation();
+          run?.();
+        }}
+        data-press
+        data-ref-switch={which}
+        data-on={on ? '' : undefined}
+      >
+        <Icon size={16} />
+      </span>
+    {/snippet}
+  </Tip>
+{/snippet}
 
 {#snippet mark(way: 'push' | 'pull', n: number, label: string)}
   <Tip text={label}>

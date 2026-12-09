@@ -142,7 +142,7 @@
 </script>
 
 <div
-  class="flex max-h-[min(70vh,calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
+  class="flex max-h-[min(calc(70vh-14px),calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
   data-git-refs-tabbed
 >
   <div class="flex shrink-0 items-center gap-1.5" data-git-refs-head>
@@ -174,7 +174,7 @@
       role="tablist"
       aria-label={t('git.ref.groups')}
       tabindex="-1"
-      class="-mx-1.5 mt-1 flex shrink-0 border-b border-line px-1.5 glass:-mx-1 glass:border-rim glass:px-1"
+      class="-mx-1.5 mt-1 flex shrink-0 border-b border-line px-[7px] glass:-mx-1 glass:border-rim glass:px-[5px]"
       onkeydown={ontabkey}
       data-git-refs-groups
     >
@@ -189,12 +189,11 @@
           id="{uid}-{group.id}"
           aria-selected={chosen}
           aria-controls="{uid}-list"
-          aria-label={t(whole)}
           tabindex={chosen ? 0 : -1}
           inset
           class={cn(
-            'relative flex h-9 min-w-0 shrink items-center gap-1.5 rounded-xs px-2 text-label whitespace-nowrap',
-            'after:absolute after:inset-x-2 after:-bottom-px after:rounded-xs',
+            'relative flex h-9 min-w-0 shrink items-center gap-1 rounded-xs px-[7px] text-label whitespace-nowrap',
+            'after:absolute after:inset-x-[7px] after:-bottom-px after:rounded-xs',
             chosen
               ? 'text-fg after:border-b-2 after:border-fg'
               : none

@@ -17,9 +17,9 @@
 <script lang="ts">
   // The refs of a checkout, in the Git head's Filters popover: a filter and its + over groups of
   // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
-  // holds, a menu's line between two, scrolling in the popover (`sections`: one scroller, each
-  // heading staying at its top while its rows pass under it); or (`only`) one group's rows alone,
-  // with no heading. The filter and + may be the popover's own (`head={false}`: typing goes to
+  // holds, a menu's line between two, scrolling in the popover (`sections`: one scroller, each group
+  // showing its first five rows and Show more while nothing is typed, its heading saying how many of
+  // it are in Solo or hidden); or (`only`) one group's rows alone, with no heading. The filter and + may be the popover's own (`head={false}`: typing goes to
   // `typeInto`, and `filter` is bound to it). A click selects, the graph goes there and the right
   // column shows it (the arrows only select), and the popover stays; a double click or Enter does
   // what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find) closes it
@@ -41,7 +41,7 @@
     scrollFade,
     SearchField,
   } from '$lib/components/ui';
-  import { EyeOff, Focus, Search } from '$lib/components/ui/icons';
+  import { ChevronDown, EyeOff, Focus, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
@@ -135,7 +135,15 @@
     filter: '',
     counts: {},
   });
-  const countOf = (id: GroupId) => (asked.filter === filter ? (asked.counts[id] ?? STEP) : STEP);
+  /** In `sections`, the rows a group shows before its Show more while nothing is typed. */
+  const FEW = 5;
+  /** The groups of `sections` whose Show more was pressed, or whose rows the keys went past it in. */
+  let unfolded = $state.raw<ReadonlySet<GroupId>>(new Set());
+  /** A group of `sections` shows its first rows only. */
+  const folded = (id: GroupId) => sections && filter.trim() === '' && !unfolded.has(id);
+  const unfold = (id: GroupId) => (unfolded = new Set([...unfolded, id]));
+  const countOf = (id: GroupId) =>
+    folded(id) ? FEW : asked.filter === filter ? (asked.counts[id] ?? STEP) : STEP;
   /** The rows each group draws: the row the keys are at, or the selected one, among them. */
   let drawn = $derived(
     groups.map((group) => {
@@ -289,6 +297,9 @@
   async function go(to: number) {
     const row = rows[Math.max(0, Math.min(rows.length - 1, to))];
     if (!row) return;
+    // Past a folded group's first rows the keys unfold it: it does not fold again under them.
+    const group = groups.find((g) => g.rows.includes(row));
+    if (group && folded(group.id) && group.rows.indexOf(row) >= FEW) unfold(group.id);
     if (acts(row) || row.kind === 'prsLoading') cursor = row.key;
     else select(row);
     await tick();
@@ -460,7 +471,6 @@
                     class={cn(
                       'flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold',
                       only !== undefined && 'sr-only',
-                      sections && 'sticky top-0 z-sticky -mx-1.5 px-3.5 surface-own glass:-mx-1 glass:px-3',
                     )}
                     data-ref-head={group.id}
                   >
@@ -521,7 +531,20 @@
                         }}
                       />
                     {/each}
-                    {#if !all}
+                    {#if !all && folded(group.id)}
+                      <!-- The pointer's: the keys walk on past the first rows, which unfolds them. -->
+                      <Pressable
+                        class="flex h-[30px] items-center gap-2 rounded-sm px-2 text-left text-label text-muted row-press row-hover over:text-fg"
+                        tabindex={-1}
+                        aria-hidden="true"
+                        onpointerdown={(event) => event.preventDefault()}
+                        onclick={() => unfold(group.id)}
+                        data-ref-more={group.id}
+                      >
+                        <ChevronDown size={14} class="shrink-0" />
+                        {t('git.ref.showMore', { n: group.rows.length - count })}
+                      </Pressable>
+                    {:else if !all}
                       <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
                     {:else if group.id === 'tags' && repo.refs?.tagsMore}
                       <div class="flex h-[30px] items-center pl-2 text-label text-muted">

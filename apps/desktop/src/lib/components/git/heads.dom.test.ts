@@ -570,18 +570,21 @@ describe('Solo and Hide in Filters', () => {
     expect(switches?.className).toContain('[clip-path:inset(50%)]');
     expect(all('[data-ref-row^="tag "] [data-ref-switches]')).toHaveLength(0);
     const solo = $('[data-ref-row="local task/git-hunks"] [data-ref-switch="solo"]');
-    expect([solo.tabIndex, solo.getAttribute('aria-pressed'), solo.dataset.tipKeys]).toEqual([
-      -1,
-      'false',
-      'Space',
+    // No control of its own inside an option: the pointer's, the keys' Space in its tooltip.
+    expect([solo.tagName, solo.hasAttribute('data-press'), solo.hasAttribute('data-on')]).toEqual([
+      'SPAN',
+      true,
+      false,
     ]);
+    expect(solo.dataset.tipKeys).toBe('Space');
+    expect(row.querySelector('button, [tabindex="0"]')).toBeNull();
     const before = repo.ref;
     await click(solo);
     expect(repo.focus).toEqual({ mode: 'solo', names: ['local task/git-hunks'] });
     expect(repo.ref).toBe(before);
-    expect(
-      $('[data-ref-row="local task/git-hunks"] [data-ref-switch="solo"]').getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect($('[data-ref-row="local task/git-hunks"] [data-ref-switch="solo"]').hasAttribute('data-on')).toBe(
+      true,
+    );
     // A second adds to it; Hide drops the Solo for itself alone.
     await click('[data-ref-row="local main"] [data-ref-switch="solo"]');
     expect(repo.focus?.names).toEqual(['local task/git-hunks', 'local main']);

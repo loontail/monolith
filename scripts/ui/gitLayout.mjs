@@ -88,6 +88,21 @@ export const scenes = {
     {},
     ...['a', 'b', 'c'].map((v) => both(`gl-filters-${v}`, '', (page, tools) => filters(page, tools, v))),
   ),
+  // Hundreds of tags and branches: the popover at its 70 % of the window, its list scrolling.
+  ...Object.assign(
+    {},
+    ...['a', 'b', 'c'].map((v) =>
+      both(`gl-filters-${v}-many`, 'git-refs-many', async (page, { shot }) => {
+        await lab(page, v);
+        await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+        await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
+        await pause(page, 400);
+        await shot(`gl-filters-${v}-many`);
+        const box = await page.locator('[data-git-refs-pop]').boundingBox();
+        if (!box || box.height > 900 * 0.7 + 1) throw new Error(`the popover is ${box?.height} high`);
+      }),
+    ),
+  ),
   ...Object.assign(
     {},
     ...['a', 'b', 'c'].map((v) =>

@@ -46,7 +46,7 @@
   /** Which of the lab's designs shows. */
   let variant = $derived(labVariant('gitfilters'));
   /** Px the popover is wide: the panel's rail and list, one list, or the tabs' row. */
-  let width = $derived(variant === 'b' ? 380 : variant === 'c' ? 460 : 560);
+  let width = $derived(variant === 'b' ? 400 : variant === 'c' ? 520 : 560);
   /**
    * Which edge of the popover stands under the button's, read as it opens: its left edge, unless its
    * width would pass the head's end (Filters stands at the head's end), then its right edge.
@@ -109,7 +109,7 @@
       {#if variant === 'b'}
         <!-- At most 70 % of the window's height, and what the window leaves under its button. -->
         <div
-          class="flex max-h-[min(70vh,calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
+          class="flex max-h-[min(calc(70vh-14px),calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
         >
           <RefsList {projectId} {repo} sections ondone={() => (gitUi.refs = null)} />
           {#if repo.focus}

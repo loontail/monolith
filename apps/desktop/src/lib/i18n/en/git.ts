@@ -248,6 +248,8 @@ export const git = area(['git.'], {
   'git.ref.hiddenIn': '{n} hidden',
   /** The Filters popover's list of groups. */
   'git.ref.groups': 'Groups',
+  /** A group of the Filters list that shows its first rows only. */
+  'git.ref.showMore': 'Show {n} more',
   /** A tab's short name of the pull requests' group. */
   'git.ref.pullsShort': 'PRs',
   'git.ref.mergesShort': 'MRs',

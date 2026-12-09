@@ -104,9 +104,12 @@
   const ROW = 32;
   /** The rail's and the list's room above and below their rows. */
   const PAD = 6;
-  /** As high as the tallest group asks, or the rail: the same whatever group shows. */
+  /**
+   * As high as the tallest group asks, or the rail (six rows while the refs are read): the same
+   * whatever group shows.
+   */
   let bodyPx = $derived(
-    PAD * 2 - 2 + ROW * Math.max(groups.length, ...groups.map((g) => Math.max(1, g.rows.length))),
+    PAD * 2 - 2 + ROW * Math.max(groups.length || 6, ...groups.map((g) => g.rows.length)),
   );
 
   // ---- The rail ----
@@ -153,7 +156,7 @@
 
 <!-- At most 70 % of the window's height, and what the window leaves under its button. -->
 <div
-  class="flex max-h-[min(70vh,calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
+  class="flex max-h-[min(calc(70vh-14px),calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
   data-git-refs-panel
 >
   <div class="mb-1.5 flex shrink-0 items-center gap-1.5" data-git-refs-head>
