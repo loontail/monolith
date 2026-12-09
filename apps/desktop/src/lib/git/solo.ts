@@ -46,6 +46,39 @@ export function withoutOf(focus: Focus | null, key: string): Focus | null {
   return names.length > 0 ? { ...focus, names } : null;
 }
 
+/**
+ * A row's Solo switch pressed: out of Solo where it is in it, else added to the branches in Solo (a
+ * hidden set gives way to it alone).
+ */
+export function soloToggled(focus: Focus | null, key: string): Focus | null {
+  if (focus?.mode === 'solo' && focus.names.includes(key)) return withoutOf(focus, key);
+  return soloOf(focus, key, focus?.mode === 'solo');
+}
+
+/**
+ * A row's Hide switch pressed: shown again where it is hidden, else hidden with the hidden ones
+ * (a Solo gives way to it alone).
+ */
+export function hideToggled(focus: Focus | null, key: string): Focus | null {
+  if (focus?.mode === 'hide' && focus.names.includes(key)) return withoutOf(focus, key);
+  return hideOf(focus, key);
+}
+
+/** How many of `rows` a focus names: its branches in a group of the refs. */
+export function focusedIn(
+  rows: readonly { kind: string; key: string; worktree?: { branch: string | null } }[],
+  focus: Focus | null,
+): number {
+  if (!focus) return 0;
+  return rows.filter((row) => {
+    const key = focusKeyOf(row);
+    return key !== null && focus.names.includes(key);
+  }).length;
+}
+
+/** A name of a focus as its branch is called: `main`, `origin/main`. */
+export const focusNameOf = (key: string): string => key.replace(/^(?:local|remote) /u, '');
+
 /** The keys a name stands for: a local branch's own and its upstream's. */
 function keysOf(name: string, locals: readonly LocalRef[]): string[] {
   if (!name.startsWith('local ')) return [name];

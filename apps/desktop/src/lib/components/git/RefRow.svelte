@@ -2,9 +2,14 @@
   // One row of the refs: its name (the branch checked out bold, a check after it), and at the right
   // how many commits there are to push or pull, where it is checked out (the chats that work there,
   // as beside its pill in the graph), how a pull request stands, or how old a stash is; a branch in
-  // Solo or hidden in the graph has that mark last. The mouse selects a ref as its button goes down.
-  import { CutText, pressPick, Spinner, Tip } from '$lib/components/ui';
+  // Solo or hidden in the graph has that mark last, a hidden one's name muted. The mouse selects a
+  // ref as its button goes down. A branch's row has its Solo and Hide switches (`onsolo`, `onhide`)
+  // over its end under the pointer and the keys: what stands there gives way unseen and its words
+  // fade before them where they reach that far; at rest they are clipped away whole. They are the
+  // pointer's: the keys have Space and Shift+Space in the list, which their tooltips say.
+  import { CutText, FADE_PX, fadeUnder, IconButton, pressPick, Spinner, Tip } from '$lib/components/ui';
   import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
+  import { capsOf } from '$lib/keys/chord';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
@@ -33,6 +38,10 @@
     ondblclick: () => void;
     /** The host says merge requests (GitLab). */
     merges?: boolean;
+    /** Its branch's Solo switch pressed (a branch's row only). */
+    onsolo?: () => void;
+    /** Its branch's Hide switch pressed. */
+    onhide?: () => void;
   }
 
   let {
@@ -46,6 +55,8 @@
     onclick,
     ondblclick,
     merges = false,
+    onsolo,
+    onhide,
   }: Props = $props();
   const t = i18n.t;
 
@@ -68,6 +79,34 @@
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
   const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-muted' };
+  /** The switches over its end: a branch's row has them. */
+  let switches = $derived(onsolo !== undefined && onhide !== undefined);
+  /** Their keys in the list, as their tooltips say them. */
+  const SOLO_KEYS = capsOf({ ctrl: false, alt: false, shift: false, code: 'Space' });
+  const HIDE_KEYS = capsOf({ ctrl: false, alt: false, shift: true, code: 'Space' });
+  /** Two 24 px switches 2 apart, 4 from the row's end: how far they reach over it, px. */
+  const OVER = 4 + 24 + 2 + 24;
+  /** Whether its words end before the switches' fade, as the pointer or the keys come (`fadeUnder`). */
+  const fades = fadeUnder((el) => {
+    const body = el.querySelector<HTMLElement>('[data-ref-body]');
+    const over = el.querySelector('[data-ref-switches]');
+    if (!body || !over) return null;
+    return { mark: body, limit: over.getBoundingClientRect().left - FADE_PX, over };
+  });
+  /**
+   * Where the switches show: under the pointer, and on the row the keys are at while its list has
+   * their focus; at rest clipped away whole (a screen reader's tree has them hidden).
+   */
+  const SHOWN =
+    '[clip-path:inset(50%)] group-hover/ref:[clip-path:none] [:root[data-keys]_[role=listbox]:focus-visible_[data-cursor]_&]:[clip-path:none]';
+  /** What stands at the end gives way to them, the words fade before them unless they end short. */
+  const FADE =
+    'not-data-over-clear:group-hover/ref:fade-under not-data-over-clear:[:root[data-keys]_[role=listbox]:focus-visible_[data-cursor]_&]:fade-under';
+  /** A switch's press is its own: the row is not chosen, and the focus stays in the list. */
+  const own = (event: PointerEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
   // A stash's age goes on.
   $effect(() => {
     if (row.kind === 'stash') return minute.follow();
@@ -86,10 +125,10 @@
     // island's end. A double click checks out, and selects none of its words. Chosen, the chosen
     // plate, the one plate in the list; the branch checked out says so in its words, bold and marked,
     // as its pill in the graph; pressed, a well.
-    'row flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm px-2 text-row select-none row-press',
+    'row group/ref relative flex min-h-[30px] min-w-0 items-center rounded-sm px-2 text-row select-none row-press',
     selected ? 'row-chosen text-fg' : 'row-hover',
     current && 'font-semibold',
-    !selected && !current && (warns ? 'text-error' : 'text-fg'),
+    !selected && !current && (warns ? 'text-error' : focused === 'hide' ? 'text-muted' : 'text-fg'),
     !selected && current && 'text-fg',
     // Alone in its group, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
@@ -100,102 +139,160 @@
   data-ref-current={current ? '' : undefined}
   data-cursor={cursor ? '' : undefined}
   data-measure="git-ref"
+  {@attach switches && fades}
 >
-  {#if row.kind === 'addRemote'}
-    <Plus size={14} class="shrink-0" />
-    <CutText text={t('git.ref.addRemote')} class="flex-1" />
-  {:else if row.kind === 'prsLoading'}
-    <!-- Its group's name says what comes. -->
-    <Spinner />
-    <span class="sr-only">{t('git.pr.loading')}</span>
-  {:else if row.kind === 'prsSignIn'}
-    {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
-    {#if row.scope}
-      <Tip text={t(merges ? 'git.pr.scopeMerges' : 'git.pr.scopePulls')}>
+  <span
+    class={cn(
+      'flex min-w-0 flex-1 items-center gap-2',
+      switches && FADE,
+      row.kind === 'prsLoading' && 'justify-center',
+    )}
+    style:--over={switches ? `${OVER}px` : undefined}
+    data-ref-body
+  >
+    {#if row.kind === 'addRemote'}
+      <Plus size={14} class="shrink-0" />
+      <CutText text={t('git.ref.addRemote')} class="flex-1" />
+    {:else if row.kind === 'prsLoading'}
+      <!-- Its group's name says what comes. -->
+      <Spinner />
+      <span class="sr-only">{t('git.pr.loading')}</span>
+    {:else if row.kind === 'prsSignIn'}
+      {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
+      {#if row.scope}
+        <Tip text={t(merges ? 'git.pr.scopeMerges' : 'git.pr.scopePulls')}>
+          {#snippet children({ props })}
+            <CutText {...props} text={words} class="flex-1" />
+          {/snippet}
+        </Tip>
+      {:else}
+        <CutText text={words} tip class="flex-1" />
+      {/if}
+    {:else if row.kind === 'prsFailed'}
+      <Tip text={visibleText(row.message)}>
         {#snippet children({ props })}
-          <CutText {...props} text={words} class="flex-1" />
+          <CutText {...props} text={t('git.pr.unreadable')} class="flex-1" />
         {/snippet}
       </Tip>
-    {:else}
-      <CutText text={words} tip class="flex-1" />
-    {/if}
-  {:else if row.kind === 'prsFailed'}
-    <Tip text={visibleText(row.message)}>
-      {#snippet children({ props })}
-        <CutText {...props} text={t('git.pr.unreadable')} class="flex-1" />
-      {/snippet}
-    </Tip>
-  {:else if current}
-    <span class="flex min-w-0 flex-1 items-center gap-1.5">
-      <CutText text={visibleText(row.label)} tip class="flex-[0_1_auto]" />
-      <span class="shrink-0" role="img" aria-label={t('ui.ref.current')} data-ref-checked-out>
-        <Check size={12} />
+    {:else if current}
+      <span class="flex min-w-0 flex-1 items-center gap-1.5">
+        <CutText text={visibleText(row.label)} tip class="flex-[0_1_auto]" />
+        <span class="shrink-0" role="img" aria-label={t('ui.ref.current')} data-ref-checked-out>
+          <Check size={12} />
+        </span>
       </span>
+    {:else}
+      <CutText text={visibleText(row.label)} tip class="flex-1" />
+    {/if}
+    {#if row.kind === 'local'}
+      {@const b = row.branch}
+      {@const upstream = visibleText(b.upstream ?? '')}
+      {#if b.gone}
+        {@render note('git.ref.goneTip', 'git.ref.gone')}
+      {/if}
+      {#if row.push}
+        {@const words = b.ahead ? t('git.refs.ahead', { n: b.ahead, upstream }) : t('git.ref.ahead')}
+        {@render mark('push', b.ahead ?? 0, words)}
+      {/if}
+      {#if b.behind}
+        {@render mark('pull', b.behind, t('git.refs.behind', { n: b.behind, upstream }))}
+      {/if}
+      {#if b.worktree !== null && chats.length > 0}
+        <WorktreeChats {chats} />
+      {:else if b.worktree !== null}
+        {@const name = visibleText(elsewhere ? worktreeName(elsewhere) : b.worktree)}
+        <Tip text={t('git.ref.inWorktree', { name, path: visibleText(b.worktree) })} lines>
+          {#snippet children({ props })}
+            <span {...props} role="img" aria-label={t('git.worktree')} class="shrink-0 text-faint">
+              <FolderGit2 size={14} />
+            </span>
+          {/snippet}
+        </Tip>
+      {/if}
+    {:else if row.kind === 'pr' && state}
+      {#if row.upstream}<span class="shrink-0 text-label text-muted">{t('git.pr.upstream')}</span>{/if}
+      <span class={cn('shrink-0 text-label', TONES[state.tone])}>{t(state.text)}</span>
+    {:else if row.kind === 'stash'}
+      <!-- How old it is, quietly: two stashes with the same message are told apart. -->
+      <Tip text={fullTime(row.stash.at)}>
+        {#snippet children({ props })}
+          <span {...props} class="shrink-0 text-label text-muted tabular-nums" data-ref-age>
+            {shortAge(row.stash.at, minute.now)}
+          </span>
+        {/snippet}
+      </Tip>
+    {:else if row.kind === 'worktree'}
+      {#if row.worktree.missing}
+        <span class="shrink-0 text-label text-muted">{t('git.ref.missing')}</span>
+      {:else if row.worktree.locked}
+        <Tip text={t('git.ref.locked')}>
+          {#snippet children({ props })}
+            <span {...props} role="img" aria-label={t('git.ref.locked')} class="shrink-0 text-faint">
+              <Lock size={14} />
+            </span>
+          {/snippet}
+        </Tip>
+      {/if}
+      {#if chats.length > 0}<WorktreeChats {chats} />{/if}
+    {/if}
+    {#if focused}
+      {@const words = t(focused === 'solo' ? 'git.ref.soloed' : 'git.ref.hidden')}
+      {@const Mark = focused === 'solo' ? Focus : EyeOff}
+      <Tip text={words}>
+        {#snippet children({ props })}
+          <span
+            {...props}
+            role="img"
+            aria-label={words}
+            class={cn('shrink-0', focused === 'solo' ? 'text-accent-text' : 'text-muted')}
+            data-ref-focus={focused}
+          >
+            <Mark size={14} />
+          </span>
+        {/snippet}
+      </Tip>
+    {/if}
+  </span>
+  {#if switches}
+    <!-- The pointer's: the list's keys are Space and Shift+Space. -->
+    <span
+      class={cn('absolute inset-y-0 right-1 flex items-center gap-0.5', SHOWN)}
+      aria-hidden="true"
+      data-ref-switches
+    >
+      <IconButton
+        icon={Focus}
+        label={t(focused === 'solo' ? 'git.solo.remove' : 'git.solo.solo')}
+        keys={SOLO_KEYS}
+        size="row"
+        variant="toggle"
+        active={focused === 'solo'}
+        flat
+        tabindex={-1}
+        onpointerdown={own}
+        onclick={(event) => {
+          event.stopPropagation();
+          onsolo?.();
+        }}
+        data-ref-switch="solo"
+      />
+      <IconButton
+        icon={EyeOff}
+        label={t(focused === 'hide' ? 'git.solo.show' : 'git.solo.hide')}
+        keys={HIDE_KEYS}
+        size="row"
+        variant="toggle"
+        active={focused === 'hide'}
+        flat
+        tabindex={-1}
+        onpointerdown={own}
+        onclick={(event) => {
+          event.stopPropagation();
+          onhide?.();
+        }}
+        data-ref-switch="hide"
+      />
     </span>
-  {:else}
-    <CutText text={visibleText(row.label)} tip class="flex-1" />
-  {/if}
-  {#if row.kind === 'local'}
-    {@const b = row.branch}
-    {@const upstream = visibleText(b.upstream ?? '')}
-    {#if b.gone}
-      {@render note('git.ref.goneTip', 'git.ref.gone')}
-    {/if}
-    {#if row.push}
-      {@const words = b.ahead ? t('git.refs.ahead', { n: b.ahead, upstream }) : t('git.ref.ahead')}
-      {@render mark('push', b.ahead ?? 0, words)}
-    {/if}
-    {#if b.behind}
-      {@render mark('pull', b.behind, t('git.refs.behind', { n: b.behind, upstream }))}
-    {/if}
-    {#if b.worktree !== null && chats.length > 0}
-      <WorktreeChats {chats} />
-    {:else if b.worktree !== null}
-      {@const name = visibleText(elsewhere ? worktreeName(elsewhere) : b.worktree)}
-      <Tip text={t('git.ref.inWorktree', { name, path: visibleText(b.worktree) })} lines>
-        {#snippet children({ props })}
-          <span {...props} role="img" aria-label={t('git.worktree')} class="shrink-0 text-faint">
-            <FolderGit2 size={14} />
-          </span>
-        {/snippet}
-      </Tip>
-    {/if}
-  {:else if row.kind === 'pr' && state}
-    {#if row.upstream}<span class="shrink-0 text-label text-muted">{t('git.pr.upstream')}</span>{/if}
-    <span class={cn('shrink-0 text-label', TONES[state.tone])}>{t(state.text)}</span>
-  {:else if row.kind === 'stash'}
-    <!-- How old it is, quietly: two stashes with the same message are told apart. -->
-    <Tip text={fullTime(row.stash.at)}>
-      {#snippet children({ props })}
-        <span {...props} class="shrink-0 text-label text-muted tabular-nums" data-ref-age>
-          {shortAge(row.stash.at, minute.now)}
-        </span>
-      {/snippet}
-    </Tip>
-  {:else if row.kind === 'worktree'}
-    {#if row.worktree.missing}
-      <span class="shrink-0 text-label text-muted">{t('git.ref.missing')}</span>
-    {:else if row.worktree.locked}
-      <Tip text={t('git.ref.locked')}>
-        {#snippet children({ props })}
-          <span {...props} role="img" aria-label={t('git.ref.locked')} class="shrink-0 text-faint">
-            <Lock size={14} />
-          </span>
-        {/snippet}
-      </Tip>
-    {/if}
-    {#if chats.length > 0}<WorktreeChats {chats} />{/if}
-  {/if}
-  {#if focused}
-    {@const words = t(focused === 'solo' ? 'git.ref.soloed' : 'git.ref.hidden')}
-    {@const Mark = focused === 'solo' ? Focus : EyeOff}
-    <Tip text={words}>
-      {#snippet children({ props })}
-        <span {...props} role="img" aria-label={words} class="shrink-0 text-muted" data-ref-focus={focused}>
-          <Mark size={14} />
-        </span>
-      {/snippet}
-    </Tip>
   {/if}
 </div>
 

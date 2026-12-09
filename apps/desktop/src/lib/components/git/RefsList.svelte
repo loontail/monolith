@@ -15,16 +15,20 @@
 </script>
 
 <script lang="ts">
-  // The refs of a checkout, in the Git head's Filters popovers: a filter and its + over groups of
+  // The refs of a checkout, in the Git head's Filters popover: a filter and its + over groups of
   // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
-  // holds, a menu's line between two, scrolling in the popover; or (`only`) one group's rows alone,
-  // with no heading, in the popover beside its row. A click selects, the graph goes there
-  // and the right column shows it (the arrows only select), and the popover stays; a double click or
-  // Enter does what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find)
-  // closes it (`ondone`). A group is so high at most and scrolls on its own; it draws its first rows,
-  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
-  // search the commits for it (Find). Esc clears the filter, then closes the popover.
-  import { tick } from 'svelte';
+  // holds, a menu's line between two, scrolling in the popover (`sections`: one scroller, each
+  // heading staying at its top while its rows pass under it); or (`only`) one group's rows alone,
+  // with no heading. The filter and + may be the popover's own (`head={false}`: typing goes to
+  // `typeInto`, and `filter` is bound to it). A click selects, the graph goes there and the right
+  // column shows it (the arrows only select), and the popover stays; a double click or Enter does
+  // what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find) closes it
+  // (`ondone`). A branch's row has its Solo and Hide switches; Space and Shift+Space are theirs for
+  // the row the keys are at. A group is so high at most and scrolls on its own (but in `sections` and
+  // `only`); it draws its first rows, and more as its end comes into sight or the keys go there. A
+  // filter no name matches offers to search the commits for it (Find). Esc clears the filter, then
+  // closes the popover. ← and → are the popover's (`onback`, `onturn`).
+  import { tick, type Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import {
     ContextMenu,
@@ -37,14 +41,14 @@
     scrollFade,
     SearchField,
   } from '$lib/components/ui';
-  import { Search } from '$lib/components/ui/icons';
+  import { EyeOff, Focus, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
   import { chatsIn, commitOf, heldOf, refGroups, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { focusKeyOf } from '$lib/git/solo';
+  import { focusedIn, focusKeyOf, hideToggled, soloToggled } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { keysMoveFocus } from '$lib/keys/modality';
   import { app, layout } from '$lib/stores';
@@ -61,17 +65,49 @@
     ondone?: () => void;
     /** That group's rows alone, no heading: they scroll with the popover. */
     only?: GroupId;
-    /** The arrow back (←) from the list, or from the start of its filter: the popover it opened from. */
+    /** Its headings stay at the top of the one scroller while their rows pass under them. */
+    sections?: boolean;
+    /** The arrow back (←) from the list, or from the start of its filter: where it opened from. */
     onback?: () => void;
+    /** ← and → from the list: the group before or after (the popover's tabs). */
+    onturn?: (by: -1 | 1) => void;
+    /** Its own filter and + over it; without them typing goes to `typeInto`. */
+    head?: boolean;
+    /** The popover's own filter, where it has no field of its own. */
+    typeInto?: HTMLInputElement | null;
+    /** What the filter holds. */
+    filter?: string;
+    /** The list box, for the popover to give it the focus. */
+    listbox?: HTMLElement | null;
+    /** Between its head and its rows (the popover's tabs). */
+    bar?: Snippet;
   }
 
-  let { projectId, repo, ondone, only, onback }: Props = $props();
+  let {
+    projectId,
+    repo,
+    ondone,
+    only,
+    sections = false,
+    onback,
+    onturn,
+    head = true,
+    typeInto = null,
+    filter = $bindable(''),
+    listbox = $bindable(null),
+    bar,
+  }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
 
-  let filter = $state('');
-  let field = $state<HTMLInputElement | null>(null);
+  let own = $state<HTMLInputElement | null>(null);
+  let field = $derived(head ? own : typeInto);
   let list = $state<HTMLElement>();
+  $effect(() => {
+    listbox = list ?? null;
+  });
+  /** A group's rows scroll with the popover, not in a box of their own. */
+  let whole = $derived(only !== undefined || sections);
   /** The row the keys are at. */
   let cursor = $state<string | null>(null);
 
@@ -125,7 +161,7 @@
           if (entries.some((e) => e.isIntersecting)) more(id, count);
         },
         {
-          root: only === undefined ? el.parentElement : el.closest('[data-menu-scroll]'),
+          root: whole ? el.closest('[data-menu-scroll]') : el.parentElement,
           rootMargin: `0px 0px ${NEAR}px 0px`,
         },
       );
@@ -182,6 +218,16 @@
   function focusedOf(row: Row): 'solo' | 'hide' | null {
     const key = focusKeyOf(row);
     return key !== null && repo.focus?.names.includes(key) ? repo.focus.mode : null;
+  }
+
+  /** A branch's row: its Solo and Hide switches. */
+  function switchesOf(row: Row): { onsolo?: () => void; onhide?: () => void } {
+    const key = focusKeyOf(row);
+    if (key === null) return {};
+    return {
+      onsolo: () => (repo.focus = soloToggled(repo.focus, key)),
+      onhide: () => (repo.focus = hideToggled(repo.focus, key)),
+    };
   }
 
   /** Rows that do something at once, instead of being selected. */
@@ -258,6 +304,11 @@
     else if (event.key === 'End') void go(rows.length - 1);
     else if (event.key === 'Enter' && row && !event.repeat) act(row);
     else if (event.key === 'Delete' && row) remove(row);
+    else if (event.key === ' ' && row && focusKeyOf(row) !== null && !event.repeat) {
+      const { onsolo, onhide } = switchesOf(row);
+      (event.shiftKey ? onhide : onsolo)?.();
+    } else if (event.key === 'ArrowLeft' && onturn) onturn(-1);
+    else if (event.key === 'ArrowRight' && onturn) onturn(1);
     else if (event.key === 'ArrowLeft' && onback) onback();
     else if (event.key === 'F2' && row?.kind === 'local')
       gitDialogs.open({ kind: 'renameBranch', repo, name: row.branch.name });
@@ -276,6 +327,18 @@
     repo.centre = null;
     repo.find.searchText(text);
     ondone?.();
+  }
+
+  /** The keys go into the list: to the row it is at, else its first. */
+  export function enter() {
+    keysMoveFocus();
+    list?.focus();
+    if (at < 0) void go(0);
+  }
+
+  /** The keys of the filter, its own or the popover's (`typeInto`). */
+  export function fieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    onfilterkey(event);
   }
 
   function onfilterkey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
@@ -331,19 +394,22 @@
      padding taken into the scroller's box, so a line between two runs from its one edge to the other,
      and its rows stand in the popover's padding as a menu's do. -->
 <div class="flex min-h-0 flex-1 flex-col" data-git-refs>
-  <div class="mb-1.5 flex shrink-0 items-center gap-1.5" data-git-refs-head>
-    <SearchField
-      bind:ref={field}
-      bind:value={filter}
-      placeholder={t('git.ref.filter')}
-      size="pop"
-      lead={14}
-      gap={8}
-      class="min-w-0 flex-1"
-      onkeydown={onfilterkey}
-    />
-    <RefsCreate {projectId} {repo} />
-  </div>
+  {#if head}
+    <div class="mb-1.5 flex shrink-0 items-center gap-1.5" data-git-refs-head>
+      <SearchField
+        bind:ref={own}
+        bind:value={filter}
+        placeholder={t('git.ref.filterNames')}
+        size="pop"
+        lead={14}
+        gap={8}
+        class="min-w-0 flex-1"
+        onkeydown={onfilterkey}
+      />
+      <RefsCreate {projectId} {repo} />
+    </div>
+  {/if}
+  {@render bar?.()}
   <Menu.Scroll>
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />
@@ -394,7 +460,9 @@
                     class={cn(
                       'flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold',
                       only !== undefined && 'sr-only',
+                      sections && 'sticky top-0 z-sticky -mx-1.5 px-3.5 surface-own glass:-mx-1 glass:px-3',
                     )}
+                    data-ref-head={group.id}
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
@@ -403,16 +471,38 @@
                         {counted}
                       </span>
                     {/if}
+                    {#if sections}
+                      {@const marked = focusedIn(group.rows, repo.focus)}
+                      {#if marked > 0 && repo.focus}
+                        {@const words = t(
+                          repo.focus.mode === 'solo' ? 'git.ref.soloIn' : 'git.ref.hiddenIn',
+                          {
+                            n: marked,
+                          },
+                        )}
+                        <span
+                          class="ml-auto flex shrink-0 items-center gap-1 text-label font-normal text-muted"
+                          data-ref-group-focus={repo.focus.mode}
+                        >
+                          {#if repo.focus.mode === 'solo'}<Focus
+                              size={12}
+                              class="text-accent-text"
+                            />{:else}<EyeOff size={12} />{/if}
+                          {words}
+                        </span>
+                      {/if}
+                    {/if}
                   </div>
                   <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
                        ninth and scrolls on its own, fading out where it has more. -->
                   <div
                     class={cn(
                       'grid grid-cols-[minmax(0,1fr)] gap-0.5',
-                      only === undefined && 'mt-0.5 max-h-[271px] overflow-y-auto',
+                      !whole && 'mt-0.5 max-h-[271px] overflow-y-auto',
+                      sections && 'mt-0.5',
                     )}
                     data-ref-rows={group.id}
-                    {@attach only === undefined && scrollFade}
+                    {@attach !whole && scrollFade}
                   >
                     {#each shown as row (row.key)}
                       <RefRow
@@ -424,6 +514,7 @@
                         selected={repo.ref === row.key}
                         cursor={rows[at]?.key === row.key}
                         merges={repo.prs?.label === 'mergeRequests'}
+                        {...switchesOf(row)}
                         onclick={() => press(row)}
                         ondblclick={() => {
                           if (!acts(row)) act(row);
