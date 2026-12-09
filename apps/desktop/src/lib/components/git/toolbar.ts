@@ -1,8 +1,7 @@
-// The tools of the graph's head in the Git tab: Filters first, in groups the sync tools (Fetch, Pull,
-// Push, or Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), and Find at its
-// end. What
-// each is drawn with, what it waits for, what it runs, which say their names in how much room
-// (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
+// The tools of the graph's head in the Git tab: in groups from its start the sync tools (Fetch, Pull,
+// Push, or Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), and Filters and
+// Find at its end. What each is drawn with, what it waits for, what it runs, which say their names in
+// how much room (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
 
 import { flushSync } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
@@ -48,7 +47,7 @@ export const LABELS: Readonly<Record<Tool, MessageKey>> = {
   pop: 'git.tool.pop',
 };
 
-/** The groups of the graph's head, left to right, after Filters; Find stands apart at its end. */
+/** The groups of the graph's head, left to right from its start; Filters and Find stand at its end. */
 export const SYNC: readonly Tool[] = ['fetch', 'pull', 'push'];
 /** Without a remote Publish stands for the sync tools. */
 export const PUBLISH: readonly Tool[] = ['publish'];
@@ -57,24 +56,24 @@ export const HISTORY: readonly Tool[] = ['undo', 'redo'];
 
 /**
  * How short of room the head is, 0 to 6: the more, the fewer tools say their names. At 0 every one
- * does; at 1 Fetch, Undo, Redo and Find are icons; at 2 Filters, Pull, Push and Branch too, Stash
- * and Pop keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
- * that one is its icon and its count. Past that the head folds tools into its menu (`folded`): at 5
- * Branch, Stash, Pop, Undo and Redo, at 6 the sync tools that are not due as well.
+ * does; at 1 Fetch, Undo and Redo are icons and Find's field gives up its keys and narrows; at 2
+ * Filters, Pull, Push and Branch are icons too, Stash and Pop keep their names (their icons say the
+ * least); at 3 every one is an icon but the one that is due; at 4 that one is its icon and its count,
+ * Find its icon. Past that the head folds tools into its menu (`folded`): at 5 Branch, Stash, Pop,
+ * Undo and Redo, at 6 the sync tools that are not due and Filters as well.
  */
 export type Tier = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const LAST_TIER: Tier = 6;
 
 /** Whether a tool says its name at `tier`; `due`: it is the sync action that is due. */
-export function named(tool: Tool | 'filters' | 'find', tier: Tier, due: boolean): boolean {
+export function named(tool: Tool | 'filters', tier: Tier, due: boolean): boolean {
   if (due) return tier < 4;
   switch (tool) {
     case 'fetch':
     case 'undo':
     case 'redo':
-    case 'find':
       return tier === 0;
-    // First in the head, alone at its start: its name stays as long as the sync tools' do.
+    // Its name stays as long as the sync tools' do.
     case 'filters':
     case 'pull':
     case 'push':

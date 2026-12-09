@@ -1114,9 +1114,8 @@ describe("the graph's island", () => {
     // Nothing kept free over the first row.
     const rows = $('[data-git-rows]');
     expect([rows.style.paddingTop, rows.style.scrollPaddingTop]).toEqual(['', '']);
-    // Every tool is the head's, Filters first, then the sync ones.
+    // Every tool is the head's, the sync ones first, Filters and Find last.
     expect(all('[data-git-toolbar] [data-git-tool]').map((b) => b.dataset.gitTool)).toEqual([
-      'filters',
       'fetch',
       'pull',
       'push',
@@ -1125,6 +1124,7 @@ describe("the graph's island", () => {
       'pop',
       'undo',
       'redo',
+      'filters',
       'find',
     ]);
   });
@@ -1191,7 +1191,7 @@ describe("the graph's island", () => {
 });
 
 describe("the toolbar's Find", () => {
-  it('keeps its name while Find filters, pressed, the count in a pill over its icon', async () => {
+  it('keeps its name while Find filters, pressed, the count a figure in its field', async () => {
     await repo.needRefs();
     const find = repo.find;
     onTestFinished(() => find.close());

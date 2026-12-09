@@ -70,6 +70,8 @@ function column(checkout: PanelChat | null = null): void {
 }
 
 const crumb = () => document.querySelector<HTMLElement>('[data-git-repo-crumb]');
+/** The repository's name in the crumb, without the chip's branch. */
+const named = () => words(crumb()?.querySelector('[data-cut-text]'));
 /** The rows of the window's lists, by their paths. */
 const paths = () => all('[data-git-pane] [data-file-row]').map((row) => row.dataset.fileRow ?? '');
 
@@ -123,9 +125,12 @@ describe('the repository in the head', () => {
     await settle();
     const picker = $('[data-git-repo-crumb="picker"]');
     expect(picker.hasAttribute('data-git-repository')).toBe(true);
-    expect(words(picker)).toBe('atlas');
+    // A chip: the repository's name and its branch, no slash before it.
+    expect(words(picker)).toBe('atlas main');
+    expect(words(picker.querySelector('[data-git-repo-branch]'))).toBe('main');
+    expect(document.querySelector('[data-crumb-sep]')).toBeNull();
     expect(picker.getAttribute('data-tip')).toBe('atlas · on main');
-    // Its words only: a worktree's folder is not this.
+    // The repository's sign: a worktree's folder is not this.
     expect(picker.querySelector('svg.lucide-folder-git-2')).toBeNull();
     await click(picker);
     const rows = all('[data-overlay="menu"] [role="menuitemradio"]');
@@ -150,7 +155,7 @@ describe('the repository in the head', () => {
     show(RepoCrumb, { context: context(inWorktree) });
     await settle();
     const picker = $('[data-git-repo-crumb="picker"]');
-    expect(words(picker)).toBe('git-hunks');
+    expect(words(picker)).toBe('git-hunks task/git-hunks');
     expect(picker.querySelector('svg.lucide-folder-git-2')).not.toBeNull();
   });
 
@@ -160,9 +165,9 @@ describe('the repository in the head', () => {
     show(RepoCrumb, { context: context() });
     await settle();
     expect(crumb()?.dataset.gitRepoCrumb).toBe('picker');
-    expect(words(crumb())).toBe('atlas');
+    expect(words(crumb())).toBe('atlas main');
     git.showInTab(ATLAS, 'web');
-    await vi.waitFor(() => expect(words(crumb())).toBe('web'));
+    await vi.waitFor(() => expect(words(crumb())).toBe('web main'));
   });
 
   it('is the picker inside Git, the tab’s one, even with one repository: its worktrees and New worktree…', async () => {
@@ -174,7 +179,7 @@ describe('the repository in the head', () => {
     show(RepoCrumb, { context: context() });
     await settle();
     const picker = $('[data-git-repo-crumb="picker"]');
-    expect(words(picker)).toBe('atlas');
+    expect(words(picker)).toBe('atlas main');
     await click(picker);
     const rows = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
     expect(rows()).toEqual([
@@ -271,7 +276,7 @@ describe('the window’s body', () => {
     expect(git.outside(ATLAS, null)).toBe(false);
     column();
     await vi.waitFor(() => expect(paths().length).toBeGreaterThan(0));
-    expect(words(crumb())).toBe('core');
+    expect(named()).toBe('core');
     expect(crumb()?.dataset.gitRepoCrumb).toBe('picker');
   });
 
@@ -287,7 +292,7 @@ describe('the window’s body', () => {
     column();
     await vi.waitFor(() => expect(paths().some((p) => p.endsWith('hunks.rs'))).toBe(true));
     expect($('[data-git-pane]').dataset.gitPane).toBe('tab');
-    expect(words(crumb())).toBe('git-hunks');
+    expect(named()).toBe('git-hunks');
   });
 
   it('beside a chat opens a row’s file in its Diff; inside Git the diff takes the graph’s place', async () => {

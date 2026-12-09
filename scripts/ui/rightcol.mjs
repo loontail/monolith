@@ -86,14 +86,14 @@ async function noOldRow(page) {
     0,
   );
 }
-/** The Changes head: its title, its crumb's form and words, and its actions. */
+/** The Changes head: its title, its crumb's form and repository's name, and its actions. */
 async function changesHead(page) {
   const head = page.locator('aside[data-panel="changes"] [data-measure="panel-header"]');
   const crumb = head.locator('[data-git-repo-crumb]');
   return {
     title: (await head.locator('[data-panel-title]').innerText()).trim(),
     crumb: (await crumb.count()) ? await crumb.getAttribute('data-git-repo-crumb') : null,
-    repo: (await crumb.count()) ? (await crumb.innerText()).trim() : null,
+    repo: (await crumb.count()) ? (await crumb.locator('[data-cut-text]').first().innerText()).trim() : null,
     open: await head.locator('[data-git-panel-open]').count(),
     more: await head.locator('[data-git-panel-more]').count(),
   };
@@ -120,7 +120,8 @@ export const scenes = {
     await tools.shot('rc-chat-changes-2480');
     await sized(page, tools, 1440, 900);
   }),
-  // Several repositories: the crumb is a picker over the menu of repositories, under it at its left.
+  // Several repositories: the crumb is a picker over the menu of repositories, under it, its left edge
+  // 8 px left of the chip's (the chip's own 8 of side).
   ...both('rc-chat-repos', `${CHAT},panel:changes,git-repos`, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await chatOpened(page);
@@ -134,7 +135,7 @@ export const scenes = {
     // At its left as far as the window lets it: near the window's edge it moves in, 8 px from it.
     const room = page.viewportSize().width - 8;
     same('under it, 6 px down', Math.round(under.y - crumb.y - crumb.height), 6);
-    same('at its left, inside the window', Math.round(Math.min(crumb.x, room - under.width) - under.x), 0);
+    same('at its left, inside the window', Math.round(Math.min(crumb.x - 8, room - under.width) - under.x), 0);
     same('340 wide', Math.round(under.width), 340);
     same('a row a repository', (await page.getByRole('menuitemradio').count()) > 1, true);
     await tools.shot('rc-chat-repos-menu');
@@ -213,13 +214,14 @@ export const scenes = {
   // ---- Git ----
 
   // Git with the column on Changes, the standard four where a chat has them and nothing of Git's own
-  // in the frame row (Commit details opens from the graph). The head: "Changes / atlas ⋯", plain, no ↗.
+  // in the frame row (Commit details opens from the graph). The head: "Changes", the tab's repository
+  // picker, ⋯, no ↗.
   ...both('rc-git-changes', GIT, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await gitOpened(page);
     same('the column', [await pane(page), await lit(page)], ['changes', ['changes']]);
     same('the buttons', await buttons(page), ['agents', 'changes', 'files', 'context']);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 0, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 0, more: 1 });
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
     same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
