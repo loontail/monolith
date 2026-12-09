@@ -1,5 +1,46 @@
 // Where menus and popovers stand, and what the overlay registry knows of them.
 
+/**
+ * What a panel hangs from, measured as it stands without the press that shrinks it into itself
+ * (lib/pressLight.ts, a scale about its middle): a panel opened on a press never follows that press
+ * as it goes in and comes back. Its element is kept for the scrollers the panel follows. Gone from
+ * the page or not drawn (a row its list let go of as it scrolled, a trigger hidden), it stands where
+ * it was last measured, as the floating layer keeps an element's place.
+ */
+export function steadyAnchor(el: HTMLElement): {
+  getBoundingClientRect(): DOMRect;
+  contextElement: HTMLElement;
+} {
+  let last: DOMRect | null = null;
+  return {
+    contextElement: el,
+    getBoundingClientRect() {
+      if (last && (!el.isConnected || el.getClientRects().length === 0)) return last;
+      last = unpressed(el);
+      return last;
+    },
+  };
+}
+
+/** `el`'s box without the scale it has now, mid-press too: undone about its middle. */
+function unpressed(el: HTMLElement): DOMRect {
+  const box = el.getBoundingClientRect();
+  const scale = Number.parseFloat(getComputedStyle(el).scale);
+  if (!(scale > 0) || scale === 1) return box;
+  // To the fraction of a px (offsetWidth would round its size to whole px), on the layout's own grid,
+  // 1/64 of a device pixel in Chromium (WebKit's 1/64 of a CSS px falls on it too): undone frame by
+  // frame, the box would wobble across a pixel's edge by a float's error, and the panel with it.
+  const unit = 64 * (window.devicePixelRatio || 1);
+  const grid = (v: number): number => Math.round(v * unit) / unit;
+  const [width, height] = [grid(box.width / scale), grid(box.height / scale)];
+  return new DOMRect(
+    grid(box.x + (box.width - width) / 2),
+    grid(box.y + (box.height - height) / 2),
+    width,
+    height,
+  );
+}
+
 /** They keep this far from the window's edge, px. */
 export const WINDOW_GAP = 8;
 

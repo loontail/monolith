@@ -7,6 +7,7 @@
   let { open = $bindable(false), children }: PopoverRootProps = $props();
 
   let back: readonly HTMLElement[] = [];
+  let trigger = $state<HTMLElement | null>(null);
 
   // Before its content is there: a field in it takes the focus as soon as it is.
   $effect.pre(() => {
@@ -21,6 +22,12 @@
     close: () => (open = false),
     get back() {
       return back;
+    },
+    get trigger() {
+      return trigger;
+    },
+    set trigger(el) {
+      trigger = el;
     },
   });
 </script>

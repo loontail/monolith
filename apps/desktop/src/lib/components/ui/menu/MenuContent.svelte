@@ -7,7 +7,7 @@
   import { otherPress } from '../other-press';
   import type { MenuContentProps } from '../types';
   import { instantMenus, menuPanel } from './look';
-  import { heightOfPicks, PANEL_RADIUS, WINDOW_GAP } from './place';
+  import { heightOfPicks, PANEL_RADIUS, steadyAnchor, WINDOW_GAP } from './place';
   import { menuAround } from './state';
   import { typeahead } from './typeahead';
 
@@ -27,13 +27,16 @@
   }: MenuContentProps = $props();
 
   const menu = menuAround('Content');
-  // A point to open at, as the floating layer measures an element, or a box; else at its trigger.
+  // A point to open at, as the floating layer measures an element, or a box; else at its trigger, as
+  // it stands without its press.
   let anchor = $derived(
     at
       ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }
       : over
         ? { getBoundingClientRect: over }
-        : undefined,
+        : menu.trigger
+          ? steadyAnchor(menu.trigger)
+          : undefined,
   );
   const find = typeahead();
   const drawnIn = layerPlace();

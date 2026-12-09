@@ -8,15 +8,16 @@
 // step more, pressed (a faint veil under the press's shade) a step down from under the pointer, the
 // words 4.5:1 on each.
 // `rows-press` (`-light` in Fog) presses rows, tabs and glass buttons with the mouse and pulls each
-// toward its sides: held, a layer of its own, gone into itself by the scale its size asks for within
-// its own box, the same however it is pulled, no light on it, back past the cancel distance, and
-// nothing written on its transform (lib/pressLight.ts). `rows-press-frames` (`-light` in Fog) holds
-// the page's clocks and draws a press frame by frame (a side bar row, a tab, a Git tool, the Commit
-// button; the keys on the Git tool and a tab): its colours in the frame it is pressed in, in by its
-// scale in 70 ms, back in 180 ms and never past its size, a layer of its own till then; with less
-// motion its colours alone. `rows-pick` (`-light` in Fog) clicks a chat of the side bar and a tab and
-// reads the page's frames: what the click chose is chosen whole at once, what was chosen before goes
-// within about 100 ms, and the two never dip together.
+// toward its sides: held, its press under way and never a layer of its own, gone into itself by the
+// scale its size asks for within its own box, the same however it is pulled, no light on it, back past
+// the cancel distance, and nothing written on its transform (lib/pressLight.ts); on Windows turned by
+// a hair at rest and pressed alike (theme.css). `rows-press-frames` (`-light` in Fog) holds the
+// page's clocks and draws a press frame by frame (a side bar row, a tab, a Git tool, the Commit button;
+// the keys on the Git tool and a tab): its colours in the frame it is pressed in, in by its scale in
+// 70 ms, back in 180 ms and never past its size, its press under way till then and never a layer of
+// its own; with less motion its colours alone. `rows-pick` (`-light` in Fog) clicks a chat of the
+// side bar and a tab and reads the page's frames: what the click chose is chosen whole at once, what
+// was chosen before goes within about 100 ms, and the two never dip together.
 
 import { writeFile } from 'node:fs/promises';
 import { checked, openRefs, pause } from './lib.mjs';
@@ -270,9 +271,10 @@ const PLACES = {
 
 /**
  * What a press holds and how it is drawn (lib/pressLight.ts), read in the page: `data-held`,
- * `data-held-off` and `data-press-layer`, the scale it is drawn at and the one the press asked for
- * (`--press-s`), whether it is a layer of its own, whether a light is on it, its box as drawn and as
- * laid out, its colours (its own and its `::before`'s), and what was written on its transform.
+ * `data-held-off` and `data-press-in`, the scale it is drawn at and the one the press asked for
+ * (`--press-depth`), its turn, whether it is a layer of its own, whether a light is on it, its box as
+ * drawn and as laid out, its colours (its own and its `::before`'s), and what was written on its
+ * transform.
  */
 const held = (page, selector, nth) =>
   page
@@ -312,11 +314,12 @@ const held = (page, selector, nth) =>
       return {
         held: el.hasAttribute('data-held'),
         off: el.hasAttribute('data-held-off'),
-        layer: el.hasAttribute('data-press-layer'),
-        asked: Number(el.style.getPropertyValue('--press-s') || 1),
+        pressIn: el.hasAttribute('data-press-in'),
+        asked: Number(el.style.getPropertyValue('--press-depth') || 1),
         scale: own.scale === 'none' ? 1 : Number(own.scale.split(' ')[0]),
+        turn: own.rotate,
         willChange: own.willChange,
-        written: ['transform', 'scale', 'translate'].map((p) => el.style.getPropertyValue(p)).join(''),
+        written: ['transform', 'scale', 'translate', 'rotate'].map((p) => el.style.getPropertyValue(p)).join(''),
         lit: lit(own) || lit(before),
         glow: Math.max(
           ...[own, before].map((s) => alpha(s.getPropertyValue('--press-glow').trim())),
@@ -326,6 +329,9 @@ const held = (page, selector, nth) =>
         size: [el.offsetWidth, el.offsetHeight],
       };
     });
+
+/** How far a plate is turned on Windows, where it always is (theme.css). */
+const TURN = '0.0001deg';
 
 /** The scale a press asks for on a plate laid out `size` large: its long side 1.5 px in at each end,
  * never more than four hundredths of it (lib/pressLight.ts `scaleOf`). */
@@ -357,11 +363,12 @@ const PRESSES = {
 };
 
 /**
- * A press held and pulled toward each side within the cancel distance: held and a layer of its own
- * (`will-change: transform`), drawn into itself by the scale its size asks for, within its own box,
- * the same however it is pulled (nothing reaches toward the pointer), no light on it; past the cancel
- * distance it goes back to its size; let go, a moment later it is held no more, no layer of its own,
- * at its size; nothing is ever written on its transform. Each held one is captured pulled down
+ * A press held and pulled toward each side within the cancel distance: held, its press under way and
+ * never a layer of its own, drawn into itself by the scale its size asks for, within its own box, the
+ * same however it is pulled (nothing reaches toward the pointer), no light on it; past the cancel
+ * distance it goes back to its size; let go, a moment later it is held no more, at its size; on
+ * Windows turned by a hair (`TURN`) at rest and pressed alike; nothing is ever written on its
+ * transform. Each held one is captured pulled down
  * (`<scene>-<what>.png`) and along its row (`-side`).
  */
 const press = (name, light) =>
@@ -369,6 +376,7 @@ const press = (name, light) =>
     await resize(1440, 900);
     const failed = [];
     const inside = (x, y) => [Math.min(1439, Math.max(1, x)), Math.min(899, Math.max(1, y))];
+    const turn = (await page.evaluate(() => document.documentElement.dataset.os)) === 'windows' ? TURN : 'none';
     for (const [what, [flags, among, at, ways]] of Object.entries(PRESSES)) {
       await open(page, flags, light, GLOWS.orchid);
       const count = await page.locator(among).count();
@@ -414,7 +422,7 @@ const press = (name, light) =>
           await pause(page, 300);
           const down = await held(page, selector, nth);
           if (!down.held) throw new Error('not held when pressed');
-          if (!down.layer || down.willChange !== 'transform') throw new Error('no layer of its own when pressed');
+          if (!down.pressIn) throw new Error('its press not under way when pressed');
           if (down.lit || down.glow > 0) throw new Error('lit when pressed');
           if (Math.abs(down.asked - scale) > 0.0002 || Math.abs(down.scale - scale) > 0.0002)
             throw new Error(`drawn at ${down.scale} (asked ${down.asked}), not ${scale.toFixed(4)} for its size`);
@@ -450,10 +458,13 @@ const press = (name, light) =>
           await page.mouse.up();
           await pause(page, 500);
           const after = await held(page, selector, nth);
-          if (after.held || after.layer || after.willChange !== 'auto' || after.scale !== 1)
+          if (after.held || after.pressIn || after.scale !== 1)
             throw new Error(`still pressed a moment after it was let go: ${JSON.stringify(after)}`);
           if ([rest, down, away, after].some((f) => f.written !== ''))
             throw new Error('a transform was written on it');
+          if ([rest, down, away, after].some((f) => f.willChange !== 'auto')) throw new Error('a layer of its own');
+          if ([rest, down, away, after].some((f) => f.turn !== turn))
+            throw new Error(`turned ${[rest, down, away, after].map((f) => f.turn).join(', ')}, not ${turn}`);
         }
       } catch (e) {
         failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -465,8 +476,8 @@ const press = (name, light) =>
 
 /**
  * The page's clocks held: its frames (`requestAnimationFrame`, `performance.now`), its timers
- * (`setTimeout`, which hold a quick press its least time and keep a plate let go a layer of its own
- * till it is back) and its CSS transitions (a press going in and back, its colours, what is chosen)
+ * (`setTimeout`, which hold a quick press its least time and keep a plate let go pressed till it is
+ * back) and its CSS transitions (a press going in and back, its colours, what is chosen)
  * move only by `window.__step(ms)`, in frames of 60 a second; `window.__at()` says that what the next
  * input starts starts now.
  */
@@ -609,8 +620,8 @@ const STEPS = {
  * with `--scale=2` for the look of its words). Its press's colours come in the frame it is pressed in,
  * and the light under the pointer goes out then, to come back as it is let go; it goes into itself in
  * 70 ms, by the scale its size asks for, never past it, within its own box, the same dragged; let go
- * it is back in 180 ms without going past its size, and a layer of its own from the press till it is
- * back (its words drawn once). The keys: Space held on the Git tool goes in and comes back as it is
+ * it is back in 180 ms without going past its size, its press under way till then and never a layer
+ * of its own. The keys: Space held on the Git tool goes in and comes back as it is
  * let go, Enter on a tab goes in for the least time (`<scene>-<what>-keys.png`). With less motion the
  * colours alone answer.
  */
@@ -665,11 +676,11 @@ const frames = (name, light) =>
         const rest = facts.hover;
         const s = scaleFor(rest.size);
         check(facts, [
-          ['hover', (f) => (f.held || f.layer ? 'pressed before it is' : null)],
+          ['hover', (f) => (f.held || f.pressIn ? 'pressed before it is' : null)],
           // The light under the pointer: there before the press, out the frame it is pressed in, back as it is let go.
           ['hover', (f) => (!(f.glow > 0) ? 'no light under the pointer' : null)],
           ['down 0', (f) => (f.glow > 0 ? 'its light stays as it is pressed' : null)],
-          ['down 0', (f) => (!f.held || !f.layer ? 'not held, or no layer of its own' : null)],
+          ['down 0', (f) => (!f.held || !f.pressIn ? 'not held, or its press not under way' : null)],
           // Its colours in the frame it is pressed in: as they stand once it is held.
           ['down 0', (f, all) => (f.paint !== all['down 120'].paint ? 'its colours come over time' : null)],
           ['down 0', (f) => (f.paint === rest.paint ? 'its colours do not change pressed' : null)],
@@ -680,8 +691,8 @@ const frames = (name, light) =>
           ['up 0', (f) => (f.held ? 'held as it is let go' : null)],
           ['up 60', (f) => (!(f.scale > s && f.scale < 1) ? `not on its way back: ${f.scale}` : null)],
           ['up 180', (f) => (!near(f.scale, 1) ? `not back in 180 ms: ${f.scale}` : null)],
-          ['up 180', (f) => (!f.layer ? 'no layer of its own on its way back' : null)],
-          ['up 400', (f) => (f.layer || f.willChange !== 'auto' ? 'still a layer of its own' : null)],
+          ['up 180', (f) => (!f.pressIn ? 'its press over before it is back' : null)],
+          ['up 400', (f) => (f.pressIn ? 'its press still under way' : null)],
           ['up 400', (f) => (!(f.glow > 0) ? 'its light under the pointer does not come back' : null)],
         ]);
         for (const [step, f] of Object.entries(facts)) {
@@ -689,6 +700,7 @@ const frames = (name, light) =>
           if (f.scale < s - 0.0005 || f.scale > 1) throw new Error(`${step}: drawn at ${f.scale}, past ${s.toFixed(4)} or 1`);
           if (f.held && f.lit) throw new Error(`${step}: lit while it is held`);
           if (f.written !== '') throw new Error(`${step}: a transform was written on it`);
+          if (f.willChange !== 'auto') throw new Error(`${step}: a layer of its own`);
         }
       } catch (e) {
         failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -747,7 +759,7 @@ const frames = (name, light) =>
         await writeFile(out(`${name}-${what}-keys.png`), Buffer.from(await strip(page, shots, ratio), 'base64'));
         const s = scaleFor(facts['down 0'].size);
         check(facts, [
-          ['down 0', (f) => (!f.held || !f.layer ? `${key} does not press it` : null)],
+          ['down 0', (f) => (!f.held || !f.pressIn ? `${key} does not press it` : null)],
           ['down 70', (f) => (!near(f.scale, s) ? `not in by 70 ms: ${f.scale}` : null)],
           ...(key === 'Space'
             ? [
@@ -756,14 +768,14 @@ const frames = (name, light) =>
               ]
             : []),
           ['up 180', (f) => (f.held || !near(f.scale, 1) ? `not back: ${f.scale}` : null)],
-          ['up 400', (f) => (f.layer ? 'still a layer of its own' : null)],
+          ['up 400', (f) => (f.pressIn ? 'its press still under way' : null)],
         ]);
       } catch (e) {
         failed.push(`keys, ${what}: ${String(e?.message ?? e).split('\n')[0]}`);
       } finally {
         await page.keyboard.up('Space');
       }
-    // Less motion: its colours, nothing goes in, no layer of its own.
+    // Less motion: its colours, nothing goes in.
     try {
       const [flags, find] = FRAMES['side-row'];
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -778,7 +790,7 @@ const frames = (name, light) =>
       const down = await state();
       await page.mouse.up();
       await pause(page, 60);
-      if (!down.held || down.layer || down.scale !== 1 || down.asked !== 1)
+      if (!down.held || down.pressIn || down.scale !== 1 || down.asked !== 1)
         throw new Error(`with less motion it goes in: ${JSON.stringify(down)}`);
       if (down.paint === rest.paint) throw new Error('with less motion its colours do not answer');
     } catch (e) {

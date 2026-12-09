@@ -5,7 +5,10 @@
 // window and an inactive one. Where the system asks for less transparency, the frost, the panes and
 // the scrims stand opaque and nothing blurs (tokens.css). It is always drawn but under forced
 // colours, where the system's own colours rule: `data-glass` on the root element, which AppShell
-// keeps from the start.
+// keeps from the start, with the OS the window runs on (`data-os`: `currentOs()`), for what the
+// glass draws otherwise on one of them.
+
+import { currentOs } from './platform';
 
 /** Whether the glass is drawn: always, but under forced colours. */
 export const glassLook = (forced: boolean): boolean => !forced;
@@ -16,7 +19,8 @@ export interface GlassFollow {
   stop(): void;
 }
 
-/** Keeps `data-glass` on `root` while forced colours are off (`media`: `matchMedia`, or none). */
+/** Keeps `data-glass` on `root` while forced colours are off (`media`: `matchMedia`, or none), and
+ * `data-os`. */
 export function followGlass(
   root: HTMLElement,
   media: ((query: string) => MediaQueryList) | null = typeof window === 'undefined' ||
@@ -28,10 +32,12 @@ export function followGlass(
   const apply = () => root.toggleAttribute('data-glass', glassLook(forced?.matches ?? false));
   forced?.addEventListener('change', apply);
   apply();
+  root.setAttribute('data-os', currentOs());
   return {
     stop() {
       forced?.removeEventListener('change', apply);
       root.removeAttribute('data-glass');
+      root.removeAttribute('data-os');
     },
   };
 }

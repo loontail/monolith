@@ -10,6 +10,8 @@ export interface PopoverState {
   close(): void;
   /** What had the focus before it opened. */
   readonly back: readonly HTMLElement[];
+  /** What opens it, once it is drawn: its panel hangs from where it stands without its press. */
+  trigger: HTMLElement | null;
 }
 
 const KEY = Symbol('popover');

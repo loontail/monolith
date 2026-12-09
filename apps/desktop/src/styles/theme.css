@@ -684,6 +684,11 @@
   font-size: max(12px, 0.92em);
 }
 
+/* A row over the rows after it while what it shows reaches past its foot (a Git row's names, a name
+   box's reason): under all that stands still over the rows. */
+@utility z-over {
+  z-index: 1;
+}
 @utility z-sticky {
   z-index: 10;
 }
@@ -2645,15 +2650,27 @@
 }
 
 /* What a press goes into (lib/pressLight.ts `PRESSED`: rows, tabs, the glass buttons). Held
-   (`data-held`), it shrinks into itself by the scale its size asks for (`--press-s`, one for both
-   sides) in `--motion-press-in`, and comes back in `--motion-press-out` as it is let go, dragged
-   past the cancel distance (`data-held-off`) or dragged away (`data-dragging`), never past its size;
-   its colours keep the times above (`--tint-time`). From the press till it is back it is a layer of
-   its own (`data-press-layer`): the compositor scales the picture of its words, which are never
-   drawn anew at a size between pixels. What moves on any of them is said here, every material's
-   alike: its colours, shadows and veils, the light under the pointer, a plate's sheen, the ink's
-   gloss, the veil a Git row lays under what stands over its lanes (`--row-veil`); unlayered, so no utility's list cuts the scale out of it. */
+   (`data-held`, its press under way: `data-press-in`), it shrinks into itself by the scale its size
+   asks for (`--press-depth`, one for both sides) in `--motion-press-in`, and comes back in
+   `--motion-press-out` as it is let go, dragged past the cancel distance (`data-held-off`) or
+   dragged away (`data-dragging`), never past its size; its colours keep the times above
+   (`--tint-time`). What eases is `--press-s` itself, and the plate is drawn at it where it stands, to
+   the fraction of a pixel, never in a layer of its own. On Windows a plate always stands turned by a
+   hair (`rotate`), too little to see: the engine draws a plate with no transform on the pixels its
+   place falls on, but one with any transform moved first to a whole pixel, what it holds with it, so
+   at a screen scale of 150% what a plate holds moved by a pixel as its press came and went. Turned
+   all the time it stays on those pixels, and a press only makes it smaller and larger about its
+   middle. A turn and not a scale: under a scale other than one the engine draws its words without
+   ClearType. What moves on any of them is said here, every material's alike: its colours, shadows
+   and veils, the light under the pointer, a plate's sheen, the ink's gloss, the veil a Git row lays
+   under what stands over its lanes (`--row-veil`); unlayered, so no utility's list cuts the scale out
+   of it. */
 @property --press-s {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --press-depth {
   syntax: '<number>';
   inherits: false;
   initial-value: 1;
@@ -2674,7 +2691,7 @@
   --tint-time: var(--motion-hover);
   --scale-time: var(--motion-press-out);
   transition-property:
-    scale, color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
+    --press-s, color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
     --press-glow, --sheen, --gloss, --row-veil;
   transition-duration:
     var(--scale-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time),
@@ -2719,12 +2736,27 @@
   ) {
   --tint-time: 0s;
 }
-:root[data-glass] [data-held][data-press-layer]:not([data-held-off], [data-dragging]) {
-  --scale-time: var(--motion-press-in);
-  scale: var(--press-s);
+:root[data-glass][data-os='windows']
+  :is(
+    .row-press,
+    .tab[data-tab-id],
+    .glass-plate,
+    .glass-ghost,
+    .glass-ink,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  ) {
+  rotate: 0.0001deg;
 }
-:root[data-glass] [data-press-layer] {
-  will-change: transform;
+:root[data-glass] [data-held][data-press-in]:not([data-held-off], [data-dragging]) {
+  --scale-time: var(--motion-press-in);
+  --press-s: var(--press-depth);
+}
+:root[data-glass] [data-press-in] {
+  scale: var(--press-s);
 }
 
 /* A new theme or size of the text (lib/theme.svelte.ts) is there at once: for its first frames

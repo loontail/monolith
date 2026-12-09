@@ -5,7 +5,7 @@
   import { layerPlace, setFloating } from './around';
   import { focusPressed, giveBack } from './focus';
   import { menuPanel } from './menu/look';
-  import { PANEL_RADIUS, WINDOW_GAP } from './menu/place';
+  import { PANEL_RADIUS, steadyAnchor, WINDOW_GAP } from './menu/place';
   import { otherPress } from './other-press';
   import { popoverOf } from './popover-state';
   import type { PopoverContentProps } from './types';
@@ -41,8 +41,17 @@
    * opens it. Where the focus goes into it, what it hangs from only places it.
    */
   let keep = $derived(kept !== undefined ? kept : stay ? anchor : null);
-  /** What places it: what it hangs from, else the box it opens beside, else its trigger. */
-  let place = $derived(anchor ?? (over ? { getBoundingClientRect: over } : null));
+  /** What places it: what it hangs from, else the box it opens beside, else its trigger; what it hangs
+   * from as it stands without its press. */
+  let place = $derived(
+    anchor
+      ? steadyAnchor(anchor)
+      : over
+        ? { getBoundingClientRect: over }
+        : popover.trigger
+          ? steadyAnchor(popover.trigger)
+          : null,
+  );
   let box = $derived(
     width === 'anchor' ? 'width: var(--bits-popover-anchor-width)' : width ? `width: ${width}px` : undefined,
   );

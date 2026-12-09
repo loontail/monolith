@@ -1,12 +1,13 @@
 // A press that a plate answers as glass under a finger: it goes into itself. While a row, a tab or a
 // glass button is held (`PRESSED`):
 //   - it is held (`data-held`) and shrinks into itself by its size, its long side `PRESS_PX` in on
-//     each side, never more than `PRESS_MOST` of it, one scale for both sides (`--press-s`, which
-//     styles/theme.css puts on it in `--motion-press-in` and takes off again in
+//     each side, never more than `PRESS_MOST` of it, one scale for both sides (`--press-depth`,
+//     which styles/theme.css eases its `--press-s` to in `--motion-press-in` and back from in
 //     `--motion-press-out`); its colours change at once (theme.css, `:active`), and no light comes;
-//   - from the press till it is back (`LAYER_MS` after it is let go) it is a layer of its own
-//     (`data-press-layer`, theme.css `will-change: transform`): its words are drawn once, and the
-//     compositor scales that picture, so they are never drawn anew at a size between pixels;
+//   - from the press till it is back (`BACK_MS` after it is let go) its press is under way
+//     (`data-press-in`) and theme.css draws it at its scale where it stands, never in a layer of its
+//     own; on Windows every plate stands turned by a hair (theme.css), so what it holds stays on its
+//     pixels and only grows smaller and larger about its middle;
 //   - dragged further away than the cancel distance it goes back (`data-held-off`; let go there it
 //     does not click, as nowhere off it); back within it, the press comes back.
 // A press shorter than `PRESS_MS` is held that long, so a quick click shows it whole. A press of the
@@ -96,8 +97,8 @@ export const scaleOf = ({ width, height }: Pick<Box, 'width' | 'height'>): numbe
 /** The least time a plate is held, ms: a quick click shows its press whole, as long as it takes to
  * go in. */
 export const PRESS_MS = PRESS_IN_MS;
-/** How long a plate let go stays a layer of its own, ms: its way back and a few frames. */
-export const LAYER_MS = PRESS_OUT_MS + 70;
+/** How long a plate let go keeps its press's scale, ms: its way back and a few frames. */
+export const BACK_MS = PRESS_OUT_MS + 70;
 /** How long the light under the pointer takes to go once the pointer leaves its plate, ms (the
  * hover's time, `--motion-hover`, and a little). */
 export const LIT_MS = 160;
@@ -137,8 +138,8 @@ const OFF = ':disabled, [aria-disabled="true"], [data-why], [data-dragging]';
 export const HELD_ATTRIBUTE = 'data-held';
 /** On what is held while the pointer is past the cancel distance. */
 export const HELD_OFF_ATTRIBUTE = 'data-held-off';
-/** On what is a layer of its own, from its press till it is back (`LAYER_MS` after). */
-export const LAYER_ATTRIBUTE = 'data-press-layer';
+/** On what is pressed, from its press till it is back (`BACK_MS` after). */
+export const PRESS_IN_ATTRIBUTE = 'data-press-in';
 /** On a plate lit under the pointer, till its light has gone. */
 export const LIT_ATTRIBUTE = 'data-lit';
 /** What the keys press, its focus on it: Space a button, Enter a link too. */
@@ -252,11 +253,11 @@ export function followPress(
     );
   }
 
-  /** Its way back is over: it is no layer of its own, and has no scale to take. */
+  /** Its way back is over. */
   function settle(el: HTMLElement): void {
     unwait(el);
-    el.removeAttribute(LAYER_ATTRIBUTE);
-    el.style.removeProperty('--press-s');
+    el.removeAttribute(PRESS_IN_ATTRIBUTE);
+    el.style.removeProperty('--press-depth');
   }
 
   /** What a press wrote on `el` goes at once. */
@@ -266,11 +267,11 @@ export function followPress(
     settle(el);
   }
 
-  /** Its press is over: it goes back, and is a layer of its own till it is back. */
+  /** Its press is over: it goes back, and keeps its scale till it is back. */
   function release(el: HTMLElement): void {
     el.removeAttribute(HELD_ATTRIBUTE);
     el.removeAttribute(HELD_OFF_ATTRIBUTE);
-    if (el.hasAttribute(LAYER_ATTRIBUTE)) wait(el, LAYER_MS, () => settle(el));
+    if (el.hasAttribute(PRESS_IN_ATTRIBUTE)) wait(el, BACK_MS, () => settle(el));
     else unwait(el);
   }
 
@@ -282,8 +283,8 @@ export function followPress(
     if (less?.matches ?? false) settle(el);
     else {
       // How far in it goes: the scale theme.css puts on it while it is held.
-      el.style.setProperty('--press-s', scaleOf(sizeOf(el, box)).toFixed(4));
-      el.setAttribute(LAYER_ATTRIBUTE, '');
+      el.style.setProperty('--press-depth', scaleOf(sizeOf(el, box)).toFixed(4));
+      el.setAttribute(PRESS_IN_ATTRIBUTE, '');
     }
     el.removeAttribute(HELD_OFF_ATTRIBUTE);
     el.setAttribute(HELD_ATTRIBUTE, '');
