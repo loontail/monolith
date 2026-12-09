@@ -2353,11 +2353,12 @@
     }
   }
 }
-/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) refine
-   the frost they are (with `frost`): thinner and clamped harder, lit from the top and a shade deeper
-   at the foot (`--pop`, `--pop-filter`, `--pop-paint`), its rim and its shadow (`--pop-rim`,
-   `--pop-drop`). Through the hole in a live page it is the card, as the frost is; under more
-   contrast or reduced transparency it is the frost, which is the card there and blurs nothing. */
+/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) are a
+   plate nearly solid over the frost they are (with `frost`): the card at 96 or 97 %, the little that
+   shows through blurred (`--pop`, `--pop-filter`), a soft light from its top to its foot
+   (`--pop-paint`), its rim and a shadow deeper than a plate's (`--pop-rim`, `--pop-drop`). Through
+   the hole in a live page it is the card, as the frost is; under more contrast or reduced
+   transparency it is the frost, which is the card there and blurs nothing. */
 @utility frost-pop {
   :root[data-glass] &.frost {
     box-shadow: var(--pop-rim), var(--pop-drop);
