@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Git head's Filters: a tool that opens the refs of the checkout on screen as popovers, one in
-  // another. The first, under the tool (its left edge under the tool's at the head's start, its right
-  // edge under it at its end), 240 wide, holds a row for each of their groups (local and remote
+  // another. The first, under the tool (its left edge under the tool's, or its right edge where it
+  // would pass the head's end), 240 wide, holds a row for each of their groups (local and remote
   // branches, pull requests, worktrees, stashes and tags), its icon, its name, how many it holds and
   // the chevron of a next step, and, while branches are in Solo or hidden, Show all. A row opens
   // that group's list in a popover beside it (`RefsList` `only`: its filter and +, its rows with their
@@ -33,16 +33,28 @@
     words: boolean;
     /** No room for the tool: the popover hangs from this, the head's ⋯. */
     folded?: HTMLElement | null;
-    /** Which edge of the popover stands under the tool's: its start at the head's start. */
-    align?: 'start' | 'end';
   }
 
-  let { projectId, repo, words, folded = null, align = 'end' }: Props = $props();
+  let { projectId, repo, words, folded = null }: Props = $props();
   const t = i18n.t;
 
   let tool = $state<HTMLButtonElement | null>(null);
   let button = $derived(folded ?? tool);
   let open = $derived(gitUi.refs === repo.id);
+  /** Px the first popover is wide. */
+  const WIDTH = 240;
+  /**
+   * Which edge of the popover stands under the button's, read as it opens: its left edge, unless its
+   * width would pass the head's end (Filters stands at the head's end), then its right edge.
+   */
+  let align = $derived.by<'start' | 'end'>(() => {
+    if (!open || !button) return 'start';
+    const head = button.closest<HTMLElement>('[data-git-toolbar]');
+    if (!head) return 'start';
+    return button.getBoundingClientRect().left + WIDTH <= head.getBoundingClientRect().right
+      ? 'start'
+      : 'end';
+  });
   /** The branches in Solo, or hidden. */
   let focused = $derived(repo.focus?.names.length ?? 0);
 
@@ -191,7 +203,7 @@
     }
   >
     <Popover.Content
-      width={240}
+      width={WIDTH}
       anchor={button}
       keep={button}
       {align}
