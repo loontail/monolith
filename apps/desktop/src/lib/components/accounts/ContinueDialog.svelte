@@ -233,7 +233,7 @@
         {#each lines as line (line.key)}
           {#if line.amber}
             <li
-              class="flex items-start gap-[11px] rounded-md border border-line bg-attention-soft px-3.5 py-[11px]"
+              class="flex items-start gap-icon rounded-md border border-line bg-attention-soft px-pop py-[11px]"
               data-continue-line={line.key}
             >
               <TriangleAlert size={16} class="mt-0.5 shrink-0 text-attention" />
@@ -243,7 +243,7 @@
               </span>
             </li>
           {:else}
-            <li class="flex items-start gap-[11px] px-3.5 text-muted" data-continue-line={line.key}>
+            <li class="flex items-start gap-icon px-pop text-muted" data-continue-line={line.key}>
               {#if line.key === 'resent'}
                 <RefreshCw size={14} class="mt-[3px] shrink-0" />
               {:else}

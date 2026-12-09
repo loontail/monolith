@@ -141,7 +141,7 @@
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions (Esc of whatever is inside) -->
       <div
-        class={['flex min-h-0 flex-1 flex-col', log && 'pt-[44px]']}
+        class={['flex min-h-0 flex-1 flex-col', log && 'pt-bar']}
         style:--head-room={log ? `${band}px` : undefined}
         data-pane={log || undefined}
         {onkeydown}
