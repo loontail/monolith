@@ -14,7 +14,11 @@
 // keys on a plate that has the focus does the same: Space held, Enter for that least time. Dragged
 // (`data-dragging`: a tab along its strip; a file or a chat taken away), its press ends. With less
 // motion nothing shrinks: its colours alone answer. Under forced colours, where no glass is drawn,
-// nothing happens. A press asks for no frame and writes nothing but its marks and its scale.
+// nothing happens. A press writes nothing but its marks and its scale. Its scale eases on the page's
+// own thread (theme.css), so a press whose page was too busy to draw (a view coming on screen after
+// the tab or the chat the press chose) would come late, after that work, as a plate that jumps in
+// and out again: while a press is under way each frame says it came (`watch`), and one that comes
+// `STALL_MS` or more after the last drops the presses it hid (`stalled`) rather than show them late.
 //
 // Under the pointer a plate takes a faint light where the pointer is (`data-lit`, theme.css
 // `--press-lit`), which follows it on a quick spring (`--press-x`, `--press-y`, px from the plate's
@@ -102,6 +106,9 @@ export const BACK_MS = PRESS_OUT_MS + 70;
 /** How long the light under the pointer takes to go once the pointer leaves its plate, ms (the
  * hover's time, `--motion-hover`, and a little). */
 export const LIT_MS = 160;
+/** A frame that comes this long or longer after the last one, ms: the page was too busy to draw
+ * meanwhile (three frames at 60 Hz). */
+export const STALL_MS = 50;
 
 /** How far round the light on a plate of `box`'s size is, px (theme.css `--press-r`, from
  * `--press-round`): the kind's, or a little more than the plate's longer side on a small one, so the
@@ -231,6 +238,9 @@ export function followPress(
   let hovered: Lit | null = null;
   let frame = 0;
   let last = 0;
+  /** The frame that watches a press's frames come, and when the last one came. */
+  let beat = 0;
+  let beaten = 0;
 
   // ---- The press ----
 
@@ -285,10 +295,39 @@ export function followPress(
       // How far in it goes: the scale theme.css puts on it while it is held.
       el.style.setProperty('--press-depth', scaleOf(sizeOf(el, box)).toFixed(4));
       el.setAttribute(PRESS_IN_ATTRIBUTE, '');
+      watch();
     }
     el.removeAttribute(HELD_OFF_ATTRIBUTE);
     el.setAttribute(HELD_ATTRIBUTE, '');
     held = { el, box, cancel: kindOf(el).cancel, at: win.performance.now(), keyed, off: false };
+  }
+
+  // ---- Its frames ----
+
+  /** Watches the frames come while a press is under way, from now. */
+  function watch(): void {
+    if (beat !== 0) return;
+    beaten = win.performance.now();
+    beat = win.requestAnimationFrame(onbeat);
+  }
+
+  function onbeat(now: number): void {
+    beat = 0;
+    const since = beaten;
+    beaten = now;
+    if (now - since >= STALL_MS) stalled(since);
+    if (held?.el.hasAttribute(PRESS_IN_ATTRIBUTE) || waits.size > 0) beat = win.requestAnimationFrame(onbeat);
+  }
+
+  /**
+   * No frame came since `since`: the page was busy (what a press chose comes on screen), so what a
+   * press should have shown meanwhile never was. Shown now, after that work, it would be a plate
+   * that jumps in and out again: one let go goes back at once, and one held whose way in fell into
+   * that time stays as it is till it is let go. One held that was in before stays in.
+   */
+  function stalled(since: number): void {
+    for (const el of [...waits.keys()]) drop(el);
+    if (held && held.at + PRESS_MS > since) settle(held.el);
   }
 
   /** Lets go of what is held: at once past the cancel distance, where it went back already; else
@@ -490,6 +529,8 @@ export function followPress(
     doc.removeEventListener('scroll', onscroll, capture);
     if (frame !== 0) win.cancelAnimationFrame(frame);
     frame = 0;
+    if (beat !== 0) win.cancelAnimationFrame(beat);
+    beat = 0;
     const pressed = new Set([...waits.keys(), ...(held ? [held.el] : [])]);
     held = null;
     for (const el of pressed) drop(el);
