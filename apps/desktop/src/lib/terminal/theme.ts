@@ -5,12 +5,13 @@
 import type { ITerminalOptions } from '@xterm/xterm';
 import { codeMetrics, terminalTheme } from '$lib/palette';
 import { codeFamily, lookNow } from '$lib/theme.svelte';
+import { TERMINAL_LEADING } from '$lib/typography';
 
 /** Lines kept above the screen (memory is bounded by this). */
 export const SCROLLBACK = 10_000;
 
 /** What follows the app's look. */
-export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
+export function terminalLook(): Required<Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'>> {
   const { theme, textSize, codeFont } = lookNow();
   return {
     theme: terminalTheme(theme),
@@ -20,7 +21,7 @@ export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 
 }
 
 export const TERMINAL_OPTIONS: ITerminalOptions = {
-  lineHeight: 1.2,
+  lineHeight: TERMINAL_LEADING,
   scrollback: SCROLLBACK,
   cursorBlink: true,
   cursorStyle: 'block',

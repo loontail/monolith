@@ -10,17 +10,18 @@
   background: var(--side);
   user-select: none;
 }
-/* 12px of padding inside a console's frame (FitAddon subtracts the .xterm padding). */
+/* 12 px of padding inside a console's frame (FitAddon subtracts the .xterm padding). */
 .monolith-terminal .xterm {
   height: 100%;
-  padding: 12px;
+  padding: calc(var(--spacing) * 3);
   box-sizing: border-box;
   font-variant-ligatures: none;
 }
-/* The terminal panel: 16px left and right of the text, the prompt under the first tab's name; on
-   the right the scroll bar is in them. `PANEL_INSET` (lib/terminal/theme.ts) counts the same. */
+/* The terminal panel: a panel's 16 px left and right of the text, the prompt under the first tab's
+   name; on the right the scroll bar is in them. `PANEL_INSET` (lib/terminal/theme.ts) counts the
+   same. */
 [data-terminal-panel] .monolith-terminal .xterm {
-  padding: 0 8px 0 16px;
+  padding: 0 calc(var(--spacing) * 2) 0 var(--space-panel);
 }
 .monolith-terminal .xterm-viewport {
   background-color: var(--side) !important;
@@ -35,7 +36,7 @@
    end is never under it. Nothing is marked on it. */
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background-clip: padding-box !important;
 }
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
@@ -48,13 +49,13 @@
 
 /* Compare: the arrows that take a change from the disk stand between the two editors. CodeMirror
    places each at its chunk's first line, measured from the top of the text, which lies under the
-   content's padding of 10px (editor/theme.ts); an arrow is a line high, with room for its ring.
+   content's padding of 10 px (editor/theme.ts); an arrow is a line high, with room for its ring.
    Over CodeMirror's own rule, which comes later and sets `font: inherit`. */
 .cm-mergeView .cm-merge-revert button {
-  margin-top: 10px;
+  margin-top: calc(var(--spacing) * 2.5);
   height: var(--lh-code);
   line-height: var(--lh-code);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   color: var(--fg-muted);
 }
 .cm-merge-revert button:hover {

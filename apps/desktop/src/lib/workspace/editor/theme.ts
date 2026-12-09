@@ -64,7 +64,7 @@ export const appHighlight = HighlightStyle.define([
   { tag: [tags.inserted], class: 'syn-addition' },
   { tag: [tags.deleted, tags.invalid], class: 'syn-deletion' },
   { tag: tags.emphasis, fontStyle: 'italic' },
-  { tag: tags.strong, fontWeight: '600' },
+  { tag: tags.strong, fontWeight: 'var(--weight-semibold)' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
 ]);
 
@@ -139,7 +139,7 @@ const textLook = EditorView.theme({
     fontSize: 'var(--fs-code)',
   },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--lh-code)' },
+  '.cm-scroller': { fontFamily: 'var(--code-font)', lineHeight: 'var(--lh-code)' },
   '.cm-content': { caretColor: 'var(--fg)', padding: '10px 0', fontVariantLigatures: 'none' },
   '.cm-line': { padding: `0 ${EDGE_PX}px 0 0` },
   // A border's width snaps to whole device pixels (a 1.5 px one draws 1 px at 100 %): the caret is
@@ -244,7 +244,7 @@ export const editorTheme = EditorView.theme({
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
     padding: '2px 8px',
     borderRadius: '3px',
-    fontFamily: 'var(--font-mono)',
+    fontFamily: 'var(--code-font)',
     cursor: 'default',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li + li': { marginTop: '2px' },
@@ -273,7 +273,7 @@ export const editorTheme = EditorView.theme({
   '.cm-dialog': {
     padding: `6px 38px 6px ${EDGE_PX}px`,
     fontSize: SMALL,
-    fontFamily: 'var(--font-sans)',
+    fontFamily: 'var(--ui-font)',
   },
   '.cm-dialog label': { fontSize: SMALL, color: 'var(--fg-muted)' },
   [closeMark()]: {
@@ -285,7 +285,7 @@ export const editorTheme = EditorView.theme({
     backgroundColor: 'transparent',
     color: 'var(--fg-muted)',
     fontSize: '16px',
-    lineHeight: '1',
+    lineHeight: 'var(--lh-none)',
   },
   [closeMark(':hover')]: { backgroundColor: 'var(--hover)', color: 'var(--fg)' },
   [closeMark(':active')]: { backgroundColor: 'var(--pressed)' },
@@ -343,7 +343,7 @@ export const compareTheme = EditorView.theme({
   '.cm-collapsedLines': {
     background: 'var(--hover)',
     color: 'var(--fg-muted)',
-    fontFamily: 'var(--font-sans)',
+    fontFamily: 'var(--ui-font)',
     fontSize: 'var(--fs-caption)',
     cursor: 'default',
   },

@@ -467,7 +467,7 @@ const SMALL = 'var(--fs-caption)';
 
 const theme = EditorView.theme({
   '.cm-lsp-hover': { padding: '0' },
-  '.cm-lsp-hover .md': { fontFamily: 'var(--font-sans)' },
+  '.cm-lsp-hover .md': { fontFamily: 'var(--ui-font)' },
   '.cm-lsp-hover pre': { maxWidth: '540px', overflowX: 'auto' },
   '.cm-lintRange-error, .cm-lintRange-warning, .cm-lintRange-info, .cm-lintRange-hint': {
     backgroundImage: 'none',
@@ -497,7 +497,7 @@ const theme = EditorView.theme({
   '.cm-lintPoint:after': { borderBottomColor: 'var(--error-text)' },
   '.cm-lintPoint-warning:after': { borderBottomColor: 'var(--attention-text)' },
   '.cm-lintPoint-info:after, .cm-lintPoint-hint:after': { borderBottomColor: 'var(--fg-faint)' },
-  '.cm-tooltip-lint': { padding: '2px 0', fontSize: SMALL, fontFamily: 'var(--font-sans)' },
+  '.cm-tooltip-lint': { padding: '2px 0', fontSize: SMALL, fontFamily: 'var(--ui-font)' },
   '.cm-diagnosticSource': { fontSize: SMALL, color: 'var(--fg-muted)', opacity: '1' },
   '.cm-diagnosticAction': {
     backgroundColor: 'var(--selected-ground)',
@@ -512,7 +512,7 @@ const theme = EditorView.theme({
   '.cm-diagnostic-error': { borderLeftColor: 'var(--error-fill)' },
   '.cm-diagnostic-warning': { borderLeftColor: 'var(--attention-fill)' },
   '.cm-diagnostic-info, .cm-diagnostic-hint': { borderLeftColor: 'var(--fg-faint)' },
-  '.cm-lsp-signature-tooltip': { fontFamily: 'var(--font-mono)', fontSize: SMALL },
+  '.cm-lsp-signature-tooltip': { fontFamily: 'var(--code-font)', fontSize: SMALL },
   '.cm-lsp-signature-tooltip .cm-lsp-documentation': { fontSize: SMALL },
   '.cm-lsp-signature-tooltip .cm-lsp-signature-num': { fontSize: SMALL, color: 'var(--fg-muted)' },
   '.cm-panel.cm-lsp-rename-panel': { padding: '6px 38px 6px 10px' },
