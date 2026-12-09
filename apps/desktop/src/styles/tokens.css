@@ -185,7 +185,7 @@
   /* What the graph's rows Find does not keep draw of their lines and nodes: one calm grey, solid,
      seen on the graph's ground (2:1 and more, on the chosen plate 1.7) and far under any line. */
   --lane-off: #5c5a58;
-  /* Words on a line's own colour: the pill of the branch that is checked out. */
+  /* Words on a line's own colour: the graph's pills of branches and tags. */
   --on-lane: #1a1815;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch (the teal of its line, lane 0), a local

@@ -3,8 +3,9 @@
   // list in its positioned parent, they leave every click but their own 3 px to the rows. An edge is
   // dragged, or moved with the arrows; a double click forgets the drag. Its line, on the column's
   // right edge pixel where a table draws its rule, shows only under the pointer, while dragged and
-  // with the keys on it. The edge after the column that fills sizes the one after it; a column the
-  // table left out has none. Under a head row that has the same edges for the keys (`keys={false}`),
+  // with the keys on it. An edge before the column that fills sizes the column before it, one after
+  // it the column after it, so that the dragged edge follows the pointer; a column the table left out
+  // has none. Under a head row that has the same edges for the keys (`keys={false}`),
   // these are the pointer's only. Under forced colours, where a table's rules drawn as its ground
   // are not, each column but the last draws its rule here. The columns are named as ColumnHeads
   // takes them; a head's class is not drawn here.
@@ -19,13 +20,12 @@
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
   /** The columns the table shows. */
   let shown = $derived(heads.filter((h) => specOf(h.id)?.fill || columns.width(h.id) > 0));
-  /** The column the edge after column `i` sizes, and whether it stands after the edge. */
+  let ids = $derived(shown.map((h) => h.id));
+  /** The column the edge after column `i` sizes (`ColumnWidths.edge`), with its name. */
   function sized(i: number): { id: string; label: string; reverse: boolean } | null {
-    const here = shown[i];
-    const next = shown[i + 1];
-    if (!here || !next) return null;
-    if (!specOf(here.id)?.fill) return { id: here.id, label: here.label, reverse: false };
-    return specOf(next.id)?.fill ? null : { id: next.id, label: next.label, reverse: true };
+    const edge = columns.edge(ids, i);
+    const head = edge && shown.find((h) => h.id === edge.id);
+    return edge && head ? { ...edge, label: head.label } : null;
   }
 </script>
 

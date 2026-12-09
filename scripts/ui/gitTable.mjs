@@ -258,6 +258,42 @@ export const scenes = {
     await pause(page, 600);
     same('all again', await graphWidth(), all);
   }),
+  // The chosen band and the veil under the pointer end at the island's inner edge: the island's rim
+  // at each side of the rows is as it is beside a row at rest, untinted, in Dusk and in Fog.
+  ...Object.fromEntries(
+    [
+      ['git-table-band-edge', ''],
+      ['git-table-band-edge-fog', 'theme:light'],
+    ].map(([name, flags]) => [
+      name,
+      tab(flags, async (page) => {
+        const rows = page.locator('[data-git-rows] [data-git-row]');
+        const island = await page.locator('[data-git-graph-island]').boundingBox();
+        if (!island) throw new Error('no island');
+        /** The rim's pixel at each side of row `i`. */
+        const rim = async (i) => {
+          const box = await rows.nth(i).boundingBox();
+          const y = Math.round(box.y + box.height / 2);
+          return [
+            await pixel(page, Math.floor(island.x), y),
+            await pixel(page, Math.ceil(island.x + island.width) - 1, y),
+          ];
+        };
+        // At rest, then the one chosen and the other under the pointer.
+        const rest = [await rim(3), await rim(6)];
+        await rows.nth(3).click();
+        await rows.nth(6).hover();
+        await pause(page, 400);
+        const now = [await rim(3), await rim(6)];
+        ['the chosen band', 'the veil under the pointer'].forEach((what, i) =>
+          now[i].forEach((is, side) => {
+            if (!near3(is, rest[i][side]))
+              throw new Error(`the rim at the ${side ? 'right' : 'left'} of ${what}: rgb(${is}), not rgb(${rest[i][side]})`);
+          }),
+        );
+      }),
+    ]),
+  ),
   // A chosen row is the chosen plate over the pane's frost, which the frame's light glows through:
   // under the light of each hue a project's colour may have (lib/frame.ts: one lightness and chroma
   // per theme) and under none, in Dusk and in Fog, its words read 4.5:1 as the page paints them, the

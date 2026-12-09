@@ -278,6 +278,22 @@ export class ColumnWidths {
     return Math.max(widths[id] ?? spec.min, Math.min(spec.max, this.room - others - fill));
   }
 
+  /**
+   * The column the edge after the `i`th of the columns shown (`ids`) sizes, and whether it stands
+   * after the edge (`reverse`): before the column that fills, the one before the edge; from it on,
+   * the one after the edge. Either way the dragged edge follows the pointer, and the column that fills
+   * takes what it gives or leaves: dragging the edge before the last column moves that edge, never
+   * another one. Without a column that fills, the one before. None after the last.
+   */
+  edge(ids: readonly string[], i: number): { id: string; reverse: boolean } | null {
+    const here = ids[i];
+    const next = ids[i + 1];
+    if (here === undefined || next === undefined) return null;
+    const fill = ids.findIndex((id) => this.#spec(id)?.fill);
+    if (fill < 0 || i < fill) return { id: here, reverse: false };
+    return this.#spec(next)?.fill ? null : { id: next, reverse: true };
+  }
+
   /** A column was dragged. */
   set(id: string, width: number): void {
     const spec = this.#spec(id);

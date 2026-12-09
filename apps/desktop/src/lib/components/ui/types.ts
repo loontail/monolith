@@ -721,10 +721,10 @@ export interface RefPillProps extends Root {
   /** The tooltip: only what the pill does not show (how it stands with its upstream, which remote). */
   tip?: string;
   /**
-   * On the graph: the colour of its commit's line (`line`, and `soft` its soft ground), which it
-   * takes instead of its kind's; `off`: a row Find does not keep, a grey outline.
+   * On the graph: the colour of its commit's line (`line`), which it takes instead of its kind's,
+   * filled with it; `off`: a row Find does not keep, a grey outline.
    */
-  lane?: { line: string; soft: string } | 'off';
+  lane?: { line: string } | 'off';
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */

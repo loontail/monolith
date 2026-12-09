@@ -79,4 +79,9 @@
   .run:hover .show {
     visibility: visible;
   }
+  /* Its veil ends at the island's inner edge, as a row's does (GraphRow): the island's rim is not
+     tinted. */
+  :global(:root[data-glass]) .run {
+    clip-path: inset(-8px 1px);
+  }
 </style>
