@@ -335,7 +335,7 @@
           </div>
         {/snippet}
       </ContextMenu.Trigger>
-      <ContextMenu.Content label={menu?.label}>
+      <ContextMenu.Content label={menu?.label} long>
         {#if menu && projectId}
           <div class="contents" onclickcapture={picked} onkeydowncapture={picked}>
             <RefMenu {projectId} {repo} row={menu} keyed={false} />

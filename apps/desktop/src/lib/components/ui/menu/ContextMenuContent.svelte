@@ -10,7 +10,11 @@
   import { menuAround } from './state';
   import { typeahead } from './typeahead';
 
-  let { label, children }: { label?: string; children: Snippet } = $props();
+  /**
+   * `long`: a menu whose rows name two branches, and that can be long: as wide as its longest row
+   * (230 to 400 px) and as tall as 640 px where the window has the room.
+   */
+  let { label, long = false, children }: { label?: string; long?: boolean; children: Snippet } = $props();
 
   const menu = menuAround('Content');
   const find = typeahead();
@@ -30,6 +34,8 @@
       // room: the longest menu of a right click (a branch's) stays whole in the smallest window,
       // moved up to fit, instead of hiding its last rows below an edge that does not say so.
       'max-h-[min(max(60vh,540px),var(--bits-context-menu-content-available-height))] w-[230px] origin-(--bits-context-menu-content-transform-origin)',
+      long &&
+        'max-h-[min(max(60vh,640px),var(--bits-context-menu-content-available-height))] w-max min-w-[230px] max-w-[400px]',
     )}
     data-overlay="menu"
     data-instant={instantMenus() || undefined}
