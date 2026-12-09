@@ -1,12 +1,12 @@
-// Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, every
-// tool in it in groups parted by air (Fetch Pull Push | Branch Stash Pop | Undo Redo, then Filters and
-// Find, a field, at its end). How many say their names is measured by the head's room (`data-tier`, 0
-// to 6), beside the right column open on Changes: at 2480 every one, at 1440 all but Fetch, Undo and
-// Redo (Find's field narrower, without its keys), at 1280 the due one, Stash, Pop and Find, at 1240
-// the due one and Find, at 1120 the due one by its count and Find its icon; in the smallest window,
-// the column floating open beside the graph, the tools it has no room for are in its menu; nothing
-// ever runs past the head's end. Find opens a window over the rows; Push with nothing to push is a tool that
-// acts; the due one is quieter while a Commit can run. Each in Dusk and in Fog.
+// Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, each
+// group of tools a plate of its own (Fetch Pull Push, Branch Stash Pop, Undo Redo) and Filters and Find
+// one field at its end. How many say their names is measured by the head's room (`data-tier`, 0 to
+// 7), beside the right column open on Changes: at 2480 every one but Undo and Redo, at 1440 Find
+// without its keys, at 1360 the sync tools icons but the due one, Filters too, at 1280 Branch, at
+// 1200 Stash and Pop, at 1120 the due one by its count and Find its icon; in the smallest window, the
+// column floating open beside the graph, the tools it has no room for are in its menu; nothing ever
+// runs past the head's end. Find opens a window over the rows; Push with nothing to push is a tool
+// that acts; no tool is filled, a Commit that can run or not. Each in Dusk and in Fog.
 
 import { mock, pause, same } from './lib.mjs';
 
@@ -55,9 +55,10 @@ const said = (page) =>
 const WIDTHS = [
   [2480, 1484, 0],
   [1440, 900, 1],
-  [1280, 800, 2],
-  [1240, 800, 3],
-  [1120, 800, 4],
+  [1360, 860, 2],
+  [1280, 800, 3],
+  [1200, 800, 4],
+  [1120, 800, 5],
 ];
 
 export const scenes = {
@@ -66,23 +67,24 @@ export const scenes = {
       same(`${width}: the tier`, await sized(page, tools, width, height), tier);
       same(`${width}: nothing past the head’s end`, await overflow(page), { scrolls: false, past: 0 });
       const now = await said(page);
-      // The due one keeps its word and count through tier 3, its count after.
-      same(`${width}: Push, due`, now.push, tier <= 3 ? 'Push ↑2' : '2');
-      if (tier <= 2) same(`${width}: Stash and Pop say so`, [now.stash, now.pop], ['Stash', 'Pop']);
-      if (tier === 0) same(`${width}: every name`, Object.values(now).filter((w) => w === '').length, 0);
-      if (tier === 1) same(`${width}: icons`, ['fetch', 'undo', 'redo'].map((t) => now[t]), ['', '', '']);
-      // Find's field says its name, without its keys, until tier 4.
-      if (tier >= 1) same(`${width}: Find`, now.find, tier < 4 ? 'Find' : '');
-      if (tier === 3)
+      // The due one keeps its word and count through tier 4, its count after.
+      same(`${width}: Push, due`, now.push, tier <= 4 ? 'Push 2' : '2');
+      same(`${width}: Undo and Redo icons`, [now.undo, now.redo], ['', '']);
+      if (tier <= 3) same(`${width}: Stash and Pop say so`, [now.stash, now.pop], ['Stash', 'Pop']);
+      if (tier === 0) same(`${width}: every name`, Object.values(now).filter((w) => w === '').length, 2);
+      if (tier >= 2) same(`${width}: icons`, ['fetch', 'pull', 'filters'].map((t) => now[t]), ['', '', '']);
+      // Find's field says its name, without its keys, until tier 5.
+      if (tier >= 1) same(`${width}: Find`, now.find, tier < 5 ? 'Find' : '');
+      if (tier === 4)
         same(`${width}: only the due one and Find have words`, Object.entries(now).filter(([, w]) => w !== '').map(([t]) => t), ['push', 'find']);
       await tools.shot(`git-tools-tiers-${width}`);
     }
     // The smallest window: the column floats there, closed; open, the tab gives it room, and what has
     // no room is in the head's menu, the due one and Find stay.
-    same('900: the column closed', (await sized(page, tools, 900, 560)) <= 3, true);
+    same('900: the column closed', (await sized(page, tools, 900, 560)) <= 4, true);
     await page.locator('[data-panel-button="changes"]').click();
     await pause(page, 600);
-    same('900: open, past tier 4', Number(await head(page).getAttribute('data-tier')) > 4, true);
+    same('900: open, past tier 5', Number(await head(page).getAttribute('data-tier')) > 5, true);
     same('900: nothing past the head’s end', await overflow(page), { scrolls: false, past: 0 });
     const narrow = await said(page);
     same('900: the due one, the menu, Find', ['push', 'more', 'find'].every((t) => t in narrow), true);
@@ -237,7 +239,7 @@ export const scenes = {
     const push = tool(page, 'push');
     same('Push acts', [await push.getAttribute('aria-disabled'), await push.getAttribute('data-why')], [null, null]);
     same('its name', await words(push), 'Push');
-    same('a ghost', await push.getAttribute('data-measure'), 'git-tool-word');
+    same('a segment with its name', await push.getAttribute('data-measure'), 'git-seg-word');
     const [colour, muted] = await push.evaluate((el) => {
       const probe = document.createElement('i');
       probe.style.color = 'var(--fg-muted)';
@@ -257,18 +259,18 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // A message typed with files staged: Commit can run, the due Push is the quieter plate.
+  // A message typed with files staged: Commit can run; the head fills no button either way, the due
+  // Push says its count in ink.
   ...both('git-quiet', '', async (page) => {
     const due = page.locator('[data-git-toolbar] [data-git-due]');
-    same('filled at first', await due.evaluate((el) => el.classList.contains('glass-ink')), true);
+    const filled = () => page.locator('[data-git-toolbar] :is(.glass-ink, .bg-primary)').count();
+    same('none filled at first', await filled(), 0);
+    same('its count in ink', await due.locator('[data-git-tool-count]').evaluate((el) => el.classList.contains('ink')), true);
     const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
     await box.fill('Update the README');
     await box.blur();
     await pause(page, 400);
-    same('quieter', await due.evaluate((el) => [el.classList.contains('glass-ink'), el.classList.contains('glass-plate')]), [
-      false,
-      true,
-    ]);
-    same('still Push ↑2', await words(due), 'Push ↑2');
+    same('none filled', await filled(), 0);
+    same('still Push 2', await words(due), 'Push 2');
   }),
 };

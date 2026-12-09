@@ -201,7 +201,7 @@
     {#if !panel.ownHead}
       <!-- Over the view where it is one scroller under it (a glass head), else above it. -->
       <Bar inset="panel" ends over={panel.over} data-measure="panel-header">
-        <!-- The pane's name, then the page or thing it shows ("Changes / atlas"), on one baseline. -->
+        <!-- The pane's name, then the page or thing it shows ("Context / Loaded"), on one baseline. -->
         <Crumbs>
           <Tip text={panel.tip?.() ?? ''}>
             {#snippet children({ props })}

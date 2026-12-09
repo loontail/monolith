@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalRef, Tip } from './api';
 import {
+  focusedIn,
   focusKeyOf,
+  focusNameOf,
   hideOf,
+  hideToggled,
   keptOf,
   leftOutOf,
   scopeOf,
   soloOf,
+  soloToggled,
   tipsOf,
   withoutOf,
   type FocusRows,
@@ -56,6 +60,37 @@ describe('Solo and Hide of branches', () => {
     expect(soloOf(one, 'local main', false).names).toEqual(['local main']);
     expect(hideOf(one, 'local main')).toEqual({ mode: 'hide', names: ['local main'] });
     expect(withoutOf(one, 'local fix')).toBeNull();
+  });
+
+  it('toggles a row in and out of Solo and Hide, one set giving way to the other', () => {
+    const one = soloToggled(null, 'local fix');
+    expect(one).toEqual({ mode: 'solo', names: ['local fix'] });
+    const two = soloToggled(one, 'local main');
+    expect(two).toEqual({ mode: 'solo', names: ['local fix', 'local main'] });
+    expect(soloToggled(two, 'local fix')).toEqual({ mode: 'solo', names: ['local main'] });
+    expect(soloToggled(one, 'local fix')).toBeNull();
+    // Hide drops the Solo and starts its own set; Solo drops the hidden ones.
+    const hidden = hideToggled(two, 'local main');
+    expect(hidden).toEqual({ mode: 'hide', names: ['local main'] });
+    expect(hideToggled(hidden, 'remote origin/fix')).toEqual({
+      mode: 'hide',
+      names: ['local main', 'remote origin/fix'],
+    });
+    expect(hideToggled(hidden, 'local main')).toBeNull();
+    expect(soloToggled(hidden, 'local fix')).toEqual({ mode: 'solo', names: ['local fix'] });
+  });
+
+  it('counts the rows of a group a focus names, and names them as their branches are called', () => {
+    const rows = [
+      { kind: 'local', key: 'local fix' },
+      { kind: 'remote', key: 'remote origin/fix' },
+      { kind: 'worktree', key: 'worktree C:/w', worktree: { branch: 'main' } },
+      { kind: 'tag', key: 'tag v1' },
+    ];
+    expect(focusedIn(rows, null)).toBe(0);
+    expect(focusedIn(rows, { mode: 'hide', names: ['local fix', 'local main'] })).toBe(2);
+    expect(focusNameOf('local fix')).toBe('fix');
+    expect(focusNameOf('remote origin/fix')).toBe('origin/fix');
   });
 
   it('takes a local branch with its upstream where that stands elsewhere', () => {

@@ -2,10 +2,10 @@
 // at one x in every tab; one column for all of them, its panel and whether it is open the same in a
 // chat, a file, New chat and Git (Files in place of a panel that has nothing to be about there); what
 // a click and the keys on Git's graph lay over it (Commit details, Changes) until a button is pressed
-// or Git is left; the one Changes window in a chat (its repository a picker where there is a choice,
-// plain text where there is none, a folder of nested repositories too) and in Git (always plain, no
-// way out to Git); and the narrow windows, where Git docks while its graph keeps its room and floats
-// over it under that, the refs giving way. Each in Dusk and in Fog.
+// or Git is left; the one Changes window in a chat and in Git, its repository the same chip in both
+// (a picker where there is a choice, a folder of nested repositories too, without a chevron where
+// there is none), in Git no way out to Git; and the narrow windows, where Git docks while its graph
+// keeps its room and floats over it under that, the refs giving way. Each in Dusk and in Fog.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -102,7 +102,7 @@ async function changesHead(page) {
 export const scenes = {
   // ---- A chat ----
 
-  // One repository: "Changes / atlas ↗ ⋯", its head glass over the lists, as wide as the content
+  // One repository: "Changes", the chip without a chevron, ↗ and ⋯, its head glass over the lists, as wide as the content
   // gives it (392 at 1440, 443 at 2480).
   ...both('rc-chat-changes', `${CHAT},panel:changes`, async (page, tools) => {
     await sized(page, tools, 1440, 900);
@@ -144,8 +144,8 @@ export const scenes = {
     same('picked', (await changesHead(page)).repo, 'billing-sdk');
     await away(page);
   }),
-  // A folder that is no repository and holds several: Changes, its crumb a picker; with one in a
-  // subfolder alone, that one, plain.
+  // A folder that is no repository and holds several: Changes, its chip a picker; with one in a
+  // subfolder alone, that one, without a chevron.
   ...both('rc-chat-nested', `${CHAT},panel:changes,git-nested`, async (page) => {
     await chatOpened(page);
     same('Changes has its button', await page.locator('[data-panel-button="changes"]').count(), 1);
