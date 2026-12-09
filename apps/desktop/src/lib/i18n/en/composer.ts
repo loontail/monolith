@@ -65,7 +65,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'model.credits': 'Uses credits',
   'model.more': 'More models',
   'model.fewer': 'Fewer models',
-  'model.older': 'Earlier versions',
   'model.credits.title': 'Use {model}?',
   'model.credits.text': 'It is billed to usage credits.',
   'model.credits.use': 'Use it',

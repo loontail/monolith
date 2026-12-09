@@ -2,10 +2,10 @@
   // The plate of how the model answers, and its one menu: "Opus 5.5 · Extra high · Ultracode", the
   // model with its effort level and Ultracode, since the levels are the model's and Ultracode needs
   // one of them. The menu lists the account's catalog, one row per model: the newest of each family,
-  // and under "More models" the earlier versions (open at once where one of them is picked). At a
-  // row's end, in a column of their own, the account's default says "Default" and a model says what
-  // limits it ("Uses credits", "up to High"); the catalog's own description is in its tooltip. Under
-  // it, with `onpickEffort`, the effort switch: Default and the levels, those the model does not have
+  // and under "More models" the earlier versions (open at once where one of them is picked). A row
+  // has two lines: the model's name, after it the account's default saying "Default" and what limits
+  // the model ("Uses credits", "up to High"), and under it the catalog's own description. Under
+  // them, with `onpickEffort`, the effort switch: Default and the levels, those the model does not have
   // faded, each saying what it does in its tooltip; under that, with `onpickUltracode`, Ultracode's
   // switch and what it does. A model with levels picked there leaves the menu open, the
   // switch now with that model's levels; one without them closes it. While a pick of the chat is on
@@ -24,7 +24,7 @@
   // pick of it is never shown as on there, but its switch holds a dot and a click takes the pick
   // back, so it does not come on unseen with a model that has it. A narrow row drops the level, then
   // says Ultracode's short name ("Ultra"); the tooltip says the whole.
-  import { Menu, Plate, Tip } from '$lib/components/ui';
+  import { CutText, Menu, Plate, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, Workflow } from '$lib/components/ui/icons';
   import { EFFORT_HINT, EFFORT_LABEL, EFFORTS } from '$lib/chat/composer';
   import {
@@ -40,7 +40,6 @@
     ultracodeBlock,
   } from '$lib/chat/models';
   import { effortGap } from '$lib/chat/usage';
-  import { labVariant } from '$lib/dev/lab.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
   import { composerWidth, NARROW } from './width';
@@ -135,13 +134,6 @@
   /** The catalog is not there yet, or could not be read: the menu says that alone. */
   let unlisted = $derived(rows.length === 0 && (loading || failed !== null));
 
-  /**
-   * How the menu is laid out, while a debug build's variant lab compares them ('a' ships): `a` the
-   * newest models over the effort and Ultracode, the earlier ones behind "More models"; `b` two
-   * columns, all the models beside the effort's levels, Ultracode under both; `c` as `a`, each model
-   * saying what it is for under its name.
-   */
-  let look = $derived(labVariant('modelpicker'));
   /** The newest model of each family, and the earlier versions. */
   let generations = $derived(modelGenerations(rows));
   /** The earlier versions are shown (behind "More models" they are not). */
@@ -204,7 +196,7 @@
     return withEffort && effortLevels(row).length > 0;
   }
 
-  /** "up to High": a model that stops short of the top level. What it is for is its tooltip. */
+  /** "up to High": a model that stops short of the top level. */
   function detailOf(row: ModelInfo): string | undefined {
     const top = onpickEffort ? effortLevels(row).at(-1) : undefined;
     return top && top !== EFFORTS.at(-1) ? t('model.effortUpTo', { level: t(EFFORT_LABEL[top]) }) : undefined;
@@ -236,9 +228,8 @@
 
   // ---- The plate ----
 
-  /** What stands under the models (beside them, in two columns): they scroll alone, in the wide menu. */
+  /** What stands under the models: they scroll alone, in the wide menu. */
   let under = $derived(!unlisted && (withEffort || withUltracode));
-  let columns = $derived(look === 'b' && under);
   let whole = $derived([label, level, ultracodeOn ? t('effort.ultracode') : ''].filter(Boolean).join(' · '));
 
   const width = composerWidth();
@@ -266,43 +257,27 @@
 {#snippet modelPick(row: ModelInfo)}
   {@const credits = billsCredits(catalog, row)}
   {@const limit = credits ? undefined : detailOf(row)}
-  {@const marked = row === standard && rows.length > 1}
-  <!-- At the row's end: whether it is the default, and what limits it, each in its own colour. -->
-  {#snippet tags()}
-    <span class="flex justify-end gap-2.5">
-      {#if marked}<span class="text-muted">{t('model.isDefault')}</span>{/if}
-      {#if credits}<span class="text-attention">{t('model.credits')}</span>{:else if limit}<span
-          class="text-muted"
-        >
-          {limit}
-        </span>{/if}
+  <Menu.Pick
+    value={row.value}
+    detail={row.description || undefined}
+    stay={stays(row)}
+    why={value === row.value ? undefined : wait}
+  >
+    <!-- After the name, each in its own colour: whether it is the default, and what limits it. Centred
+    on the name's line and no higher than it, so every model's row is 50 high; the spaces between them
+    are only for what reads the row's words, the gap sets them apart. -->
+    <span class="flex items-center gap-2.5">
+      <CutText text={modelTitle(row)} tip class="min-w-0" />
+      {#if row === standard && rows.length > 1}
+        <span class="shrink-0 text-label leading-none text-muted">{t('model.isDefault')}</span>
+      {/if}
+      {#if credits}
+        <span class="shrink-0 text-label leading-none text-attention">{t('model.credits')}</span>
+      {:else if limit}
+        <span class="shrink-0 text-label leading-none text-muted">{limit}</span>
+      {/if}
     </span>
-  {/snippet}
-  {#if look === 'c'}
-    <Menu.Pick
-      value={row.value}
-      detail={row.description || undefined}
-      stay={stays(row)}
-      why={value === row.value ? undefined : wait}
-    >
-      {modelTitle(row)}{#if marked}<span class="ml-2.5 text-label text-muted">
-          {t('model.isDefault')}
-        </span>{/if}{#if credits}<span class="ml-2.5 text-label text-attention">
-          {t('model.credits')}
-        </span>{:else if limit}<span class="ml-2.5 text-label text-muted">{limit}</span>{/if}
-    </Menu.Pick>
-  {:else}
-    <Menu.Pick
-      value={row.value}
-      beside
-      detail={marked || credits || limit ? tags : undefined}
-      tip={row.description || undefined}
-      stay={stays(row)}
-      why={value === row.value ? undefined : wait}
-    >
-      {modelTitle(row)}
-    </Menu.Pick>
-  {/if}
+  </Menu.Pick>
 {/snippet}
 
 {#snippet chevron()}
@@ -321,7 +296,7 @@
     {#each generations.latest as row (row.value)}
       {@render modelPick(row)}
     {/each}
-    {#if generations.older.length > 0 && !columns}
+    {#if generations.older.length > 0}
       <!-- Never the current one: it shows the earlier versions under it, or hides them. -->
       <Menu.Pick value={MORE} stay beside detail={chevron}>
         <span class="text-muted">{t(more ? 'model.fewer' : 'model.more')}</span>
@@ -342,43 +317,17 @@
       </Menu.Pick>
     {/if}
   </Menu.Picks>
-  {#if generations.older.length > 0 && columns}
-    <Menu.Label>{t('model.older')}</Menu.Label>
-    <Menu.Picks {value} onchange={pick}>
-      {#each generations.older as row (row.value)}
-        {@render modelPick(row)}
-      {/each}
-    </Menu.Picks>
-  {/if}
 {/snippet}
 
 {#snippet effortSwitch(pickEffort: (effort: Effort | null) => void)}
   <Menu.Label>{t('effort.label')}</Menu.Label>
-  {#if columns}
-    <!-- Two columns: the levels one under another, each saying what it does in its tooltip. -->
-    <Menu.Picks
-      value={effort ?? DEFAULT}
-      onchange={(next) => pickEffort(next === DEFAULT ? null : (next as Effort))}
-    >
-      {#each segments as segment (segment.value)}
-        <Menu.Pick
-          value={segment.value}
-          why={segment.why ?? (segment.value === (effort ?? DEFAULT) ? undefined : wait)}
-          tip={hint(segment.value)}
-        >
-          {segment.label}
-        </Menu.Pick>
-      {/each}
-    </Menu.Picks>
-  {:else}
-    <Menu.Segments
-      value={(effort ?? DEFAULT) as Level}
-      items={segments}
-      {hint}
-      why={wait}
-      onchange={(next) => pickEffort(next === DEFAULT ? null : next)}
-    />
-  {/if}
+  <Menu.Segments
+    value={(effort ?? DEFAULT) as Level}
+    items={segments}
+    {hint}
+    why={wait}
+    onchange={(next) => pickEffort(next === DEFAULT ? null : next)}
+  />
 {/snippet}
 
 {#snippet ultracodeSwitch(pickUltracode: (on: boolean) => void)}
@@ -424,7 +373,7 @@
   </Menu.Trigger>
   <!-- Over its plate, its left at the plate's: a dropdown that opens up (down where that has no room). -->
   <Menu.Content
-    width={columns ? 520 : under ? 390 : 300}
+    width={under ? 390 : 300}
     side="top"
     align="start"
     maxPicks={under ? undefined : 8}
@@ -435,23 +384,6 @@
       <Menu.Loading />
     {:else if rows.length === 0 && failed}
       <Menu.Failed text={failed} {onretry} />
-    {:else if columns}
-      <!-- The models at the left, scrolling alone, the effort's levels beside them; Ultracode under both. -->
-      <div class="flex min-h-0 flex-row">
-        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Menu.Label>{t('model.label')}</Menu.Label>
-          <Menu.Scroll>{@render models()}</Menu.Scroll>
-        </div>
-        {#if withEffort && onpickEffort}
-          <div class="ml-1.5 flex w-[180px] shrink-0 flex-col border-l border-line pl-1.5">
-            {@render effortSwitch(onpickEffort)}
-          </div>
-        {/if}
-      </div>
-      {#if onpickUltracode}
-        <Menu.Divider />
-        {@render ultracodeSwitch(onpickUltracode)}
-      {/if}
     {:else if under}
       <Menu.Label>{t('model.label')}</Menu.Label>
       <!-- Only the models scroll; what is under them stays in view. -->
@@ -459,11 +391,11 @@
     {:else}
       {@render models()}
     {/if}
-    {#if under && !columns && withEffort && onpickEffort}
+    {#if under && withEffort && onpickEffort}
       <Menu.Divider />
       {@render effortSwitch(onpickEffort)}
     {/if}
-    {#if under && !columns && onpickUltracode}
+    {#if under && onpickUltracode}
       <Menu.Divider />
       {@render ultracodeSwitch(onpickUltracode)}
     {/if}

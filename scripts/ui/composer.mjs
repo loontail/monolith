@@ -194,6 +194,23 @@ const narrowRow = (page) =>
   });
 
 /** What the tooltip on screen says, once it shows. */
+/**
+ * The model rows of a menu: each one's lines (its name with what stands after it, what it is for;
+ * More models, one line), its height and its tooltip.
+ */
+const modelLines = (rows) =>
+  rows.evaluateAll((all) =>
+    all.map((r) => {
+      const words = (el) => el.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+      const lines = r.querySelector(":scope > .grid");
+      return {
+        lines: lines ? [...lines.children].map(words) : [words(r)],
+        height: Math.round(r.getBoundingClientRect().height),
+        tip: r.getAttribute("data-tip"),
+      };
+    }),
+  );
+
 const tooltip = async (page) => {
   const tip = page.locator('[role="tooltip"][data-state="open"]');
   await tip.waitFor({ timeout: 3_000 });
@@ -251,8 +268,9 @@ export const scenes = {
   ...ref("limit", { sizes: CHAT }),
 
   // The pickers, each from its plate: over the plate, its left at the plate's, as a dropdown that
-  // opens up, in a chat and in New chat. The model plate has the effort and Ultracode under the models, one line each. A model says beside
-  // its name only what limits it ("Uses credits", "up to High"); what it is for is its tooltip. The
+  // opens up, in a chat and in New chat. The model plate has the effort and Ultracode under the
+  // models. A model is a row of two lines: its name, after it what it is ("Default") and what limits
+  // it ("Uses credits", "up to High"), and under it what it is for, no tooltip saying it again. The
   // effort is named alone, and no line under its switch: each level's tooltip says what it does.
   // The modes have their signs.
   "composer-model-menu": checked(
@@ -268,21 +286,30 @@ export const scenes = {
         390,
       );
       const rows = menu.locator('[data-menu-scroll] [role="menuitemradio"]');
-      const heights = await rows.evaluateAll((all) =>
-        all.map((r) => Math.round(r.getBoundingClientRect().height)),
+      const said = await modelLines(rows);
+      same(
+        "the models",
+        said.map(({ lines }) => lines),
+        [
+          [
+            "Fable 5.2 Uses credits",
+            "For the hardest, longest-running tasks · may use usage credits",
+          ],
+          ["Opus 5.5 Default", "Complex reasoning and long tasks"],
+          ["Sonnet 5.5", "Everyday coding"],
+          ["Haiku 5.5 up to High", "Quick, simple tasks"],
+        ],
       );
-      same("the model rows are one line", [...new Set(heights)], [32]);
-      const said = await rows.evaluateAll((all) =>
-        all.map((r) => ({
-          words: r.textContent?.replace(/\s+/gu, " ").trim() ?? "",
-          tip: r.getAttribute("data-tip") ?? "",
-        })),
+      same(
+        "the model rows are two lines",
+        [...new Set(said.map(({ height }) => height))],
+        [50],
       );
-      for (const { words, tip } of said)
-        if (tip && words.includes(tip))
-          throw new Error(`"${words}" says its description beside its name`);
-      if (!said.some(({ tip }) => tip !== ""))
-        throw new Error("no model has its description in its tooltip");
+      same(
+        "a model's tooltip",
+        said.filter(({ tip }) => tip !== null).length,
+        0,
+      );
       same(
         "the effort's label",
         (
@@ -305,29 +332,24 @@ export const scenes = {
           .count(),
         1,
       );
-      // A model under the pointer says what it is for.
-      await rows.first().hover();
-      await pause(page, 900);
-      const tip = await tooltip(page);
-      same("the first model's tooltip", tip, said[0]?.tip || tip);
-      if (tip === "")
-        throw new Error("the model under the pointer says nothing");
     },
   ),
   // A catalog as the CLI lists it, the earlier versions after the newest: the menu shows the newest
   // of each family, the others behind "More models", which picks nothing and leaves the menu open.
+  // Opened, all 14 of them scroll inside the menu, which stays in the window; the keys go down the
+  // models, More models, the effort and Ultracode.
   "composer-model-more": checked(
     "composer-model-more",
     done("many-models"),
-    async (page) => {
+    async (page, tools) => {
+      await tools.resize(900, 560);
+      await pause(page, 600);
       await openChip(page, "Model");
       const rows = page.locator(
         '[role="menu"][data-state="open"] [data-menu-scroll] [role="menuitemradio"]',
       );
-      const names = () =>
-        rows.evaluateAll((all) =>
-          all.map((r) => r.textContent?.replace(/\s+/gu, " ").trim()),
-        );
+      const names = async () =>
+        (await modelLines(rows)).map(({ lines }) => lines[0]);
       same("the models", await names(), [
         "Fable 5.2 Uses credits",
         "Opus 5.5 Default",
@@ -335,14 +357,57 @@ export const scenes = {
         "Haiku 5.5 up to High",
         "More models",
       ]);
-      await page.getByRole("menuitemradio", { name: "More models" }).click();
+      // From the picked model the keys go down to More models; Enter there shows the others.
+      const focusedName = () =>
+        page.evaluate(() => {
+          const at = document.activeElement;
+          const name = at?.querySelector(":scope > .grid > :first-child") ?? at;
+          return name?.textContent?.replace(/\s+/gu, " ").trim();
+        });
+      for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+      await pause(page, 200);
+      same("the keys are at", await focusedName(), "More models");
+      await page.keyboard.press("Enter");
       await pause(page, 300);
       same("the models with the earlier ones", (await names()).length, 14);
+      same("the keys are at", await focusedName(), "Fewer models");
       const plate = page.locator('[data-chip="model"]:visible');
       same(
         "nothing picked",
         (await plate.getAttribute("aria-label"))?.startsWith("Model: Opus 5.5"),
         true,
+      );
+      const { menu, ultracode } = await menuBoxes(page, "");
+      const height = await page.evaluate(() => window.innerHeight);
+      same(
+        "the menu in the window",
+        menu.top >= 0 && menu.bottom <= height,
+        true,
+      );
+      same(
+        "Ultracode is in the menu",
+        ultracode.bottom <= menu.bottom + 0.5,
+        true,
+      );
+      // Down the earlier versions, past the last of them into the switch, then Ultracode.
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+      await pause(page, 200);
+      same("the keys are at", await focusedName(), "Sonnet 4.6");
+      await page.keyboard.press("ArrowDown");
+      await pause(page, 200);
+      same(
+        "the keys are in the switch",
+        await page.evaluate(
+          () => document.activeElement?.closest("[data-menu-segments]") !== null,
+        ),
+        true,
+      );
+      await page.keyboard.press("ArrowDown");
+      await pause(page, 200);
+      same(
+        "the keys are at",
+        await page.evaluate(() => document.activeElement?.getAttribute("role")),
+        "menuitemcheckbox",
       );
     },
   ),
