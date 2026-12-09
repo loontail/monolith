@@ -326,7 +326,7 @@
             (look.letters ?? '') === letters.toLocaleUpperCase() && !look.emoji && look.glyph === 'initial'}
           <Pressable
             class={cn(
-              'grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-4 text-muted over:bg-hover over:text-fg',
+              'grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-mark text-muted over:bg-hover over:text-fg',
               on && 'font-semibold text-fg',
             )}
             aria-pressed={on}
@@ -376,7 +376,7 @@
     {#if tab === 'emoji'}
       <Pressable
         class={cn(
-          'grid size-[30px] shrink-0 place-items-center rounded-sm border border-line-strong over:border-edge over:bg-selected',
+          'grid size-control shrink-0 place-items-center rounded-sm border border-line-strong over:border-edge over:bg-selected',
           toneOpen && 'border-edge bg-selected',
         )}
         aria-label={`${t('mark.editor.tone')}: ${toneName(t, tone)}`}
@@ -390,7 +390,7 @@
       {#if toneOpen}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes it, and only it) -->
         <div
-          class="absolute top-[34px] right-0 z-sticky rounded-lg border border-line-strong p-1.5 shadow-pop surface-card"
+          class="absolute top-[calc(100%+--spacing(1))] right-0 z-sticky rounded-lg border border-line-strong p-1.5 shadow-pop surface-card"
           role="group"
           aria-label={t('mark.editor.tone')}
           onkeydown={(e) => {

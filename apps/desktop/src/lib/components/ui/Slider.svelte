@@ -47,7 +47,7 @@
   {max}
   {step}
   {value}
-  class={cn('slider', vertical ? 'upright h-24 w-6 min-h-0' : 'h-6 w-32 min-w-0', className)}
+  class={cn('slider', vertical ? 'upright h-[96px] w-6 min-h-0' : 'h-6 w-[128px] min-w-0', className)}
   style:--part={part}
 />
 

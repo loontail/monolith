@@ -77,7 +77,7 @@
 
 <style>
   .project-mark {
-    letter-spacing: -0.01em;
+    letter-spacing: var(--ls-title);
   }
   .project-mark.plain {
     background-color: var(--selected);
