@@ -10,6 +10,8 @@
 // observer's callback reads every element first (layout is clean there), then hands each owner its
 // box; what waits for a frame waits for one `requestAnimationFrame` together.
 
+import { canvasFont } from '$lib/typography';
+
 export type CutAt = 'end' | 'start';
 
 export const ELLIPSIS = '…';
@@ -168,16 +170,7 @@ export function widthsOf(key: string): Width | null {
 
 /** An element's font as a key: the canvas's `font`, then letter spacing and case. */
 function fontKey(style: CSSStyleDeclaration): string {
-  const font = [
-    style.fontStyle,
-    style.fontVariantCaps === 'small-caps' ? 'small-caps' : '',
-    style.fontWeight,
-    style.fontSize,
-    style.fontFamily,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return `${font}|${style.letterSpacing === 'normal' ? '' : style.letterSpacing}|${style.textTransform}`;
+  return `${canvasFont(style)}|${style.letterSpacing === 'normal' ? '' : style.letterSpacing}|${style.textTransform}`;
 }
 
 // ---- The watch ----
