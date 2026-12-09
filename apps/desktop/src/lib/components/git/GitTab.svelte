@@ -11,7 +11,8 @@
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays, a line along the top of the graph's island past a moment, until the other's
   // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
-  // is read.
+  // is read; then it takes the whole island, the head of tools too, its own head at the island's top,
+  // and closed it gives the head and the graph back as they were (GraphView keeps where its rows were).
   import { tick, untrack } from 'svelte';
   import { Island, LateLine, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -141,16 +142,21 @@
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
-  /** "Check out a branch", Alt+B: the branch menu at the branch's step in the graph's head. */
+  /**
+   * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
+   * it, else, a file in the graph's place, under that file's head.
+   */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
+    void filed;
     if (!visible || !root || !repo || gitUi.branches !== repo.id) {
       switchAt = null;
       return;
     }
     switchAt =
-      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]') ??
-      root.querySelector<HTMLElement>('[data-git-tool="branch"]');
+      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
+      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
+      root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');
   });
   // The tab gone from the screen takes its lists with it.
   $effect(() => {
@@ -232,17 +238,17 @@
       {#snippet children(repo)}
         <div class="relative flex min-h-0 flex-1">
           <!-- The graph's island, the main one: its head of tools at its top, then the graph (Find's
-               window over its rows while it is open) or a file in its place, and in its corner the card
-               of what runs or ran. A file opened is laid out unseen under the graph until it is read,
-               then takes its place. -->
+               window over its rows while it is open), and in its corner the card of what runs or ran;
+               or a file in the place of both, its own head at the top. A file opened is laid out unseen
+               under them until it is read, then takes their place. -->
           <Island main class="flex-1" data-git-graph-island>
             {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
-              <GitToolbar {projectId} {repo} />
+              {#if !filed}<GitToolbar {projectId} {repo} />{/if}
               {#if repo.centre}
                 <!-- Once it shows, Esc in the right column comes back to it, as to the graph. -->
                 <div
-                  class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
+                  class={filed ? 'contents' : 'invisible absolute inset-0 flex flex-col'}
                   inert={!filed || undefined}
                   data-git-file-coming={filed ? undefined : ''}
                   data-column-return={filed ? '' : undefined}

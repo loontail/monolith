@@ -16,18 +16,20 @@ export interface NewBranch {
 
 /**
  * The row a menu was opened on, where a popover its choice opens hangs (`data-ref-row`,
- * `data-git-row`); without it the Branch tool, and where that is in the head's ⋯ the head's branch
- * (the branch menu's rows are no rows of the refs, and the refs' popover may be closed).
+ * `data-git-row`); without it the Branch tool, where that is in the head's ⋯ that ⋯ (the branch
+ * menu's rows are no rows of the refs, and the refs' popover may be closed), and where a file stands
+ * in the graph's place, with no head of tools, that file's head.
  */
 export function rowAnchor(attribute: 'refRow' | 'gitRow', value: string): HTMLElement | null {
   const all = document.querySelectorAll<HTMLElement>(
-    '[data-ref-row], [data-git-row], [data-git-tool="branch"], [data-git-toolbar] [data-git-branch]',
+    '[data-ref-row], [data-git-row], [data-git-tool="branch"], [data-git-toolbar] [data-git-tool="more"], [data-git-graph-island] [data-pane-head]',
   );
   const seen = [...all].filter((el) => !el.closest('[inert]'));
   return (
     seen.find((el) => el.dataset[attribute] === value) ??
-    seen.find((el) => el.dataset.gitTool) ??
-    seen.find((el) => el.dataset.gitBranch !== undefined) ??
+    seen.find((el) => el.dataset.gitTool === 'branch') ??
+    seen.find((el) => el.dataset.gitTool === 'more') ??
+    seen.find((el) => el.dataset.paneHead !== undefined) ??
     null
   );
 }
