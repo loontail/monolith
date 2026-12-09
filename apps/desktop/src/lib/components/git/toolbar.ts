@@ -155,18 +155,18 @@ const TILES: Ladder = {
 };
 
 /**
- * d: the tools are icons, the due one its name and count, Filters its name in the field; at 1 those
- * are their icons (the due one with its count) and the field gives up its keys; then its menu holds
- * what makes and the history (2), and the sync tools that are not due (3); at 4 the field is its
- * icon and Filters'. Filters stays in the field.
+ * d: the tools are icons, the due one its name and count, Filters its name in the field; at 1 the due
+ * one is its icon and count, at 2 the field gives up its keys and Filters its name; then its menu
+ * holds what makes and the history (3), and the sync tools that are not due (4); at 5 the field is
+ * its icon and Filters'. Filters stays in the field.
  */
 const COMMAND: Ladder = {
-  last: 4,
-  named: (tool, tier, due) => (due || tool === 'filters') && tier === 0,
+  last: 5,
+  named: (tool, tier, due) => (due ? tier === 0 : tool === 'filters' && tier < 2),
   folded: (tier, sync, due) =>
-    tier < 2 ? [] : [...(tier < 3 ? [] : syncOthers(sync, due)), ...MAKE, ...HISTORY],
+    tier < 3 ? [] : [...(tier < 4 ? [] : syncOthers(sync, due)), ...MAKE, ...HISTORY],
   filtersFolded: () => false,
-  find: (tier) => (tier === 0 ? 'long' : tier < 4 ? 'short' : 'icon'),
+  find: (tier) => (tier < 2 ? 'long' : tier < 5 ? 'short' : 'icon'),
 };
 
 export const LADDERS: Readonly<Record<Shape, Ladder>> = { a: PLATES, b: MAIN, c: TILES, d: COMMAND };

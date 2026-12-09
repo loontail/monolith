@@ -518,7 +518,13 @@
         <div
           class={cn(
             'command flex h-8 flex-1 items-center rounded-nested border border-edge bg-(--field) pr-1 glass-field',
-            findForm === 'long' ? 'min-w-[300px]' : findForm === 'short' ? 'min-w-[180px]' : 'min-w-0',
+            tier === 0
+              ? 'min-w-[300px]'
+              : findForm === 'long'
+                ? 'min-w-[240px]'
+                : findForm === 'short'
+                  ? 'min-w-[180px]'
+                  : 'min-w-0',
           )}
           data-git-tools="find"
         >
