@@ -314,6 +314,38 @@ export const scenes = {
         throw new Error("the model under the pointer says nothing");
     },
   ),
+  // A catalog as the CLI lists it, the earlier versions after the newest: the menu shows the newest
+  // of each family, the others behind "More models", which picks nothing and leaves the menu open.
+  "composer-model-more": checked(
+    "composer-model-more",
+    done("many-models"),
+    async (page) => {
+      await openChip(page, "Model");
+      const rows = page.locator(
+        '[role="menu"][data-state="open"] [data-menu-scroll] [role="menuitemradio"]',
+      );
+      const names = () =>
+        rows.evaluateAll((all) =>
+          all.map((r) => r.textContent?.replace(/\s+/gu, " ").trim()),
+        );
+      same("the models", await names(), [
+        "Fable 5.2 Uses credits",
+        "Opus 5.5 Default",
+        "Sonnet 5.5",
+        "Haiku 5.5 up to High",
+        "More models",
+      ]);
+      await page.getByRole("menuitemradio", { name: "More models" }).click();
+      await pause(page, 300);
+      same("the models with the earlier ones", (await names()).length, 14);
+      const plate = page.locator('[data-chip="model"]:visible');
+      same(
+        "nothing picked",
+        (await plate.getAttribute("aria-label"))?.startsWith("Model: Opus 5.5"),
+        true,
+      );
+    },
+  ),
   "composer-mode-menu": checked("composer-mode-menu", done(), async (page) => {
     await openChip(page, "Permission mode");
     same("the menu", besidePlate(await menuBoxes(page, "", "mode")), "over");

@@ -6,7 +6,8 @@
 // and the level under either is lit; each level's tooltip says what it does, no line under the
 // switch repeats it. Under the effort,
 // Ultracode's switch leaves the level as it is and the plate names it while it is on; picked on where
-// it cannot be on, it says so and a click takes the pick back. The model's and the permission mode's
+// it cannot be on, it says so and a click takes the pick back. The earlier versions of a model stand
+// behind "More models", open at once where one of them is picked. The model's and the permission mode's
 // menus hang from their plates, not from the composer: over the plate, their left at the plate's.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -345,6 +346,48 @@ describe('the model plate', () => {
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Old 1');
     await click('[data-chip="model"]');
     expect(segments()).toEqual([]);
+  });
+});
+
+describe('the earlier versions, behind "More models"', () => {
+  const OPUS_48 = row('claude-opus-4-8', 'Opus 4.8', ['low', 'medium', 'high', 'xhigh', 'max']);
+  const DEFAULT = {
+    ...row('default', 'Default (recommended)', OPUS.supportedEffortLevels),
+    resolvedModel: 'claude-opus',
+  };
+  /** The model rows' words, a space between the name and what stands at its end. */
+  const names = () =>
+    all('[role="menuitemradio"]')
+      .filter((r) => !r.closest('[data-menu-segments]'))
+      .map((r) => r.textContent?.replace(/\s+/gu, ' ').trim());
+
+  it('lists the newest of each family; More models shows the others and picks nothing', async () => {
+    const { calls } = mount({ catalog: [DEFAULT, OPUS, OPUS_48, HAIKU] });
+    await click('[data-chip="model"]');
+    expect(names()).toEqual(['Opus 5.5 Default', 'Haiku 5.5 up to High', t('model.more')]);
+    await click(modelRow(t('model.more')));
+    expect(calls.model).not.toHaveBeenCalled();
+    expect(all('[role="menu"]')).not.toEqual([]);
+    expect(names()).toEqual(['Opus 5.5 Default', 'Haiku 5.5 up to High', t('model.fewer'), 'Opus 4.8']);
+    expect(modelRow(t('model.fewer')).getAttribute('aria-checked')).toBe('false');
+    await click(modelRow('Opus 4.8'));
+    expect(calls.model).toHaveBeenCalledWith('claude-opus-4-8');
+    // A new opening hides them again, unless one of them is picked.
+    await press('Escape');
+    await click('[data-chip="model"]');
+    expect(names()).toContain('Opus 4.8');
+    expect(modelRow('Opus 4.8').getAttribute('aria-checked')).toBe('true');
+    await press('Escape');
+    await cleanup();
+    mount({ catalog: [DEFAULT, OPUS, OPUS_48, HAIKU] });
+    await click('[data-chip="model"]');
+    expect(names()).not.toContain('Opus 4.8');
+  });
+
+  it('has no More models where the catalog lists the newest alone', async () => {
+    mount();
+    await click('[data-chip="model"]');
+    expect(names()).toEqual(['Opus 5.5', 'Haiku 5.5 up to High']);
   });
 });
 

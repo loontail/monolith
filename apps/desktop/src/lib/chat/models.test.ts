@@ -11,6 +11,7 @@ import {
   isChosen,
   isFable,
   modelLabel,
+  modelGenerations,
   modelName,
   modelsOf,
   modelTitle,
@@ -203,5 +204,52 @@ describe('model and mode names', () => {
     expect(modeName('bypassPermissions', t)).toBe('[mode.bypass]');
     expect(modeName('dontAsk', t)).toBe('[mode.dontAsk]');
     expect(modeName('somethingNew', t)).toBe('somethingNew');
+  });
+});
+
+describe('the newest models first, the older ones apart', () => {
+  // As 2.1.331 lists them: the aliases (the newest), then the ids of earlier versions.
+  const named = (value: string, displayName: string) => row(value, { displayName });
+  const listed = [
+    named('opus', 'Opus 5.5'),
+    named('fable', 'Fable 5.2'),
+    named('sonnet', 'Sonnet 5.5'),
+    named('haiku', 'Haiku 5.5'),
+    named('claude-fable-5-1', 'Fable 5.1'),
+    named('claude-haiku-4-5-20251001', 'Haiku 4.5'),
+    named('claude-sonnet-5', 'Sonnet 5'),
+    named('claude-opus-4-8', 'Opus 4.8'),
+    named('claude-opus-4-10', 'Opus 4.10'),
+    named('opus[1m]', 'Opus 5.5 (1M)'),
+    named('opusplan', 'Opus plan'),
+    row('claude-sonnet-4-6'),
+  ];
+  const names = (rows: ModelInfo[]) => rows.map(modelTitle);
+
+  it('keeps the newest of each family, a variant of its own and what has no version', () => {
+    const { latest, older } = modelGenerations(listed);
+    expect(names(latest)).toEqual([
+      'Opus 5.5',
+      'Fable 5.2',
+      'Sonnet 5.5',
+      'Haiku 5.5',
+      'Opus 5.5 (1M)',
+      'Opus plan',
+    ]);
+    // Versions compare by their numbers (4.10 after 4.8), the names from the id where none is given.
+    expect(names(older)).toEqual([
+      'Fable 5.1',
+      'Haiku 4.5',
+      'Sonnet 5',
+      'Opus 4.8',
+      'Opus 4.10',
+      'Sonnet 4.6',
+    ]);
+  });
+
+  it('puts nothing apart in a catalog of the newest alone, and a second row of one version apart', () => {
+    expect(modelGenerations(catalog.slice(1)).older).toEqual([]);
+    const twice = [named('opus', 'Opus 5.5'), row('claude-opus-5-5', { resolvedModel: 'claude-opus-5-5' })];
+    expect(names(modelGenerations(twice).older)).toEqual(['Opus 5.5']);
   });
 });
