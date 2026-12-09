@@ -1581,7 +1581,7 @@ export const scenes = {
   }),
   // At 900 x 560 the graph has the whole tab, its head's first tool in the island's corner (Pull and
   // Push carry the counts); the branch menu opens under the Branch tool (shot `git-narrow-branches`);
-  // the column floats open beside the graph, which gives it room, its head the repository's picker.
+  // the column floats open beside the graph, which gives it room, its head the repository's chip.
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
     await pause(page, 1200);
     same('no refs beside the graph', await page.locator('[data-git-tab] [data-git-refs]').count(), 0);
@@ -1589,7 +1589,7 @@ export const scenes = {
     await page.locator('[data-panel-button="changes"]').click();
     await page.locator('aside[data-panel="changes"][data-panel-floating]').waitFor();
     await pause(page, 400);
-    same('the picker in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
+    same('the repository in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
     same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
     const first = await page.locator('[data-git-toolbar] [role="toolbar"] button').first().boundingBox();
@@ -2884,7 +2884,7 @@ export const scenes = {
     async (page) => {
       await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
       await pause(page, 700);
-      await openRefs(page);
+      await openRefs(page, 'worktrees');
       await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
       await choose(page, 'New chat here');
       await page.locator('[data-new-chat]').waitFor();
@@ -2899,7 +2899,7 @@ export const scenes = {
       const repository = page.locator('[data-panel="changes"] [data-git-repository]');
       await repository.waitFor();
       await pause(page, 600);
-      same('the checkout', (await repository.textContent())?.trim(), 'git-hunks');
+      same('the checkout', (await repository.locator('[data-cut-text]').first().textContent())?.trim(), 'git-hunks');
     },
   ),
   'git-dialog-remove-worktree': refsTab('', async (page) => {
