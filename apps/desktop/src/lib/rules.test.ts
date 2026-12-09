@@ -721,7 +721,7 @@ describe('what floats over a scroller', () => {
     expect(file('ui/Bar.svelte')).not.toMatch(/float/u);
   });
 
-  it('has no backdrop filter but the frost’s, the denser frost’s, a lifted plate’s and a glass head’s', () => {
+  it('has no backdrop filter but the frost’s, a menu’s, the denser frost’s, a lifted plate’s and a glass head’s', () => {
     // Anywhere else a blur would cost the words under it ClearType for nothing. Every modal's scrim
     // (a dialog's, Search's, the Settings window's) dims alike and blurs nothing.
     expect(hits(components, /backdrop-(?:filter|blur)/g)).toEqual([]);
@@ -731,7 +731,7 @@ describe('what floats over a scroller', () => {
         /backdrop-filter/u.test(r.body) &&
         !r.chain.some(
           (s) =>
-            /^@utility (?:frost|frost-plate|frost-lifted|glass-composer)$/u.test(s) ||
+            /^@utility (?:frost|frost-pop|frost-plate|frost-lifted|glass-composer)$/u.test(s) ||
             /\[data-panel-floating\]|\[data-dock\]|\[data-pane-head\]\[data-over\]/u.test(s),
         ),
     );

@@ -41,7 +41,7 @@
   // block says so on its button ("Resolved conflicts in 6 files"), which stays over their files once
   // they are open.
   import { Button, CutText, Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp } from '$lib/components/ui/icons';
+  import { ChevronDown } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { messageBlocks, type Block } from '$lib/git/reflow';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -133,7 +133,7 @@
     data-git-body-more
   >
     {label}
-    {#if all}<ChevronUp size={12} class="shrink-0" />{:else}<ChevronDown size={12} class="shrink-0" />{/if}
+    <ChevronDown size={12} class="shrink-0" />
   </Pressable>
 {/snippet}
 

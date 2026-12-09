@@ -162,9 +162,18 @@
          (scripts/ui/design.mjs, layers.mjs) finds these. -->
     <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage aria-hidden="true" inert>
       {@render backdrop()}
-      <div class="relative flex flex-wrap items-start gap-4 p-5">
+      <div class="relative flex flex-wrap items-start gap-4 p-5 pb-20">
         {@render overlays()}
       </div>
+      <!-- Samples of a menu's frost over paper and over black, as the frost's above. -->
+      <span
+        class="absolute bottom-6 left-[40%] h-4 w-12 rounded-xs frost frost-pop"
+        data-frost-sample="paper, menu"
+      ></span>
+      <span
+        class="absolute right-[18%] bottom-6 h-4 w-12 rounded-xs frost frost-pop"
+        data-frost-sample="black, menu"
+      ></span>
     </div>
   </section>
 </div>

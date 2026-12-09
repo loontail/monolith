@@ -9,7 +9,7 @@
   import { cn } from '$lib/utils';
   import { setFloating } from '../around';
   import { otherPress } from '../other-press';
-  import { instantMenus, menuPanel } from './look';
+  import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
   import { menuOf, subOf } from './state';
   import { typeahead } from './typeahead';
@@ -52,7 +52,6 @@
       menu.look === 'context' && 'w-[230px]',
     )}
     data-overlay="menu"
-    data-instant={instantMenus() || undefined}
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}
     {@attach otherPress(menu.close)}

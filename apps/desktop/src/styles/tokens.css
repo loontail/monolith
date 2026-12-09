@@ -310,6 +310,14 @@
   --frost-cover: 70%;
   --frost-filter: blur(28px) saturate(1.7) contrast(0.75) brightness(0.56);
   --frost-specular: rgb(255 255 255 / 6%);
+  /* A menu's and a popover's frost (theme.css `frost-pop`): thinner than the frost and clamped
+     harder, so more of the colour under it comes through and its words keep 7:1 and 4.5:1 over
+     white all the same; more blur and colour; lit from its top, a shade deeper at its foot. */
+  --pop-cover: 55%;
+  --pop-filter: blur(40px) saturate(2) contrast(0.6) brightness(0.5);
+  --pop-sheen: rgb(255 255 255 / 7%);
+  --pop-shade: rgb(0 0 0 / 10%);
+  --pop-inner: rgb(255 255 255 / 6%);
   /* A pane's head over what scrolled under it: less blurred than a floating plate, so what passes
      under it shows, and folded a little darker, so its words keep 7:1 over a picture passing under. */
   --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
@@ -559,6 +567,13 @@
   --frost-cover: 80%;
   --frost-filter: blur(28px) saturate(1.6);
   --frost-specular: rgb(255 255 255 / 50%);
+  /* A menu's frost: thinner, what is under it lifted toward the paper before it is covered (dark
+     content no darker than under the frost), so its words keep their contrast over black. */
+  --pop-cover: 70%;
+  --pop-filter: blur(40px) saturate(1.8) contrast(0.6) brightness(1.4);
+  --pop-sheen: rgb(255 255 255 / 70%);
+  --pop-shade: transparent;
+  --pop-inner: rgb(255 255 255 / 70%);
   --frost-head-filter: blur(12px) saturate(1.4);
   --scrim-glass: rgb(40 30 20 / 14%);
   /* The frame's drawing: the light a pastel of the project's hue, without one the stone's. */
@@ -716,6 +731,12 @@
   /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
      (`--frost-plate`). */
   --frost: color-mix(in srgb, var(--card) var(--frost-cover), transparent);
+  /* What a menu and a popover are drawn of (theme.css `frost-pop`): its frost, the light on its top
+     and the shade at its foot, its rim with a hair of light inside it, and its shadow. */
+  --pop: color-mix(in srgb, var(--card) var(--pop-cover), transparent);
+  --pop-paint: linear-gradient(180deg, var(--pop-sheen), transparent 36%, var(--pop-shade));
+  --pop-rim: var(--rim-plate), inset 0 0 0 2px var(--pop-inner);
+  --pop-drop: var(--depth-pop);
   /* A notice that stands on the sheet's tone: its frost of that tone. */
   --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
   --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
@@ -955,4 +976,48 @@
     --well-on-pane: var(--side);
     --card-veil: var(--card);
   }
+}
+
+/* The variant lab (debug builds only, lib/dev/lab.svelte.ts): the material of menus and popovers
+   while it is chosen (`popmat`). a, above, is the one the app ships: a thinner, clearer frost. b: a
+   glass tinted by the project's light from its top corner. c: a plate nearly solid, a soft gradient
+   and a deeper shadow. d: the frost every overlay has. Under more contrast and reduced
+   transparency each is the card's tone, as the frost is (theme.css `frost-pop`). */
+:root[data-lab-popmat='b'],
+:root[data-lab-popmat='b'] [data-theme='dark'] {
+  --pop-cover: 70%;
+  --pop-filter: blur(40px) saturate(2.2) contrast(0.7) brightness(0.44);
+  --pop-paint:
+    linear-gradient(150deg, color-mix(in oklab, var(--frame-glow) 24%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--pop-sheen), transparent 36%, var(--pop-shade));
+}
+:root[data-lab-popmat='b'][data-theme='light'],
+:root[data-lab-popmat='b'] [data-theme='light'] {
+  --pop-cover: 74%;
+  --pop-filter: blur(40px) saturate(1.8) contrast(0.6) brightness(1.4);
+  --pop-paint:
+    linear-gradient(150deg, color-mix(in oklab, var(--frame-glow) 70%, transparent), transparent 75%),
+    linear-gradient(180deg, var(--pop-sheen), transparent 36%);
+}
+:root[data-lab-popmat='c'],
+:root[data-lab-popmat='c'] [data-theme='dark'] {
+  --pop-cover: 96%;
+  --pop-filter: blur(16px) saturate(1.2);
+  --pop-paint: linear-gradient(180deg, rgb(255 255 255 / 6%), transparent 60%, rgb(0 0 0 / 10%));
+  --pop-drop: 0 28px 56px -16px var(--drop-far), 0 8px 18px -8px var(--rim-drop), 0 1px 2px var(--rim-drop);
+}
+:root[data-lab-popmat='c'][data-theme='light'],
+:root[data-lab-popmat='c'] [data-theme='light'] {
+  --pop-cover: 97%;
+  --pop-filter: blur(16px) saturate(1.2);
+  --pop-paint: linear-gradient(180deg, transparent 30%, rgb(240 235 230 / 70%));
+  --pop-drop:
+    0 24px 48px -16px rgb(60 40 20 / 24%), 0 6px 14px -6px var(--rim-drop), 0 1px 2px var(--rim-drop);
+}
+:root[data-lab-popmat='d'],
+:root[data-lab-popmat='d'] [data-theme] {
+  --pop-cover: var(--frost-cover);
+  --pop-filter: var(--frost-filter);
+  --pop-paint: linear-gradient(180deg, var(--frost-specular), transparent 30%);
+  --pop-rim: var(--rim-plate);
 }
