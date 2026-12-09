@@ -164,6 +164,20 @@ export function refGroups(
     .filter(({ id, rows }) => rows.length > 0 || (wanted === '' && (id === 'local' || id === 'remote')));
 }
 
+/**
+ * Rows that say how a group stands, not what it holds: Add a remote, the pull requests loading or not
+ * read.
+ */
+const STATE_ROWS: ReadonlySet<RefRow['kind']> = new Set([
+  'addRemote',
+  'prsLoading',
+  'prsFailed',
+  'prsSignIn',
+]);
+
+/** How many a group holds: none where it holds only a row that says how it stands. */
+export const heldOf = (group: RefGroup): number => group.rows.filter((r) => !STATE_ROWS.has(r.kind)).length;
+
 /** The commit a row stands at. */
 export function commitOf(row: RefRow): string | null {
   switch (row.kind) {
@@ -297,34 +311,18 @@ export const fullNamesOf = (label: RefLabel): string[] =>
 
 /** The least a row's first pill keeps, px: its mark and the first letters of its name. */
 export const PILL_LEAST = 64;
-/** What the names of a row are drawn in, px: between them, a chat's avatar, the next over it. */
+/** Between the pill and the chip, px. */
 const GAP = 4;
-const AVATAR = 24;
-const NEXT = 16;
 /** A count in the caption's figures ("+12"), px. */
 const countWidth = (n: number) => 7 * (1 + String(n).length);
 
 /**
- * What a row's cell of names `room` px wide has room for beside its first pill, which keeps
- * `PILL_LEAST` at least: the chip that counts `more` other names, then the avatars of `chats` chats
- * in its worktree (two, one and how many others, one, or none: the list under the pointer has them).
+ * A row's cell of names `room` px wide has room beside its first pill, which keeps `PILL_LEAST` at
+ * least, for the chip that counts `more` other names.
  */
-export function rowNames(
-  room: number,
-  more: number,
-  chats: number,
-): { chip: boolean; avatars: number; counted: boolean } {
+export function chipFits(room: number, more: number): boolean {
   // The chip: its count, 5 px each side and its edge.
-  const chipWidth = more > 0 ? GAP + countWidth(more) + 12 : 0;
-  const chip = more > 0 && room >= PILL_LEAST + chipWidth;
-  const free = room - PILL_LEAST - (chip ? chipWidth : 0) - GAP;
-  for (let n = Math.min(2, chats); n >= 1; n--) {
-    const avatars = AVATAR + (n - 1) * NEXT;
-    const count = chats > n ? 2 + countWidth(chats - n) : 0;
-    if (avatars + count <= free) return { chip, avatars: n, counted: true };
-  }
-  if (chats > 0 && AVATAR <= free) return { chip, avatars: 1, counted: false };
-  return { chip, avatars: 0, counted: false };
+  return more > 0 && room >= PILL_LEAST + GAP + countWidth(more) + 12;
 }
 
 /** How a branch stands with its upstream: what there is to push and to pull, and the upstream's name. */

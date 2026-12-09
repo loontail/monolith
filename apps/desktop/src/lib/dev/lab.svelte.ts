@@ -24,7 +24,8 @@ function watch(): void {
   if (watching || typeof document === 'undefined') return;
   watching = true;
   const root = document.documentElement;
-  read(root);
+  // Read once whatever asked is over: a component or a derived value may ask, and they change no state.
+  queueMicrotask(() => read(root));
   new MutationObserver(() => read(root)).observe(root, { attributes: true });
 }
 
@@ -32,5 +33,7 @@ function watch(): void {
 export function labVariant(axis: string): string {
   if (!import.meta.env.DEV) return 'a';
   watch();
-  return values.get(axis) ?? 'a';
+  // Before the first read, the attribute itself (reading it changes nothing).
+  if (typeof document === 'undefined') return 'a';
+  return values.get(axis) ?? document.documentElement.getAttribute(`data-lab-${axis}`) ?? 'a';
 }

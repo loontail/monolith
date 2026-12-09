@@ -1,19 +1,21 @@
 <script lang="ts">
   // "Git: <project>": the graph of one checkout, an island of the window's row
-  // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head: where it
-  // stands (the repository and the branch, each a menu: Alt+B the branch's) and the tools, sync ones
-  // first, Filters (the refs in a popover: Alt+F) and Find at its end; or why there is none, one
-  // island. The right panel stands beside it, the row's last island, with what the graph selects
+  // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head of tools:
+  // Filters (the refs in popovers: Alt+F) first, the sync ones, Branch (and the branch menu: Alt+B) and
+  // the rest, and Find at its end; or why there is none, one island. Which repository it shows is
+  // picked in the right column's head (Changes). The right panel stands beside it, the row's last island, with what the graph selects
   // (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
   // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
   // its head ends on a line there (`scrollEdge`).
   // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
-  // that shows stays, a line along the top of the graph's island past a moment, until the other's
-  // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
-  // is read.
+  // that shows stays for a moment, then gives way to a spinner in the middle of the graph's island
+  // (its frame stays), until the other's state, names and first commits are read. A file opened in
+  // the graph's place leaves the graph so until the file is read; then it takes the whole island, the
+  // head of tools too, its own head at the island's top, and closed it gives the head and the graph
+  // back as they were (GraphView keeps where its rows were).
   import { tick, untrack } from 'svelte';
-  import { Island, LateLine, Steady } from '$lib/components/ui';
+  import { Island, LoadingState, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
   import { dayOf } from '$lib/days';
@@ -103,6 +105,8 @@
   });
   /** A file stands in the graph's place. */
   let filed = $derived(Boolean(repo?.centre) && fileShown);
+  /** The checkout that shows gave way to the other's wait. */
+  let away = $state(false);
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
   let today = $derived(dayOf(minute.now));
@@ -141,16 +145,23 @@
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
-  /** "Check out a branch", Alt+B: the branch menu at the branch's step in the graph's head. */
+  /**
+   * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
+   * it, else, a file in the graph's place, under that file's head; at the branch's step in the right
+   * column's head where that has one (the variant lab's `repopicker` c).
+   */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
+    void filed;
     if (!visible || !root || !repo || gitUi.branches !== repo.id) {
       switchAt = null;
       return;
     }
     switchAt =
-      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]') ??
-      root.querySelector<HTMLElement>('[data-git-tool="branch"]');
+      document.querySelector<HTMLElement>('[data-panel="changes"] button[data-git-repo-branch]') ??
+      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
+      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
+      root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');
   });
   // The tab gone from the screen takes its lists with it.
   $effect(() => {
@@ -227,22 +238,25 @@
 >
   {#if repo}
     {@const shown = repo}
-    <!-- Another checkout on its way: its late line along the graph's island, not across the frame. -->
-    <Steady of={{ value: shown, pending: onScreen.switching }} late={false}>
+    <!-- Another checkout on its way: its wait in the graph's island, whose frame stays. -->
+    <Steady of={{ value: shown, pending: onScreen.switching }} hides={false} bind:late={away}>
       {#snippet children(repo)}
         <div class="relative flex min-h-0 flex-1">
           <!-- The graph's island, the main one: its head of tools at its top, then the graph (Find's
-               window over its rows while it is open) or a file in its place, and in its corner the card
-               of what runs or ran. A file opened is laid out unseen under the graph until it is read,
-               then takes its place. -->
+               window over its rows while it is open), and in its corner the card of what runs or ran;
+               or a file in the place of both, its own head at the top. A file opened is laid out unseen
+               under them until it is read, then takes their place. -->
           <Island main class="flex-1" data-git-graph-island>
-            {#if onScreen.switching}<LateLine />{/if}
-            <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
-              <GitToolbar {projectId} {repo} />
+            <div
+              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'invisible']}
+              data-git-middle
+              data-pane
+            >
+              {#if !filed}<GitToolbar {projectId} {repo} />{/if}
               {#if repo.centre}
                 <!-- Once it shows, Esc in the right column comes back to it, as to the graph. -->
                 <div
-                  class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
+                  class={filed ? 'contents' : 'invisible absolute inset-0 flex flex-col'}
                   inert={!filed || undefined}
                   data-git-file-coming={filed ? undefined : ''}
                   data-column-return={filed ? '' : undefined}
@@ -265,6 +279,10 @@
                 </Steady>
               {/if}
               <OpStatus {projectId} {repo} look="card" />
+              {#if away}
+                <!-- Seen over the island's body, which is not. -->
+                <LoadingState scale="page" after={0} class="visible absolute inset-0" data-steady-late />
+              {/if}
             </div>
           </Island>
         </div>

@@ -33,20 +33,21 @@ const pickRepo = async (page, key) => {
 
 // ---- What the shell measures, as the reference does ----
 
-// One column of the window's height on the frame: its band with the toggle, and under it its own
-// pane, 8 px in from the frame's edges as the islands stand: the project's switcher in its own row at
-// its head (its square, the name over the branch), and the rows under that, 8 px in from the pane's
-// edges. Folded, it is gone.
+// One column under the title bar on the frame: its own pane, 8 px in from the frame's edges as the
+// islands stand: the project's switcher in its own row at its head (its square, the name over the
+// branch), and the rows under that, 8 px in from the pane's edges. Folded, it is gone.
 const SIDE_BAR = {
-  'title-left': { w: 256, h: 44 },
-  'side-bar': { w: 256, h: 900 },
+  'side-bar': { w: 256, h: 856 },
   // As wide as the rows under it and as round, 8 px into the pane's 14; its square 6 in from its
   // side, top and foot (8 round, its own: as far in as the row's corner reaches).
   'side-switch': { w: 224, h: 40, radius: 6, pad: '0px 8px 0px 6px' },
   'side-row': { w: 224, h: 30, radius: 6 },
 };
+// The window's whole width, the side bar's toggle at its head, open or folded, and the tabs 8 px
+// after it.
 const TITLE = {
-  'title-bar': { w: 1184, h: 44 },
+  'title-bar': { w: 1440, h: 44 },
+  'title-left': { w: 49, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 8 },
   'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
@@ -289,9 +290,7 @@ export const scenes = {
   ...ref('plusg', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS_GIT } }),
   ...ref('tabs', { sizes: WINDOW }),
   // Folded: no side bar, its toggle at the head of the title bar; the sheet 8 px from all three edges.
-  ...ref('bare', {
-    sizes: { ...TITLE, 'title-bar': { w: 1440, h: 44 }, content: { w: 1424, h: 848 }, ...BUTTONS },
-  }),
+  ...ref('bare', { sizes: { ...TITLE, content: { w: 1424, h: 848 }, ...BUTTONS } }),
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
   ...ref('files', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
@@ -395,7 +394,7 @@ export const scenes = {
     const at = (selector) => box(page, `${side} ${selector}`);
     const bar = await box(page, side);
     const gap = (over, under) => Math.round(under.y - (over.y + over.height));
-    const band = await at('[data-measure="title-left"]');
+    const band = await box(page, 'header [data-measure="title-left"]');
     const pane = await at('[data-side-pane]');
     const head = await at('[data-measure="side-switch"]');
     const first = await at('[data-side-row="new"]');
@@ -1190,14 +1189,19 @@ export const scenes = {
         'Map the session runtime',
       );
       await shot('tabs-head-open');
+      const open = Math.round((await box(page, '[data-tab-head]')).x);
       await page.locator('[data-side-toggle]').first().click();
       await page.locator('[data-tab-kind="file"]').last().click();
       await pause(page, 400);
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      // As far as items in a head are apart.
-      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
+      // As far as items in a head are apart, where it stood with the side bar.
+      same(
+        'right after the toggle, open or folded',
+        [Math.round(head.x - (toggle.x + toggle.width)), Math.round(head.x)],
+        [8, open],
+      );
       // A tab is a row of a list: its tooltip comes once the pointer rested there 750 ms.
       await page.locator('[data-tab-head]').hover();
       await pause(page, 950);

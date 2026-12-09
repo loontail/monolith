@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The chats in a worktree, beside its pill in the graph: their accounts' avatars, two at most (or
-  // as many as the row has room for, those that need the user first), each in the ring of what goes
-  // on with it (a loader turns around it while it works), and how many more there are. Its tooltip
-  // names them with their accounts; a click opens the chat, with several a menu of them.
+  // The chats in a worktree, beside its row among the refs: their accounts' avatars, two at most
+  // (those that need the user first), each in the ring of what goes on with it (a loader turns
+  // around it while it works), and how many more there are. Its tooltip names them with their
+  // accounts; a click opens the chat, with several a menu of them.
   import { signOf } from '$lib/identity';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markText } from '$lib/attention/marks';
@@ -20,18 +20,16 @@
   /** Which come first: what needs the user, then what works, then the others. */
   const FIRST: Readonly<Record<string, number>> = { failed: 0, needsYou: 0, working: 1 };
 
+  /** Avatars drawn; the others are counted. */
+  const SHOWN = 2;
+
   interface Props {
     chats: readonly SessionListItem[];
-    /** Avatars drawn, two at most; the others are counted. */
-    most?: number;
-    /** The count of the others is drawn. */
-    counted?: boolean;
   }
 
-  let { chats, most = 2, counted = true }: Props = $props();
+  let { chats }: Props = $props();
   const t = i18n.t;
 
-  let shown = $derived(Math.max(1, Math.min(2, most)));
   let rows = $derived(
     chats
       .map((item) => {
@@ -63,7 +61,7 @@
 </script>
 
 {#snippet avatars()}
-  {#each rows.slice(0, shown) as row, i (row.id)}
+  {#each rows.slice(0, SHOWN) as row, i (row.id)}
     <AvatarRing state={row.state} class={i > 0 ? '-ml-2' : undefined} data-git-chat={row.id}>
       <AccountAvatar
         letter={accountLetter(row.item.profileLabel)}
@@ -72,9 +70,9 @@
       />
     </AvatarRing>
   {/each}
-  {#if counted && rows.length > shown}
+  {#if rows.length > SHOWN}
     <span class="pl-0.5 text-caption text-faint tabular-nums" data-git-chats-more>
-      +{rows.length - shown}
+      +{rows.length - SHOWN}
     </span>
   {/if}
 {/snippet}

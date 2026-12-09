@@ -1,5 +1,5 @@
 // Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): "Changes / atlas" beside a chat
-// and in Git, its picker where there is a choice and a worktree's, the Git graph's "atlas / main",
+// and in Git, its picker where there is a choice, in Git always, and a worktree's,
 // "Context / Loaded", a file's
 // folders in its tab and in Git's centre, and an archive's entry. In each the separator stands as far
 // from the ink of the words before it as from the ink of those after it, within 1 px, read off a
@@ -267,28 +267,22 @@ export const scenes = {
     await shot('rest');
     await linkChecks(page, shot, 'worktree', '[data-git-repo-crumb="picker"]');
   }),
-  // Inside Git the repository is always plain words.
+  // Inside Git the repository is always the tab's picker.
   ...both('crumbs-changes-git', GIT, async (page, { shot }) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
     await shot('rest');
   }),
-  // The Git graph's head: "atlas / main", the repository a quiet link to its menu, the branch the
-  // step the path stands on, in the text's colour and bold, a link to the branch menu.
+  // Inside Git the Changes head's repository is the tab's picker, a quiet link to its menu.
   ...both('crumbs-git-head', GIT, async (page, { resize, shot }) => {
-    // The reference's window: room for the repository's name.
     await resize(1440, 900);
     await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
     await pause(page, 400);
-    await rowChecks(page, '[data-git-toolbar] [data-git-where]', { seps: 1 });
+    same('no path in the graph’s head', await page.locator('[data-git-toolbar] [data-git-where]').count(), 0);
+    await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
     await shot('rest');
-    await linkChecks(page, shot, 'repository', '[data-git-toolbar] [data-git-repository]');
-    const branch = page.locator('[data-git-toolbar] [data-git-branch]');
-    await branch.hover();
-    await pause(page, 300);
-    const over = await lookOf(branch);
-    same('the branch underlined under the pointer, no plate', [over.line, over.plate], ['underline', false]);
+    await linkChecks(page, shot, 'repository', '[data-git-repo-crumb="picker"]');
     await away(page);
   }),
   // "Context / Loaded": the page a picker of the panel's pages.

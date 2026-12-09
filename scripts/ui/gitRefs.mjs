@@ -1,5 +1,5 @@
 // Scenes of the names at a commit of the Git graph: all of them whole under the pointer, over the
-// lanes, the row as it was; the menu of a branch's pill; a worktree's pill with the chat in it and
+// lanes, the row as it was; the menu of a branch's pill; a worktree's pill, no chats beside it, and
 // its menu, the branch's own as a submenu.
 
 import { checked, openRefs, pause } from "./lib.mjs";
@@ -99,7 +99,8 @@ export const scenes = {
     },
   ),
   // A worktree whose branch has a tag at its commit and in which every chat works: in the column's
-  // default width its pill keeps a few letters, its chats give way, and all of it stays in the cell.
+  // default width its pill keeps a few letters, all of it stays in the cell, and no chat is drawn
+  // there, in the row or in the list under the pointer.
   "git-refs-crowd": checked(
     "git-refs-crowd",
     `${TABS},git-worktree-crowd`,
@@ -108,13 +109,11 @@ export const scenes = {
       const row = rowOf(page, "refs/heads/task/git-hunks");
       const cell = await row.locator("[data-git-refs-cell]").boundingBox();
       const parts = await row
-        .locator("[data-git-refs-cell] [data-ref], [data-ref-more], [data-git-chats]")
+        .locator("[data-git-refs-cell] [data-ref], [data-ref-more]")
         .evaluateAll((all) =>
           all.map((el) => {
             const box = el.getBoundingClientRect();
-            const what =
-              el.dataset.ref ??
-              (el.dataset.refMore !== undefined ? "chip" : "chats");
+            const what = el.dataset.ref ?? "chip";
             return {
               what,
               left: box.left,
@@ -130,8 +129,8 @@ export const scenes = {
         throw new Error("the names do not stay in their cell");
       await row.locator("[data-ref]").first().hover({ force: true });
       await pause(page, 300);
-      const listed = await page.locator("[data-git-refs-all] [data-git-chat]").count();
-      if (listed < 2) throw new Error(`the list has ${listed} chats`);
+      const chats = await page.locator("[data-git-rows] [data-git-chat]").count();
+      if (chats > 0) throw new Error(`the graph has ${chats} chats`);
     },
   ),
   // HEAD's pill is drawn on its line's colour: the ellipsis of its cut name is in its words' colour,
@@ -174,8 +173,8 @@ export const scenes = {
     console.log(`ui-snapshot: git-refs-menu: ${JSON.stringify(local)}`);
     for (const want of [
       "Check out",
-      "Merge into main",
-      "Rebase main onto this",
+      "Merge task/usage-ring into main",
+      "Rebase main onto task/usage-ring",
       "Delete",
     ])
       if (!local.includes(want)) throw new Error(`no ${want} in ${local}`);
@@ -183,20 +182,22 @@ export const scenes = {
   "git-refs-worktree": checked("git-refs-worktree", TABS, async (page) => {
     await ready(page);
     const row = rowOf(page, "refs/heads/task/git-hunks");
-    const chats = await row
-      .locator("[data-git-chat]")
-      .evaluateAll((all) => all.map((c) => c.dataset.gitChat));
-    console.log(
-      `ui-snapshot: git-refs-worktree chats: ${JSON.stringify(chats)}`,
-    );
-    if (!chats.includes("done"))
-      throw new Error(`no chat beside the worktree: ${chats}`);
+    const chats = await row.locator("[data-git-chat]").count();
+    if (chats > 0) throw new Error(`${chats} chats beside the worktree`);
     await menuOn(page, "refs/heads/task/git-hunks");
     const menu = await items(page);
     console.log(`ui-snapshot: git-refs-worktree menu: ${JSON.stringify(menu)}`);
-    for (const want of ["Open", "Copy path", "Branch task/git-hunks"])
+    // The worktree's rows and its branch's in one menu: nothing nested.
+    for (const want of [
+      "Open",
+      "Merge task/git-hunks into main",
+      "Rebase main onto task/git-hunks",
+      "Rename",
+      "Copy path",
+      "Remove…",
+    ])
       if (!menu.includes(want)) throw new Error(`no ${want} in ${menu}`);
-    await page.getByRole("menuitem", { name: "Branch task/git-hunks" }).hover();
-    await pause(page, 500);
+    const nested = await page.locator('[role="menu"] [aria-haspopup="menu"]').count();
+    if (nested > 0) throw new Error(`${nested} submenus in ${menu}`);
   }),
 };

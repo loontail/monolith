@@ -107,7 +107,7 @@ describe('the page', () => {
     ]);
   });
 
-  it('keeps the rows that show, out of reach, while another account’s are read', async () => {
+  it('keeps the rows that show, out of reach, for a moment while another account’s are read', async () => {
     await open();
     const before = text(group('skill'));
     const other = accounts.live.find((a) => a.profile.id !== settingsAccount.current?.profile.id);
@@ -117,9 +117,15 @@ describe('the page', () => {
     settingsAccount.pick(other.profile.id);
     await settle();
     expect(port.open).toHaveBeenCalledOnce();
-    expect([text(group('skill')), all('[data-state-view="loading"]').length]).toEqual([before, 0]);
     const list = $('[data-tools-list]');
-    expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['pending', true]);
+    expect([list.dataset.steady, list.hasAttribute('inert'), before.length > 0]).toEqual([
+      'pending',
+      true,
+      true,
+    ]);
+    // Past the moment a line of spinner stands in their place.
+    await vi.waitFor(() => expect(all('[data-tools-list] > [data-steady-late]')).toHaveLength(1));
+    expect(all('[data-tools-list] [data-tools-group]').length).toBe(0);
     answer(ok(view()));
     await settle();
     expect(text(group('skill'))).toBe('Skills No skills');
@@ -287,7 +293,7 @@ describe('Add', () => {
     expect(tools.add?.server.form.command).toBe('npx');
   });
 
-  it('of an MCP server: another search leaves the servers that show until its own come', async () => {
+  it('of an MCP server: another search leaves the servers that show for a moment, then its wait', async () => {
     const answers: (() => void)[] = [];
     const search = port.search;
     port.search = async (...args) => {
@@ -305,15 +311,21 @@ describe('Add', () => {
     await settle();
     await trusted($('[data-tools-search]'));
     await vi.waitFor(() => expect(answers).toHaveLength(1));
-    // The list as it was, busy; no spinner in its place.
-    expect([
-      all('[data-tools-entry]').map((e) => e.dataset.toolsEntry),
-      $('[data-tools-results]').dataset.toolsResults,
-      all('[data-tools-results] [data-state-view="loading"]').length,
-    ]).toEqual([before, 'searching', 0]);
+    // Past the moment the list gives way to one spinner in its place, busy.
+    await vi.waitFor(() =>
+      expect([
+        all('[data-tools-entry]').length,
+        $('[data-tools-results]').dataset.toolsResults,
+        all('[data-tools-results] [data-state-view="loading"]').length,
+      ]).toEqual([0, 'searching', 1]),
+    );
     for (const done of answers.splice(0)) done();
     await settle();
     expect($('[data-tools-results]').dataset.toolsResults).toBe('ready');
+    expect([all('[data-tools-results] [data-state-view="loading"]').length, before.length > 0]).toEqual([
+      0,
+      true,
+    ]);
   });
 
   it('opens on MCP server; Skill makes one and the editor opens it', async () => {

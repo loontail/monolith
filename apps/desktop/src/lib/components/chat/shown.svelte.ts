@@ -1,9 +1,9 @@
 // The chat a view shows of the one asked for (the chat column, the Agents and Context panels). The
 // click that asks for another chat paints first: for that frame what shows stays, and the other comes
 // after it (`afterPaint`), so the press and the row it chose are on screen at once however long the
-// chat's view takes to make. Another chat picked leaves the one that shows on screen, as it was, until
-// the other's stored events are read and its open cards are known, and then shows the other whole, in
-// one step; one that waits for the user on a card the window knows from the runtime (not one the read
+// chat's view takes to make. Another chat picked leaves the one that shows on screen, as it was (for
+// a moment: the view's Steady then puts a spinner in its place), until the other's stored events are
+// read and its open cards are known, and then shows the other whole, in one step; one that waits for the user on a card the window knows from the runtime (not one the read
 // rebuilt) shows with that card once it was asked `CARD_FIRST_MS` ago, its conversation coming as it
 // is read. All of them read the same state: one frame and one wait for each chat asked, whichever
 // views ask it (`painted`, `waited`), so they turn together, in the same frame. A view that was off
@@ -20,10 +20,11 @@ import { sessions } from '$lib/stores';
 
 /**
  * How long a chat that waits for the user on a card is waited for whole before it shows with that
- * card, ms: shorter than the moment after which a view shows its wait (LoadingState's `LATE_MS`), so
- * no spinner comes and goes before the card.
+ * card, ms: shorter than the moment after which the chat that showed gives way to a spinner
+ * (`GRACE_MS`), and so than the one after which a view shows its first wait (LoadingState's
+ * `LATE_MS`), so no spinner comes and goes before the card.
  */
-export const CARD_FIRST_MS = 150;
+export const CARD_FIRST_MS = 90;
 
 /** The chats whose ask was on screen for a frame: only they may come, in every view that asks them. */
 const painted = new SvelteSet<SessionId>();

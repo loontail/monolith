@@ -1,7 +1,24 @@
+<script lang="ts" module>
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
+  import type { IconComponent } from '$lib/components/ui';
+  import type { GroupId } from '$lib/git/refs';
+
+  /** Each group's icon, at its heading and its row of the Filters popover. */
+  export const GROUP_ICONS: Readonly<Record<GroupId, IconComponent>> = {
+    local: Branch,
+    remote: Cloud,
+    prs: GitPullRequest,
+    worktrees: FolderGit2,
+    stashes: Stash,
+    tags: Tag,
+  };
+</script>
+
 <script lang="ts">
-  // The refs of a checkout, in the Git head's Filters popover: a filter and its + over groups of
+  // The refs of a checkout, in the Git head's Filters popovers: a filter and its + over groups of
   // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
-  // holds, a menu's line between two, scrolling in the popover. A click selects, the graph goes there
+  // holds, a menu's line between two, scrolling in the popover; or (`only`) one group's rows alone,
+  // with no heading, in the popover beside its row. A click selects, the graph goes there
   // and the right column shows it (the arrows only select), and the popover stays; a double click or
   // Enter does what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find)
   // closes it (`ondone`). A group is so high at most and scrolls on its own; it draws its first rows,
@@ -14,24 +31,24 @@
     CutText,
     Divider,
     ErrorState,
-    type IconComponent,
     LoadingState,
     Menu,
     Pressable,
     scrollFade,
     SearchField,
   } from '$lib/components/ui';
-  import { Branch, Cloud, FolderGit2, GitPullRequest, Search, Stash, Tag } from '$lib/components/ui/icons';
+  import { Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
-  import { chatsIn, commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
+  import { chatsIn, commitOf, heldOf, refGroups, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { keysMoveFocus } from '$lib/keys/modality';
   import { app, layout } from '$lib/stores';
+  import { cn } from '$lib/utils';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RefsCreate from './RefsCreate.svelte';
@@ -42,9 +59,13 @@
     repo: RepoState;
     /** What a row was for goes on elsewhere (a checkout, a page, a dialog, Find): the popover closes. */
     ondone?: () => void;
+    /** That group's rows alone, no heading: they scroll with the popover. */
+    only?: GroupId;
+    /** The arrow back (←) from the list, or from the start of its filter: the popover it opened from. */
+    onback?: () => void;
   }
 
-  let { projectId, repo, ondone }: Props = $props();
+  let { projectId, repo, ondone, only, onback }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
 
@@ -60,7 +81,11 @@
     connected: repo.detail?.remotes.some((r) => r.hostId !== null) ?? false,
   });
   let unborn = $derived(repo.head?.kind === 'unborn' ? repo.head.branch : null);
-  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, unborn) : []);
+  let groups = $derived(
+    repo.refs
+      ? refGroups(repo.refs, prs, filter, unborn).filter((g) => only === undefined || g.id === only)
+      : [],
+  );
   let rows = $derived(groups.flatMap((g) => g.rows));
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
@@ -99,32 +124,24 @@
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) more(id, count);
         },
-        { root: el.parentElement, rootMargin: `0px 0px ${NEAR}px 0px` },
+        {
+          root: only === undefined ? el.parentElement : el.closest('[data-menu-scroll]'),
+          rootMargin: `0px 0px ${NEAR}px 0px`,
+        },
       );
       seen.observe(el);
       return () => seen.disconnect();
     };
 
-  /** Rows that say how a group stands, not what it holds. */
-  const STATES: ReadonlySet<Row['kind']> = new Set(['addRemote', 'prsLoading', 'prsFailed', 'prsSignIn']);
   /**
    * How many a group holds, beside its name ("401+" where Git lists no more tags); none where it
-   * holds only a row that says how it stands (Add a remote, the pull requests loading or not read).
+   * holds only a row that says how it stands (`heldOf`).
    */
   function figureOf(group: { id: GroupId; rows: readonly Row[] }): string | null {
-    const n = group.rows.filter((r) => !STATES.has(r.kind)).length;
+    const n = heldOf(group);
     if (n === 0) return null;
     return group.id === 'tags' && repo.refs?.tagsMore ? t('git.ref.countMore', { n }) : String(n);
   }
-
-  const ICONS: Readonly<Record<GroupId, IconComponent>> = {
-    local: Branch,
-    remote: Cloud,
-    prs: GitPullRequest,
-    worktrees: FolderGit2,
-    stashes: Stash,
-    tags: Tag,
-  };
   let prLabel = $derived<MessageKey>(repo.prs?.label === 'mergeRequests' ? 'git.pr.merges' : 'git.pr.pulls');
   let labels = $derived<Readonly<Record<GroupId, MessageKey>>>({
     local: 'git.ref.local',
@@ -241,6 +258,7 @@
     else if (event.key === 'End') void go(rows.length - 1);
     else if (event.key === 'Enter' && row && !event.repeat) act(row);
     else if (event.key === 'Delete' && row) remove(row);
+    else if (event.key === 'ArrowLeft' && onback) onback();
     else if (event.key === 'F2' && row?.kind === 'local')
       gitDialogs.open({ kind: 'renameBranch', repo, name: row.branch.name });
     else if (!ctrl && event.key.length === 1 && event.key !== ' ') {
@@ -278,6 +296,14 @@
     } else if (event.key === 'Enter' && rows.length === 0) {
       event.preventDefault();
       searchCommits();
+    } else if (
+      event.key === 'ArrowLeft' &&
+      onback &&
+      event.currentTarget.selectionStart === 0 &&
+      event.currentTarget.selectionEnd === 0
+    ) {
+      event.preventDefault();
+      onback();
     }
   }
 
@@ -347,7 +373,7 @@
               {oncontextmenucapture}
             >
               {#each drawn as { group, count, rows: shown, all }, i (group.id)}
-                {@const Icon = ICONS[group.id]}
+                {@const Icon = GROUP_ICONS[group.id]}
                 {@const counted = figureOf(group)}
                 <!-- A menu's line: from the popover's one edge to the other (under glass inside its rim). -->
                 {#if i > 0}<Divider
@@ -365,7 +391,10 @@
                 >
                   <div
                     id="{uid}-{group.id}"
-                    class="flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold"
+                    class={cn(
+                      'flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold',
+                      only !== undefined && 'sr-only',
+                    )}
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
@@ -378,9 +407,12 @@
                   <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
                        ninth and scrolls on its own, fading out where it has more. -->
                   <div
-                    class="mt-0.5 grid max-h-[271px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
+                    class={cn(
+                      'grid grid-cols-[minmax(0,1fr)] gap-0.5',
+                      only === undefined && 'mt-0.5 max-h-[271px] overflow-y-auto',
+                    )}
                     data-ref-rows={group.id}
-                    {@attach scrollFade}
+                    {@attach only === undefined && scrollFade}
                   >
                     {#each shown as row (row.key)}
                       <RefRow
@@ -411,7 +443,7 @@
             </div>
           {/snippet}
         </ContextMenu.Trigger>
-        <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label}>
+        <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label} long>
           {#if menu === 'remotes'}
             <RemoteMenu {repo} />
           {:else if menu}

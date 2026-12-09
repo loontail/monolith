@@ -16,7 +16,7 @@
 
 <script lang="ts">
   // Outcomes without a place of their own. They stand at the foot of the side bar,
-  // over its list, in the sheet's tone (under the command bar's light scrim they stay there: the
+  // over its list, in the sheet's tone (under the command bar's scrim they stay there: the
   // window stays in sight); without a side bar, or while a dialog is open, at the window's foot on the left
   // (lifted out of the side bar over a dialog, as wide and as far in as they stood there),
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and

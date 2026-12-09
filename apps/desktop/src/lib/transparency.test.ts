@@ -24,13 +24,7 @@ describe('reduced transparency', () => {
   const contrast = inMedia('(prefers-contrast: more)');
 
   it('turns every blur off', () => {
-    for (const name of [
-      'frost-filter',
-      'frost-plate-filter',
-      'frost-lifted-filter',
-      'frost-head-filter',
-      'scrim-blur',
-    ])
+    for (const name of ['frost-filter', 'frost-plate-filter', 'frost-lifted-filter', 'frost-head-filter'])
       expect(reduced[name], name).toBe('none');
   });
 

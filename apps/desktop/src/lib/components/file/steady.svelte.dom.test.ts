@@ -85,7 +85,7 @@ afterEach(async () => {
 });
 
 describe('a file’s pills', () => {
-  it('leave Edit on screen while Preview reads the file, then show Preview alone', async () => {
+  it('leave Edit on screen for a moment while Preview reads the file, then a spinner, then Preview', async () => {
     const slow = disk();
     const id = targetId('file', target('docs/plan.md'));
     layout.open({ id, kind: 'file', title: 'plan.md', target: target('docs/plan.md'), mode: 'edit' });
@@ -99,10 +99,11 @@ describe('a file’s pills', () => {
     // Preview's read has begun: on a loaded machine it may take more than a few frames to.
     await vi.waitFor(() => expect(slow.waiting).toBe(1), { timeout: 5000 });
     await settle();
-    // The editor shows as it was, over the preview that reads; no spinner is on screen.
+    // Past the moment the editor gives way, laid out still where it stood, unseen, to one spinner.
+    await vi.waitFor(() => expect(all('[data-file-bodies] > [data-steady-late]')).toHaveLength(1));
     expect([
-      all('[data-handover-view="going"] [data-file-edit] .cm-content').length,
-      all('[data-handover-view="going"] [data-state-view="loading"]').length,
+      all('[data-handover-view="hidden"] [data-file-edit] .cm-content').length,
+      all('[data-handover-view="hidden"] [data-state-view="loading"]').length,
       bodies(),
     ]).toEqual([1, 0, 'pending']);
     await slow.open();
@@ -150,7 +151,10 @@ describe('a file’s pills', () => {
     editorFocus.request(id);
     flushSync();
     await settle();
-    expect(all('[data-handover-view="going"] .cm-content')).toHaveLength(1);
+    // On its way out: past the moment, unseen where it stands.
+    expect(
+      all('[data-handover-view="going"] .cm-content, [data-handover-view="hidden"] .cm-content'),
+    ).toHaveLength(1);
     expect([inEditor(), document.activeElement === all('[data-file-body]')[0]]).toEqual([null, true]);
   });
 });

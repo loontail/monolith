@@ -1,11 +1,12 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
-// shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
-// chats in it beside it; an author stands on the lane, as their picture from the connected host or
+// shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has no
+// chats beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
 // cuts out stands pinned at the edge; Solo is the Branch row of Find's Filters; the graph's island
-// has its head of tools in its flow, Find a popup over its rows that moves none of them; the toolbar's
+// has its head of tools in its flow, which a file in the graph's place takes the room of, Find a popup
+// over its rows that moves none of them; the toolbar's
 // Find keeps its name while Find filters; the rows Find does not keep lose their colour; under Only
 // matches the uncommitted changes stay and a run of hidden commits opens.
 
@@ -737,27 +738,42 @@ describe('a pill of several names', () => {
     expect(all('[data-git-ref-link]')).toHaveLength(0);
   });
 
-  it("has its branches' pills in its line's colour, grey outlines off what Find keeps", async () => {
+  it("has its branches' pills filled with its line's colour, their places at a darker end; grey outlines off what Find keeps", async () => {
     const at = 'c'.repeat(40);
     const props = (more: Record<string, unknown> = {}) => ({
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
       cells: { lane: 0, hue: 4, pieces: [] },
       lanes: 1,
-      tips: [{ oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' }],
+      tips: [
+        { oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' },
+        { oid: at, kind: 'remote', name: 'origin/fix', full: 'refs/remotes/origin/fix' },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+      ],
+      remotes: ['origin'],
       selected: false,
       onclick: () => {},
       ...more,
     });
     show(GraphRow, props());
     const pill = $('[data-git-row] [data-ref]');
-    expect([
-      pill.dataset.tone,
-      pill.style.getPropertyValue('--pill-line'),
-      pill.style.getPropertyValue('--pill-soft'),
-    ]).toEqual(['lane', 'var(--lane-4)', 'var(--lane-4-soft)']);
-    // Not its kind's colours.
-    expect(pill.className).not.toMatch(/bg-ref-/u);
+    expect([pill.dataset.tone, pill.style.getPropertyValue('--pill-line')]).toEqual([
+      'lane',
+      'var(--lane-4)',
+    ]);
+    // Not its kind's colours; its computer at the darker end, as HEAD's.
+    expect(pill.className).not.toMatch(/bg-ref-(?!tail)/u);
+    expect($('[data-git-row] [data-ref] [data-ref-places]').className).toContain('bg-ref-tail');
+    // Every name at the commit, a remote's and a tag too, is filled the same way.
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+    const whole = all('[data-git-refs-all] [data-ref]');
+    expect(whole.map((p) => [p.dataset.ref, p.dataset.tone])).toEqual([
+      ['local', 'lane'],
+      ['remote', 'lane'],
+      ['tag', 'lane'],
+    ]);
+    expect($('[data-git-refs-all] [data-ref="remote"] [data-ref-places]').className).toContain('bg-ref-tail');
     await cleanup();
     show(GraphRow, props({ off: true }));
     const grey = $('[data-git-row] [data-ref]');
@@ -872,107 +888,39 @@ describe('a pill of several names', () => {
     expect(all('[data-git-refs-all]')).toHaveLength(0);
   });
 
-  it('keeps a worktree’s pill readable in a narrow column: its chats give way, the list has them', async () => {
+  it('has no chats beside a worktree’s pill, in the row or whole under the pointer: names only', async () => {
     const at = 'a'.repeat(40);
     const before = app.sessions;
     onTestFinished(() => {
       app.sessions = before;
     });
-    app.sessions = Array.from({ length: 6 }, (_, i) =>
-      chat(`c${i}`, ATLAS, { worktreeId: 'w1', status: { state: i === 3 ? 'working' : 'idle' } }),
-    );
-    const props = (refsWidth: number, tags = true) => ({
+    app.sessions = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, ATLAS, { worktreeId: 'w1' }));
+    const props = (refsWidth: number) => ({
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
       cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [
         { oid: at, kind: 'worktree', name: 'worktree-agent-a1', full: 'refs/heads/worktree-agent-a1' },
-        ...(tags ? [{ oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' }] : []),
-      ],
-      worktrees: [
-        {
-          path: 'C:\\src\\atlas\\.monolith\\worktrees\\w1',
-          name: 'w1',
-          branch: 'worktree-agent-a1',
-          oid: at,
-          main: false,
-          shown: false,
-          locked: false,
-          missing: false,
-          origin: 'monolith',
-          repo: null,
-          worktreeId: 'w1',
-          chats: [],
-        },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
       ],
       refsWidth,
       selected: false,
       onclick: () => {},
     });
-    const row = () => ({
-      chip: all('[data-git-row] [data-ref-more]').length,
-      chats: all('[data-git-row] [data-git-chats] [data-git-chat]').map((c) => c.dataset.ring),
-      count: all('[data-git-row] [data-git-chats-more]').map((c) => c.textContent?.trim()),
-    });
-    // Wide: two avatars and how many more.
+    // Wide: the pill and the count of the other name.
     show(GraphRow, props(260));
-    expect(row()).toEqual({ chip: 1, chats: ['working', 'none'], count: ['+4'] });
-    // The column's default: the chip and the chat that works.
+    expect(all('[data-git-row] [data-ref-more]')).toHaveLength(1);
+    expect(all('[data-git-row] :is([data-git-chats], [data-git-chat], [data-git-chats-more])')).toHaveLength(
+      0,
+    );
+    // Narrow: the pill alone, the count gives way; under the pointer both names, no chat.
     await cleanup();
-    show(GraphRow, props(140));
-    expect(row()).toEqual({ chip: 1, chats: ['working'], count: [] });
-    // Narrower: the pill alone; under the pointer every name with all its chats.
-    await cleanup();
-    show(GraphRow, props(90, false));
-    expect(row()).toEqual({ chip: 0, chats: [], count: [] });
+    show(GraphRow, props(90));
+    expect(all('[data-git-row] [data-ref-more]')).toHaveLength(0);
     await point();
-    expect(all('[data-git-refs-all] [data-git-chat]')).toHaveLength(2);
-    expect(all('[data-git-refs-all] [data-git-chats-more]').map((c) => c.textContent?.trim())).toEqual([
-      '+4',
-    ]);
-  });
-
-  it('has the chats of a worktree beside its pill; a click opens the chat', async () => {
-    const at = 'a'.repeat(40);
-    const path = 'C:\\src\\atlas\\.monolith\\worktrees\\w1';
-    app.sessions = [
-      chat('c1', ATLAS, { worktreeId: 'w1', title: 'Hunks', status: { state: 'working' } }),
-      chat('c2', ATLAS, { worktreeId: 'w1', archived: true }),
-      chat('c3', ATLAS),
-    ];
-    show(GraphRow, {
-      id: 'r',
-      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
-      cells: { lane: 0, hue: 0, pieces: [] },
-      lanes: 1,
-      tips: [{ oid: at, kind: 'worktree', name: 'monolith/w1', full: 'refs/heads/monolith/w1' }],
-      worktrees: [
-        {
-          path,
-          name: 'w1',
-          branch: 'monolith/w1',
-          oid: at,
-          main: false,
-          shown: false,
-          locked: false,
-          missing: false,
-          origin: 'monolith',
-          repo: null,
-          worktreeId: 'w1',
-          chats: [{ id: 'c1', title: 'Hunks' }],
-        },
-      ],
-      selected: false,
-      onclick: () => {},
-    });
-    const chats = $('[data-git-row] [data-git-chats]');
-    expect(
-      all('[data-git-row] [data-git-chats] [data-git-chat]').map((c) => [c.dataset.gitChat, c.dataset.ring]),
-    ).toEqual([['c1', 'working']]);
-    expect(chats.getAttribute('aria-label')).toBe('Hunks, Work');
-    chats.click();
-    expect(layout.chatOnScreen).toBe('c1');
+    expect(all('[data-git-refs-all] [data-ref]')).toHaveLength(2);
+    expect(all('[data-git-refs-all] [data-git-chat]')).toHaveLength(0);
   });
 });
 
@@ -1066,7 +1014,7 @@ describe('a row of the graph', () => {
     expect(parts('pinned')).toEqual([`0px+${19 - 10}px`]);
   });
 
-  it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {
+  it("stands a cut grey name, shown whole over the lanes, on the row's ground; a filled one on its own", async () => {
     const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -1074,17 +1022,23 @@ describe('a row of the graph', () => {
     });
     onTestFinished(() => cut.mockRestore());
     const name = 'origin/CORE-768-patient-details-form-playwright';
-    row('remote', 0, {
-      tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
-      remotes: ['origin'],
-      selected: true,
-    });
-    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
-    await settle();
-    const alone = $('[data-git-refs-all]');
-    expect(alone.dataset.kind).toBe('remote');
-    expect(alone.classList.contains('grounded')).toBe(true);
-    expect(alone.className).not.toMatch(/surface-/u);
+    const whole = async (off: boolean) => {
+      row('remote', 0, {
+        tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
+        remotes: ['origin'],
+        selected: true,
+        off,
+      });
+      $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+      await settle();
+      return $('[data-git-refs-all]');
+    };
+    const grey = await whole(true);
+    expect(grey.dataset.kind).toBe('remote');
+    expect(grey.classList.contains('grounded')).toBe(true);
+    expect(grey.className).not.toMatch(/surface-/u);
+    await cleanup();
+    expect((await whole(false)).classList.contains('grounded')).toBe(false);
   });
 });
 
@@ -1160,8 +1114,9 @@ describe("the graph's island", () => {
     // Nothing kept free over the first row.
     const rows = $('[data-git-rows]');
     expect([rows.style.paddingTop, rows.style.scrollPaddingTop]).toEqual(['', '']);
-    // Every tool is the head's, the sync ones first.
+    // Every tool is the head's, Filters first, then the sync ones.
     expect(all('[data-git-toolbar] [data-git-tool]').map((b) => b.dataset.gitTool)).toEqual([
+      'filters',
       'fetch',
       'pull',
       'push',
@@ -1170,9 +1125,20 @@ describe("the graph's island", () => {
       'pop',
       'undo',
       'redo',
-      'filters',
       'find',
     ]);
+  });
+
+  it('gives its whole height to a file opened in the graph’s place, the head of tools too, and has them back as it closes', async () => {
+    const shown = await opened();
+    shown.open({ kind: 'unstaged', path: 'crates/runtime/src/session.rs', from: null });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-toolbar]')).toBeNull());
+    // The file's own head is the first of the island's.
+    expect(all('[data-git-middle] [data-pane-head]')[0]?.dataset.measure).toBe('git-diff-head');
+    expect(document.querySelector('[data-git-rows]')).toBeNull();
+    shown.back();
+    await vi.waitFor(() => expect(document.querySelector('[data-git-rows]')).not.toBeNull());
+    expect($('[data-git-middle]').firstElementChild).toBe($('[data-git-toolbar]'));
   });
 
   it('opens Find in a popup of its own over the rows, the tools and the rows where they were', async () => {
@@ -1631,5 +1597,72 @@ describe('Only matches', () => {
     await settle();
     expect(find.opened.size).toBeGreaterThanOrEqual(n);
     expect(off()).toBeGreaterThan(0);
+  });
+});
+
+describe('where a branch picked or checked out takes the graph', () => {
+  /** The graph's rows `rows` high on screen, scrolled to `top`; its box. */
+  async function graphOf(rows: number, top = 0): Promise<HTMLElement> {
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-rows]') ? rows * 32 : (client?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientHeight', client);
+    });
+    await repo.needRefs();
+    onTestFinished(repo.look('tab'));
+    repo.select({ kind: 'work' });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const box = $('[data-git-rows]');
+    box.scrollTop = top;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    return box;
+  }
+  /** The row of the uncommitted changes comes first, when there are some. */
+  const lead = () => (all('[data-git-row="work"]').length > 0 ? 1 : 0);
+  /** The commit of a row. */
+  const commitAt = (row: number) => {
+    const id = repo.graph.commits[row - lead()]?.id;
+    if (!id) throw new Error(`no row ${row}`);
+    return id;
+  };
+
+  it('moves nothing for one in view, and brings one out of view in the least way, 8 px in', async () => {
+    // Rows 8 to 11 in view.
+    const box = await graphOf(4, 8 * 32);
+    repo.show(commitAt(10));
+    await settle();
+    expect(box.scrollTop).toBe(8 * 32);
+    // Under the view: its foot 8 px over the view's.
+    repo.show(commitAt(16));
+    await settle();
+    expect(box.scrollTop).toBe(16 * 32 + 32 - 4 * 32 + 8);
+    // Over it: its top 8 px under the view's, not the list's top.
+    repo.show(commitAt(3));
+    await settle();
+    expect(box.scrollTop).toBe(3 * 32 - 8);
+  });
+
+  it('brings a branch checked out here into view the least way: never to the top', async () => {
+    const box = await graphOf(4);
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    // A local branch whose tip is out of view, under it.
+    const rowOfTip = (oid: string) => repo.graph.indexOf(oid) + lead();
+    const branch = refs.tips.find((t) => t.kind === 'local' && rowOfTip(t.oid) >= 5);
+    if (!branch) throw new Error('no branch out of view');
+    const row = rowOfTip(branch.oid);
+    repo.switchTo({ kind: 'local', name: branch.name });
+    for (let i = 0; i < 20 && repo.refs?.tips.find((t) => t.kind === 'head')?.name !== branch.name; i++)
+      await settle();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(repo.refs?.tips.find((t) => t.kind === 'head')?.name).toBe(branch.name);
+    expect(box.scrollTop).toBe(row * 32 + 32 - 4 * 32 + 8);
   });
 });

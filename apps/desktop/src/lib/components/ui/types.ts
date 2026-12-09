@@ -721,10 +721,10 @@ export interface RefPillProps extends Root {
   /** The tooltip: only what the pill does not show (how it stands with its upstream, which remote). */
   tip?: string;
   /**
-   * On the graph: the colour of its commit's line (`line`, and `soft` its soft ground), which it
-   * takes instead of its kind's; `off`: a row Find does not keep, a grey outline.
+   * On the graph: the colour of its commit's line (`line`), which it takes instead of its kind's,
+   * filled with it; `off`: a row Find does not keep, a grey outline.
    */
-  lane?: { line: string; soft: string } | 'off';
+  lane?: { line: string } | 'off';
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
@@ -1085,6 +1085,8 @@ export interface PopoverActionProps extends Omit<
   value?: string;
   /** The chevron of a next step while nothing is set: it opens a popover of its own beside it. */
   more?: boolean;
+  /** With `more`: how many that step holds, muted before its chevron ("Tags  12 ›"). */
+  count?: string;
   /** A toggle: on or off, its switch at its end (`aria-pressed`). */
   on?: boolean;
   /** A × at its end while it is set, lit with the row, that takes that out: its name, its click, its marks. */
@@ -1509,6 +1511,8 @@ export interface FileRowProps extends Plain {
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   /** More actions before `action` (Edit), shown on the row pointed at or that the keys are on. */
   extra?: FileRowProps['action'] | readonly NonNullable<FileRowProps['action']>[];
+  /** 28 px high, as a tree's rows, instead of 38: a list of files with no actions of its own. */
+  compact?: boolean;
   onclick: (event: MouseEvent) => void;
 }
 
@@ -1791,19 +1795,26 @@ export interface LoadingStateProps extends Plain {
   text?: string | Snippet;
   /** False: it repeats a state beside it that is told already, so it is no live region. */
   live?: boolean;
+  /** Ms before it shows (`LATE_MS`); 0 where it takes the place of what showed (`GRACE_MS` passed). */
+  after?: number;
 }
 
 /** What stays while the next is on its way (`Steady`). */
 export interface SteadyProps<T> extends Plain {
   /** A `Held` or a `Latest` (hold.svelte.ts). */
   of: SteadyOf<T>;
-  /** Of the first wait's spinner, LoadingState's; `row` also keeps what shows a line of its own. */
+  /**
+   * Of its spinner, LoadingState's: `page`, `panel` in the middle of its box; `row` a line in place of
+   * what showed, its box sized by what it holds.
+   */
   scale?: 'page' | 'panel' | 'row';
   /**
-   * It draws the late line along its own top (default). False where what it shows is several islands
-   * with the frame between them: the view draws `LateLine` in its main island, so the line never
-   * crosses the frame.
+   * Past `GRACE_MS` it hides what showed and stands its spinner in its place (default). False where
+   * what it shows is an island with a frame of its own: the view does so in that island from `late`,
+   * so the frame stays; and while the same thing is read again (a new version of it), which keeps it.
    */
+  hides?: boolean;
+  /** Bound: what showed waited past `GRACE_MS` for the next and gave way to the spinner. */
   late?: boolean;
   /** What shows, given the value that shows. */
   children: Snippet<[T]>;

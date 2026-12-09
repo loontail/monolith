@@ -1,7 +1,9 @@
-// The Git views keep what they show while the next is read: a commit, a stash or several commits
-// picked, a file opened in the graph's place, another file's diff, another file's history, the
-// commits Find keeps and another checkout leave what showed on screen, as it was, until the next is
-// here, and then show the next at once. Commit details shows nothing over the uncommitted changes.
+// The Git views keep what they show for a moment while the next is read, then a spinner in its
+// place: a commit, a stash or several commits picked, a file opened in the graph's place, another
+// file's diff, another file's history, the commits Find keeps and another checkout leave what showed
+// on screen, as it was, and past the moment it gives way (unseen where it stands, or gone from a list)
+// to a spinner, until the next is here, which then shows at once. Commit details shows nothing over
+// the uncommitted changes.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +65,10 @@ let repo: RepoState;
 let stop = () => {};
 /** A commit that was not read yet. */
 const unread = () => repo.graph.commits.find((c) => !c.stash && repo.commitOf(c.id) === null)?.id ?? '';
-const loaders = () => all('[data-state-view="loading"]').length;
+/** The waits of the views' own: not the spinner in place of what showed past the moment. */
+const loaders = () => all('[data-state-view="loading"]:not([data-steady-late])').length;
+/** The spinners in place of what showed, once the moment passed. */
+const late = () => all('[data-steady-late]').length;
 
 beforeEach(async () => {
   await installDevMocks('ref');
@@ -102,7 +107,7 @@ async function twoFiles(): Promise<[DiffSource, DiffSource]> {
 }
 
 describe('the commit column', () => {
-  it('keeps the commit that shows while another is read, then shows the other from its top', async () => {
+  it('keeps the commit that shows while another is read, then a spinner, then the other from its top', async () => {
     const a = unread();
     await repo.needCommit(a);
     const b = unread();
@@ -117,9 +122,16 @@ describe('the commit column', () => {
     expect(slow.waiting).toBe(1);
     expect([one('[data-git-details]').dataset.gitDetails, loaders()]).toEqual([a, 0]);
     expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('pending');
+    // Past the moment it gives way, laid out still, unseen, to one spinner over it.
+    await vi.waitFor(() => expect(late()).toBe(1));
+    const box = one('[data-git-column] [data-steady]');
+    expect([one('[data-git-details]').dataset.gitDetails, box.classList.contains('invisible')]).toEqual([
+      a,
+      true,
+    ]);
     await slow.open();
     expect(all('[data-git-details]').map((d) => d.dataset.gitDetails)).toEqual([b]);
-    expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('ready');
+    expect([box.dataset.steady, box.classList.contains('invisible'), late()]).toEqual(['ready', false, 0]);
   });
 
   it('shows nothing over the uncommitted changes, and the first commit picked under its head as it is read', async () => {
@@ -195,7 +207,7 @@ describe('the commit column', () => {
 });
 
 describe('the file in place of the graph', () => {
-  it('keeps the file that shows, its header with it, while another is read, then shows the other', async () => {
+  it('keeps the file that shows while another is read, then a spinner under the other’s header', async () => {
     const [a, b] = await twoFiles();
     repo.open(a);
     show(CentreHarness, { projectId: ATLAS });
@@ -206,13 +218,16 @@ describe('the file in place of the graph', () => {
     repo.open(b);
     await settle();
     expect(slow.waiting).toBeGreaterThan(0);
-    expect([
-      one('[data-git-diff]').dataset.gitDiff,
-      one('[data-git-file]').dataset.gitFile,
-      loaders(),
-    ]).toEqual([a.path, a.path, 0]);
-    expect(one('[data-git-file-name]').textContent).toBe(name(a.path));
+    expect([one('[data-git-diff]').dataset.gitDiff, loaders()]).toEqual([a.path, 0]);
     expect(one('[data-git-diff] [data-steady]').dataset.steady).toBe('pending');
+    // Past the moment the diff gives way, unseen where it stands, to a spinner; the header names the
+    // other.
+    await vi.waitFor(() => expect(late()).toBe(1));
+    expect([
+      one('[data-git-diff] [data-steady]').classList.contains('invisible'),
+      one('[data-git-file]').dataset.gitFile,
+      one('[data-git-file-name]').textContent,
+    ]).toEqual([true, b.path, name(b.path)]);
     await slow.open();
     await vi.waitFor(() => expect(one('[data-git-diff]').dataset.gitDiff).toBe(b.path));
     expect([one('[data-git-file]').dataset.gitFile, one('[data-git-file-name]').textContent]).toEqual([
@@ -235,11 +250,13 @@ describe('a file opened in the graph’s place', () => {
     await settle();
   }
 
-  it('leaves the graph as it was until the file is read, then the file takes its place', async () => {
+  it('leaves the graph for a moment, then a spinner, until the file is read, which takes its place', async () => {
     const [a] = await twoFiles();
     const place = 5 * ROW + 7;
     await scrolled(place);
-    const seen = () => all('[data-state-view="loading"]').filter((el) => !el.closest('[inert]')).length;
+    const seen = () =>
+      all('[data-state-view="loading"]:not([data-steady-late])').filter((el) => !el.closest('[inert]'))
+        .length;
     const slow = gate('gitDiff');
     repo.open(a);
     await settle();
@@ -248,6 +265,14 @@ describe('a file opened in the graph’s place', () => {
     expect([all('[data-git-rows]').length, one('[data-git-rows]').scrollTop, seen()]).toEqual([1, place, 0]);
     expect(one('[data-git-file-coming]').hasAttribute('inert')).toBe(true);
     expect(one('[data-git-middle] > [data-steady]').dataset.steady).toBe('pending');
+    // Past the moment the graph gives way, scrolled as it was, unseen, to a spinner over it.
+    await vi.waitFor(() =>
+      expect(all('[data-git-middle] > [data-steady] > [data-steady-late]')).toHaveLength(1),
+    );
+    expect([
+      one('[data-git-rows]').scrollTop,
+      one('[data-git-middle] > [data-steady]').classList.contains('invisible'),
+    ]).toEqual([place, true]);
     await slow.open();
     await vi.waitFor(() => expect(all('[data-git-rows]')).toHaveLength(0));
     expect([all('[data-git-file-coming]').length, all(`[data-git-diff="${a.path}"]`).length]).toEqual([0, 1]);
@@ -289,8 +314,11 @@ describe('a file’s history', () => {
       props.path = b.path;
       await settle();
       expect(slow.waiting).toBe(1);
-      expect([all('[data-git-history-row]').length, loaders()]).toEqual([before, 0]);
+      expect([before > 0, loaders()]).toEqual([true, 0]);
       expect(one('[data-git-history]').dataset.gitHistory).toBe(a.path);
+      // Past the moment its rows give way to a spinner in their place.
+      await vi.waitFor(() => expect(late()).toBe(1));
+      expect(all('[data-git-history-row]')).toHaveLength(0);
       await slow.open();
       expect(one('[data-git-history]').dataset.gitHistory).toBe(b.path);
       expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
@@ -317,7 +345,7 @@ describe('another checkout', () => {
     return { atlas, other };
   }
 
-  it('in the Git tab keeps the one that shows until the other’s state, names and commits are read', async () => {
+  it('in the Git tab keeps the one that shows for a moment, then a spinner in its island, until the other is read', async () => {
     const { atlas, other } = await several();
     const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
     show(GitTab, { tab, visible: true });
@@ -333,12 +361,21 @@ describe('another checkout', () => {
       Number(one('[data-git-graph]').dataset.gitCommits),
     ]);
     expect(one('[data-git-tab] [data-steady]').dataset.steady).toBe('pending');
+    // Past the moment what the island holds gives way, laid out still, unseen; the island stays.
+    await vi.waitFor(() =>
+      expect(all('[data-git-graph-island] [data-git-middle] > [data-steady-late]')).toHaveLength(1),
+    );
+    expect([one('[data-git-middle]').classList.contains('invisible'), all('[data-git-row]').length]).toEqual([
+      true,
+      rows,
+    ]);
     await slow.open();
     await vi.waitFor(() => expect(one('[data-git-tab] [data-steady]').dataset.steady).toBe('ready'));
+    expect([one('[data-git-middle]').classList.contains('invisible'), late()]).toEqual([false, 0]);
     expect(Number(one('[data-git-graph]').dataset.gitCommits)).toBe(git.repo(other.id)?.graph.commits.length);
   });
 
-  it('in the Changes panel keeps the one that shows until the other’s state is read', async () => {
+  it('in the Changes panel keeps the one that shows for a moment, then a spinner, until the other is read', async () => {
     const { other } = await several();
     show(ChangesPanel, { context: { projectId: ATLAS, chat: null, checkout: null } });
     await vi.waitFor(() => expect(all('[data-git-pane="panel"] [data-file-row]').length).toBeGreaterThan(0));
@@ -347,9 +384,10 @@ describe('another checkout', () => {
     git.pick(ATLAS, other.id);
     await settle();
     expect(slow.waiting).toBeGreaterThan(0);
-    expect([all('[data-git-pane="panel"] [data-file-row]').map((r) => r.dataset.fileRow), loaders()]).toEqual(
-      [before, 0],
-    );
+    expect(loaders()).toBe(0);
+    // Past the moment its changes give way to a spinner in their place.
+    await vi.waitFor(() => expect(late()).toBe(1));
+    expect(all('[data-git-pane="panel"] [data-file-row]')).toHaveLength(0);
     await slow.open();
     await vi.waitFor(() => expect(git.repo(other.id)?.detail).not.toBeNull());
     await settle();

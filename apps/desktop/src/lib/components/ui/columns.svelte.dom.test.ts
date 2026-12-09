@@ -94,9 +94,9 @@ describe('ColumnHeads ruled', () => {
     expect(cells.map((c) => c.dataset.column)).toEqual(['refs', 'graph', 'message', 'when']);
     expect(cells.map((c) => c.classList.contains('rule'))).toEqual([true, true, true, false]);
     // The edge after the message sizes when, the next column it shows; none after the last.
-    expect(
-      [...root.querySelectorAll<HTMLElement>('[data-column-resize]')].map((e) => e.dataset.columnResize),
-    ).toEqual(['refs', 'graph', 'when']);
+    const sized = () =>
+      [...root.querySelectorAll<HTMLElement>('[data-column-resize]')].map((e) => e.dataset.columnResize);
+    expect(sized()).toEqual(['refs', 'graph', 'when']);
     // When's name stands at its right, as its cells do; the rest at their left.
     expect(cells.at(-1)?.className).toContain('justify-end');
     expect(cells[2]?.className).toContain('px-2');
@@ -105,6 +105,42 @@ describe('ColumnHeads ruled', () => {
     const wide = [...root.querySelectorAll<HTMLElement>('[data-column]')];
     expect(wide.map((c) => c.dataset.column)).toEqual(['refs', 'graph', 'message', 'author', 'when']);
     expect(wide.map((c) => c.classList.contains('rule'))).toEqual([true, true, true, true, false]);
+    // After the message each edge sizes the column after it: the one before when, when.
+    expect(sized()).toEqual(['refs', 'graph', 'author', 'when']);
+  });
+
+  it('moves the edge it drags with the pointer, the one before the last column too; the message takes the rest', () => {
+    const columns = new ColumnWidths('t', TABLE, new ColumnStore(() => null));
+    columns.room = 1200;
+    const root = heads(columns, ColumnHeads, { ruled: true }, TABLE);
+    /** Each edge, px from the table's left. */
+    const edges = () => {
+      let x = 0;
+      return ['refs', 'graph', 'message', 'author'].map((id) => (x += columns.width(id)));
+    };
+    const drag = (id: string, from: number, by: number) => {
+      const edge = root.querySelectorAll<HTMLElement>(`[data-column-resize="${id}"]`)[0];
+      if (!edge) throw new Error(`no edge sizes ${id}`);
+      edge.setPointerCapture = () => {};
+      const at = (type: string, x: number) =>
+        edge.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, pointerId: 1 }));
+      at('pointerdown', from);
+      at('pointermove', from + by / 2);
+      at('pointermove', from + by);
+      at('pointerup', from + by);
+      flushSync();
+    };
+    expect(edges()).toEqual([120, 200, 1020, 1140]);
+    // Between Author and When, 30 px to the left: that edge is 30 px to the left, Author as wide.
+    drag('when', 1140, -30);
+    expect(edges()).toEqual([120, 200, 990, 1110]);
+    expect([columns.width('author'), columns.width('when')]).toEqual([120, 90]);
+    // Between Message and Author, 30 px to the right: that edge alone moves.
+    drag('author', 990, 30);
+    expect(edges()).toEqual([120, 200, 1020, 1110]);
+    // Between the first two, 20 px to the right: that edge, and the message gives the room.
+    drag('refs', 120, 20);
+    expect(edges()).toEqual([140, 220, 1020, 1110]);
   });
 
   it('is plain without it: no lines but its foot, no rules', () => {

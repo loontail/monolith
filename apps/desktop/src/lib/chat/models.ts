@@ -159,6 +159,51 @@ export function modelTitle(info: ModelInfo): string {
   return info.displayName ?? modelName(info.resolvedModel) ?? modelName(info.value) ?? info.value;
 }
 
+/** A row's family (its name and what follows its version: "opus", "opus|(1m)") and its version. */
+function generationOf(info: ModelInfo): { family: string; version: number[] } | null {
+  for (const name of [info.displayName, modelName(info.resolvedModel), modelName(info.value)]) {
+    const parts = name ? /^(\p{L}[\p{L} ]*?)\s+(\d+(?:\.\d+)*)(.*)$/u.exec(name.trim()) : null;
+    if (!parts) continue;
+    const [, family = '', version = '', rest = ''] = parts;
+    const after = rest.trim().toLowerCase();
+    return {
+      family: after ? `${family.toLowerCase()}|${after}` : family.toLowerCase(),
+      version: version.split('.').map(Number),
+    };
+  }
+  return null;
+}
+
+/** How two versions stand: below 0 when `a` is older. */
+function compareVersions(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const step = (a[i] ?? 0) - (b[i] ?? 0);
+    if (step !== 0) return step;
+  }
+  return 0;
+}
+
+/**
+ * The model menu's rows in two, each in the catalog's order: the newest of each family (Opus 5.5
+ * over Opus 4.8; "Opus 5.5 (1M)" is a family of its own) and the older versions. A row whose name
+ * says no family and version counts as newest: nothing is known to replace it. Of two rows of one
+ * version (an alias and its id) the first is the newest.
+ */
+export function modelGenerations(rows: readonly ModelInfo[]): { latest: ModelInfo[]; older: ModelInfo[] } {
+  const known = rows.map((row) => ({ row, of: generationOf(row) }));
+  const newest = new Map<string, { row: ModelInfo; version: number[] }>();
+  for (const { row, of } of known) {
+    if (!of) continue;
+    const best = newest.get(of.family);
+    if (!best || compareVersions(of.version, best.version) > 0)
+      newest.set(of.family, { row, version: of.version });
+  }
+  const latest: ModelInfo[] = [];
+  const older: ModelInfo[] = [];
+  for (const { row, of } of known) (!of || newest.get(of.family)?.row === row ? latest : older).push(row);
+  return { latest, older };
+}
+
 /**
  * The model a running CLI reports (an id or an alias), as people say it: its catalog row's
  * name when a row other than the default lists it, else the id read as a model name.

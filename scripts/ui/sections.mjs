@@ -161,7 +161,7 @@ const both = (name, mocks, run) => ({
   [`${name}-fog`]: checked(`${name}-fog`, `${mocks},theme:light`, run),
 });
 
-const REFS = '[data-git-refs-pop]';
+const REFS = '[data-git-refs-side]';
 const COLUMN = 'aside[data-panel="commit"]';
 
 const gitReady = async (page) => {

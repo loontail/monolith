@@ -120,7 +120,7 @@ describe('the page', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove git push *');
   });
 
-  it('keeps the rules that show, out of reach, while another account’s are read', async () => {
+  it('keeps the rules that show, out of reach, for a moment while another account’s are read', async () => {
     await open();
     const other = accounts.live.find((a) => a.profile.id !== settingsAccount.current?.profile.id);
     if (!other) throw new Error('one account');
@@ -129,12 +129,11 @@ describe('the page', () => {
     settingsAccount.pick(other.profile.id);
     await settle();
     expect(port.list).toHaveBeenLastCalledWith(other.profile.id);
-    expect([text(card('allow')), all('[data-state-view="loading"]').length]).toEqual([
-      'git push * All projects',
-      0,
-    ]);
     const list = $('[data-rules-list]');
     expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['pending', true]);
+    // Past the moment a line of spinner stands in their place.
+    await vi.waitFor(() => expect(all('[data-rules-list] > [data-steady-late]')).toHaveLength(1));
+    expect(all('[data-rules-list] [data-rules]')).toHaveLength(0);
     answer(ok(view([row('Bash(npm test:*)')])));
     await settle();
     expect(text(card('allow'))).toBe('npm test * All projects');

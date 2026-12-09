@@ -159,6 +159,8 @@
     return now && now.status !== 'looking' ? now : null;
   });
   let refs = $derived(answered.value ?? null);
+  /** The references that showed gave way to the wait for the next symbol's. */
+  let refsAway = $state(false);
   /** The references by file, in their order. */
   let refGroups = $derived.by(() => {
     const out: { key: string; target: TabTarget; items: ReferenceItem[] }[] = [];
@@ -349,9 +351,10 @@
       </ContextMenu.Root>
     {/if}
   {:else}
-    {@render head(t('list.references'), (refs ?? filesPanel.refs)?.symbol)}
-    <!-- Another symbol's references: the list that shows, its symbol with it, stays until they come. -->
-    <Steady of={answered} scale="panel" data-references-steady>
+    {@render head(t('list.references'), (refsAway ? filesPanel.refs : (refs ?? filesPanel.refs))?.symbol)}
+    <!-- Another symbol's references: the list that shows, its symbol with it, stays for a moment, then
+         a spinner under the next symbol until they come. -->
+    <Steady of={answered} scale="panel" bind:late={refsAway} data-references-steady>
       {#snippet children(shown)}
         {@render references(shown)}
       {/snippet}

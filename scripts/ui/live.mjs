@@ -483,8 +483,8 @@ export const scenes = {
   },
   // Live (hard constraint 7: Bypass in any folder), after live-start: the plain project
   // chat's Bypass row asks Monolith's question at the plate, whose Turn on turns it on (a quiet
-  // chat restarts on the click with --allow-dangerously-skip-permissions, in Bypass), and "Turn off
-  // Bypass for this chat" drops the flag at the next launch.
+  // chat restarts on the click with --allow-dangerously-skip-permissions, in Bypass), and Ask first
+  // leaves Bypass, the opt-in kept.
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
@@ -510,7 +510,7 @@ export const scenes = {
   'live-bypass-off': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
-    await page.getByRole('menuitemradio', { name: 'Turn off Bypass for this chat' }).click();
+    await page.getByRole('menuitemradio', { name: /^Ask first/u }).click();
     await pause(page, 1500);
     await typeInComposer(page, 'perm: run the tool again');
     await pause(page, 5000);
@@ -940,7 +940,7 @@ export const scenes = {
     const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
     const tab = await gitTabOfOne(page);
     await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+    await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
     const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
     const tick = (side, n) => tab.locator(`[data-merge-pane="${side}"] [data-merge-hunk="${n}"] button`).first().click();
     await conflict('render.rs').first().waitFor({ timeout: 20_000 });
@@ -981,7 +981,7 @@ export const scenes = {
     const conflict = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file });
     const merge = async () => {
       await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
       await conflict.first().waitFor({ timeout: 20_000 });
       await strip.waitFor({ timeout: 20_000 });
     };
@@ -1032,7 +1032,7 @@ export const scenes = {
     };
     const merge = async (branch, file) => {
       await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
       const row = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file }).first();
       await row.waitFor({ timeout: 20_000 });
       await strip.waitFor({ timeout: 20_000 });

@@ -126,6 +126,13 @@ describe('the page’s inspector', () => {
   });
 });
 
+describe('the slot', () => {
+  it('stands a pixel in from the island’s sides and foot, so the page never covers its ring', () => {
+    const slot = $('[data-browser-slot]');
+    expect([...slot.classList].filter((c) => /^m[xyb]?-/u.test(c))).toEqual(['mx-px', 'mb-px']);
+  });
+});
+
 describe('the app’s own menu', () => {
   it('never shows in the browser’s view', () => {
     expect(menuAt($('[data-browser-bar]')).defaultPrevented).toBe(true);

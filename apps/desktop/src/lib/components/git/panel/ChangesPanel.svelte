@@ -5,10 +5,10 @@
   // the window hosts the New branch popover a notice of it asks for. Inside Git it shows the tab's
   // checkout: a row's diff takes the graph's place, and what runs and the popover are the tab's. The
   // branch and the sync are Git's (its toolbar); pushing and publishing stay here as the commit
-  // button's Commit and push and Commit and publish. Another checkout: the one that shows stays until
-  // the other's state is read. Its head stands over it (a glass head), so whatever it shows keeps the
-  // head's height free at its top.
-  import { EmptyState } from '$lib/components/ui';
+  // button's Commit and push and Commit and publish. Another checkout: the one that shows stays for a
+  // moment (`GRACE_MS`), then a spinner in its place, until the other's state is read. Its head stands
+  // over it (a glass head), so whatever it shows keeps the head's height free at its top.
+  import { EmptyState, LoadingState, Overdue } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -31,6 +31,8 @@
   let view = $derived(checkout.view);
   let repo = $derived(checkout.repo);
   $effect(() => checkout.asked?.look(where));
+  /** Another checkout is read past the moment: the one that showed gave way to its wait. */
+  const switching = new Overdue(() => repo !== null && checkout.asked !== null && repo !== checkout.asked);
 
   /** Asked for beside a chat; inside Git the tab hosts it. */
   let request = $derived(
@@ -47,7 +49,11 @@
   {/if}
 {/snippet}
 
-{#if projectId && repo}
+{#if projectId && repo && switching.late}
+  <div class="flex min-h-0 flex-1 flex-col pt-(--head-room)" data-git-panel-state>
+    <LoadingState after={0} data-steady-late />
+  </div>
+{:else if projectId && repo}
   {#key repo.id + where}<WorkingPane {projectId} {repo} {where} />{/key}
   {#if request}
     {@const asked = request}

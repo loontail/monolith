@@ -4,8 +4,9 @@
   // under it, closed by a line at the head's foot while it is scrolled (the view is a pane). One view
   // per chat: another one starts its scroll and composer fresh; while another tab shows it stays
   // mounted. The head is the asked chat's at once, as the tab's title is. Another chat picked leaves
-  // the one that shows, as it was, until its events are read (ShownChat), then shows it whole;
-  // meanwhile it is inert, so nothing typed or clicked goes to a chat the user has left. Where no chat
+  // the one that shows, as it was, for a moment, then a spinner in its place, until its events are
+  // read (ShownChat), then shows it whole; meanwhile the one that showed is inert, so nothing typed or
+  // clicked goes to a chat the user has left. Where no chat
   // was on screen (none yet, or the one kept behind New chat) the view waits, its spinner after its
   // moment, and the chat comes whole. `data-chat-view` names the chat a column is for, so the keys
   // never go into the one that is on its way out (focus.ts).

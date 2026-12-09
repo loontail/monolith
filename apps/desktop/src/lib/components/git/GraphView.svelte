@@ -33,8 +33,10 @@
   // arrows of Find go from one to the next, each selected and brought into view. Under Find's Only
   // matches only the kept commits and the uncommitted changes stand, each run of the rest one row
   // that says how many and shows them again, grey, on a click.
-  // Back from a file that stood in its place, the rows are where they were; another checkout starts
-  // at its top. A click on a row, or Enter, shows what is selected in the right column, opened if it
+  // Back from a file that stood in its place, the rows are where they were, and so are they in
+  // another worktree of the same repository; another checkout starts at its top. A name picked in
+  // the refs, a commit from elsewhere and a branch checked out come into view the least way, a few
+  // px in from the edge; one in view moves nothing. A click on a row, or Enter, shows what is selected in the right column, opened if it
   // was closed (Enter takes the focus there); the keys only select. The rows drive the column: a
   // pointer on them leaves a floating one open, and Esc in the column comes back to them.
   import { tick, untrack } from 'svelte';
@@ -94,6 +96,8 @@
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
+  /** A row brought into view the least way stands this far in from the edge it came in at, px. */
+  const NEAR = 8;
   /** The rows whose lanes the Graph column fits until it is dragged: a tall window's. */
   const FIT_ROWS = 40;
 
@@ -540,20 +544,51 @@
     };
   });
 
-  // Back from a file: where it was. Another checkout, or the first time: from the top. Either way
-  // its rows are drawn there in the frame it shows in.
+  /** The checkout the rows showed last. */
+  let before: RepoState | null = null;
+  // Back from a file: where it was. Another worktree of the same repository (a double click on its
+  // branch goes there), whose rows are the same commits: where they were, and its HEAD comes into
+  // view the least way. Another checkout, or the first time: from the top. Either way its rows are
+  // drawn there in the frame it shows in.
   $effect.pre(() => {
     void repo.id;
     untrack(() => {
-      const kept = places.get(repo);
+      const was = before;
+      before = repo;
+      const sibling =
+        was !== null && was !== repo && (was.refs?.worktrees.some((w) => w.repo === repo.id) ?? false);
+      const kept = places.get(repo) ?? (sibling && anchor ? { ...anchor, x: graphX } : undefined);
       places.delete(repo);
       const row = kept ? rowOf(kept.id) : -1;
       anchor = kept && row >= 0 ? { id: kept.id, offset: kept.offset } : null;
       scrollTop = anchor ? row * ROW + anchor.offset : 0;
       if (box) box.scrollTop = scrollTop;
       graphX = kept?.x ?? 0;
+      const head = sibling ? headTip(repo) : undefined;
+      if (head) void tick().then(() => seeHead(head.oid));
     });
   });
+
+  // A checkout here (a branch's double click, its menu, the refs'): its row comes into view the
+  // least way, where it is not in view; nothing moves where it is. Not a commit made on it.
+  const headTip = (of: RepoState) => of.refs?.tips.find((t) => t.kind === 'head');
+  let headSeen = untrack(() => ({ of: repo, name: headTip(repo)?.full ?? null }));
+  $effect(() => {
+    const tip = headTip(repo);
+    const was = headSeen;
+    headSeen = { of: repo, name: tip?.full ?? null };
+    if (was.of !== repo || was.name === null || !tip || tip.full === was.name || !visible) return;
+    untrack(() => void seeHead(tip.oid));
+  });
+  /** HEAD's commit comes into view the least way, read on until it is there. */
+  async function seeHead(oid: string) {
+    const of = repo;
+    const index = await graph.ensure(oid);
+    await tick();
+    if (repo !== of) return;
+    const row = index >= 0 ? rowOf(oid) : -1;
+    if (row >= 0) see(row, false, 0, false, NEAR);
+  }
 
   // ---- The card of what runs, over the rows' corner ----
 
@@ -629,12 +664,13 @@
 
   /**
    * A row comes into view, under Find's window and above the card where they are, and its node into
-   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle. Under Find's
+   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle; `margin`: one
+   * out of view comes in the least way, that many px in from the edge it comes in at. Under Find's
    * window the rows go by whole rows: a row's edge stands on the heads' line, and the bits of rows
    * beside the window are their margins, no words cut; where Find went to it (`settle`, its steps
    * and a new search) one in view already settles them so too.
    */
-  function see(row: number, middle = false, clear = 0, settle = middle) {
+  function see(row: number, middle = false, clear = 0, settle = middle, margin = 0) {
     if (!box) return;
     seeLane(row);
     // The room is what is left between Find's window and the card: it starts `cover` below the
@@ -654,7 +690,11 @@
     }
     if (clear > 0) middle = true;
     // Where the room under the window starts, in the rows; the list scrolls to `cover` above it.
-    let to = middle ? top - room / 2 + ROW / 2 : top < box.scrollTop + cover ? top : top + ROW - room;
+    let to = middle
+      ? top - room / 2 + ROW / 2
+      : top < box.scrollTop + cover
+        ? top - margin
+        : top + ROW - room + margin;
     if (cover > 0) to = (middle ? Math.round(to / ROW) : Math.ceil(to / ROW)) * ROW;
     box.scrollTop = Math.max(0, to - cover);
   }
@@ -665,7 +705,8 @@
     if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'), lanes);
   }
 
-  // A name of the refs, or a commit from elsewhere: the graph goes there.
+  // A name of the refs, or a commit from elsewhere: the graph goes there, the least way (`NEAR`);
+  // where its row is in view nothing moves.
   $effect(() => {
     const asked = repo.reveal;
     if (!asked || !visible) return;
@@ -675,7 +716,7 @@
     const row = await graph.ensure(id);
     await tick();
     const place = row >= 0 ? rowOf(id) : -1;
-    if (place >= 0) see(place, true);
+    if (place >= 0) see(place, false, 0, false, NEAR);
     if (repo.reveal?.id === id) repo.reveal = null;
   }
 
@@ -700,7 +741,7 @@
     await tick();
     const row = rowOf(oid);
     const still = repo.selection.kind === 'stash' && repo.selection.oid === oid;
-    if (row >= 0 && still) see(row, true);
+    if (row >= 0 && still) see(row, false, 0, false, NEAR);
   }
 
   /** The graph's commits from one to the other, both in, without stashes. */
@@ -989,7 +1030,6 @@
                       onclick={(event) => pick(row, event)}
                       onpill={pill}
                       onopen={open}
-                      worktrees={repo.refs?.worktrees}
                       locals={repo.refs?.locals}
                       refsWidth={columns.width('refs')}
                     />
@@ -1000,7 +1040,10 @@
           </div>
         {/snippet}
       </ContextMenu.Trigger>
-      <ContextMenu.Content label={t('git.graph.list')}>
+      <ContextMenu.Content
+        label={t('git.graph.list')}
+        long={menu !== null && menu !== 'work' && 'tip' in menu}
+      >
         {#if menu === 'work'}
           <WorkMenu {repo} />
         {:else if menu && 'stash' in menu}

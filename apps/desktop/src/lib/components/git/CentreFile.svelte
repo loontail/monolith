@@ -9,7 +9,8 @@
   // folders show themselves in the Files panel, as the file tab's do, and give way before the name as
   // far as the room asks, the first ones first (FileCrumbs). A narrower column shows the diff unified,
   // without the choice, and keeps Edit beside a menu of the rest. Another file asked for: the file
-  // that shows, its header with it, stays until the other's diff is read, and then gives way whole.
+  // that shows, its header with it, stays for a moment; past it the header names the other over the
+  // diff's spinner (DiffView's), until the other's diff is read and shows.
   import { untrack } from 'svelte';
   import {
     Bar,

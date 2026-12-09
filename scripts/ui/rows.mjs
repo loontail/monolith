@@ -214,7 +214,7 @@ const PLACES = {
     async (page) => {
       // The branches are listed in Filters' popover.
       const refs = await openRefs(page);
-      const row = '[data-git-refs-pop] [data-ref-row]:not([data-ref-current])';
+      const row = '[data-git-refs-side] [data-ref-row]:not([data-ref-current])';
       await hover(page, row, 1);
       await force(page, row, ['hover', 'active'], 3);
       const b = await refs.boundingBox();

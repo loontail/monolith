@@ -17,10 +17,10 @@
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
+  import type { LocalRef, Tip as RefTip } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { laneColor, laneSoft, type GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, type GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import type { Tone } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
@@ -62,11 +62,9 @@
     onpill?: (tip: RefTip) => void;
     /** A pill was double-clicked. */
     onopen?: (tip: RefTip) => void;
-    /** The repository's worktrees: a worktree's pill has its chats beside it. */
-    worktrees?: readonly WorktreeRef[];
     /** The local branches: a branch's pill says how it stands with its upstream. */
     locals?: readonly LocalRef[];
-    /** The names' column's width, px: what does not fit beside a pill gives way. */
+    /** The names' column's width, px: the count of the others gives way where it does not fit. */
     refsWidth?: number;
   }
 
@@ -90,7 +88,6 @@
     onclick,
     onpill,
     onopen,
-    worktrees,
     locals,
     refsWidth,
     ...rest
@@ -153,13 +150,11 @@
     {tips}
     {remotes}
     {locals}
-    {worktrees}
     room={refsWidth}
     onrow={onclick}
     {onpill}
     {onopen}
     color={laneColor(cells.hue)}
-    soft={laneSoft(cells.hue)}
     {off}
   />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
@@ -254,6 +249,13 @@
     --row-veil: transparent;
     position: relative;
     /* What it fades, its own veil too, is the press's rule's (theme.css: it is a `row-press`). */
+  }
+  /* Its grounds (the chosen band, the veil under the pointer, a press) end at the island's inner
+     edge: under glass the island's 1 px rim lies over the row's first and last pixel, which they
+     would tint, a pixel past that edge. Only its sides are cut: its names shown whole reach above
+     and below it (GraphRefs). */
+  :global(:root[data-glass]) .row {
+    clip-path: inset(-100vh 1px);
   }
   /* While its names stand open over the rows after it (GraphRefs), it stands over them (theme.css
      `z-over`): a plate is a stacking context of its own, which would keep them under those rows. */

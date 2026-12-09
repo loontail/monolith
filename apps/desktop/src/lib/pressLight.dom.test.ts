@@ -1,8 +1,9 @@
 // What a press does to the page: what it holds and for how long, how far in it goes by its size,
 // the scale it keeps till it is back, the cancel distance, a press of the keys, nothing
 // with less motion but its colours, nothing under forced colours (no glass), nothing for what is
-// pressed inside a plate, no frame asked for and no transform written for a press; and the light
-// under the pointer, which follows it, goes after it, and comes back where a press is let go.
+// pressed inside a plate, frames watched only while a press is under way and no transform written
+// for a press, nothing shown late after a page too busy to draw it; and the light under the
+// pointer, which follows it, goes after it, and comes back where a press is let go.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -154,7 +155,7 @@ describe('a press', () => {
     expect(state(row).scaled).toBe(false);
   });
 
-  it('asks for no frame and writes no transform, however the pointer moves while it is held', () => {
+  it('watches its frames only while it is under way and writes no transform, however the pointer moves', () => {
     follow();
     row.dispatchEvent(pointer('pointerdown', 120, 215));
     for (const [x, y] of [
@@ -168,7 +169,13 @@ describe('a press', () => {
     }
     row.dispatchEvent(pointer('pointerup', 100, 205));
     pass(BACK_MS + 100);
-    expect(asked).toBe(0);
+    // A frame each while it was under way (none drawn late), none asked for once it is back.
+    expect(state(row)).toEqual({ held: false, off: false, scaled: false });
+    const watched = asked;
+    expect(watched).toBeGreaterThan(0);
+    expect(frames).toHaveLength(0);
+    pass(500);
+    expect(asked).toBe(watched);
     for (const name of ['transform', 'scale', 'translate', 'z-index'])
       expect(row.style.getPropertyValue(name), name).toBe('');
   });
@@ -268,7 +275,42 @@ describe('a press', () => {
     key('keydown', 'Enter', plate, { repeat: true });
     key('keydown', 'Enter', plate, { ctrlKey: true });
     expect(state(plate).held).toBe(false);
-    expect(asked).toBe(0);
+    pass(32);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('is never shown late by a page too busy to draw it: one let go goes back, one held stays as it is', () => {
+    follow();
+    /** The page draws nothing for `ms` (what the press chose comes on screen), then its frame. */
+    const busy = (ms: number) => {
+      now += ms;
+      for (const run of frames.splice(0)) run(now);
+    };
+    // A quick click whose chat comes on screen: no frame came while it should have gone in.
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    pass(16);
+    row.dispatchEvent(pointer('pointerup', 120, 215));
+    busy(300);
+    expect(state(row)).toEqual({ held: false, off: false, scaled: false });
+    pass(BACK_MS + 100);
+    expect(state(row).scaled).toBe(false);
+    expect(frames).toHaveLength(0);
+    // Held through it: it stays held, with no scale, till it is let go.
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    busy(300);
+    expect(state(row)).toEqual({ held: true, off: false, scaled: false });
+    row.dispatchEvent(pointer('pointerup', 120, 215));
+    expect(state(row)).toEqual({ held: false, off: false, scaled: false });
+    // In before the page was busy, and held: it stays in; let go, it goes back in its time.
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    pass(PRESS_MS + 32);
+    busy(300);
+    expect(state(row)).toEqual({ held: true, off: false, scaled: true });
+    row.dispatchEvent(pointer('pointerup', 120, 215));
+    pass(BACK_MS - 1);
+    expect(state(row).scaled).toBe(true);
+    pass(1);
+    expect(state(row).scaled).toBe(false);
   });
 
   it('presses nothing for a key on what is in a plate, not the plate', () => {

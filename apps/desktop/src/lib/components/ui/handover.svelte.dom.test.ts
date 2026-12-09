@@ -1,12 +1,13 @@
 // `Handover` in a DOM: a view switched to is made unseen behind the one that shows, which stays as it
-// was (busy, the quiet line over it) until the new one has something to show, and then goes in one
-// step.
+// was (busy) for a moment, then gives way, unseen where it stands, to a spinner in the middle of the
+// box, until the new one has something to show, which then takes its place in one step.
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, cleanup, settle, show } from './dom';
 import HandedOverOf from './fixtures/HandedOver.svelte';
 import { GIVE_MS } from './Handover.svelte';
+import { GRACE_MS } from './hold.svelte';
 
 const HandedOver = HandedOverOf as unknown as Component<Record<string, unknown>>;
 
@@ -31,6 +32,8 @@ const shown = () => all('[data-read]').map((p) => p.textContent);
 const loading = () => all('[data-state-view="loading"]').length;
 const box = () => all('[data-handed]')[0];
 const views = () => all('[data-handover-view]').map((v) => v.dataset.handoverView);
+/** As `views`, one that gave way to the spinner counted as going: on a loaded machine the moment may pass. */
+const onWay = () => views().map((v) => (v === 'hidden' ? 'going' : v));
 
 describe('Handover', () => {
   it('shows the first view at once, with its own wait', async () => {
@@ -54,12 +57,11 @@ describe('Handover', () => {
     await settle();
     // The view that showed is the same element, as it was, with the value it had.
     expect([shown(), all('[data-read="a"]')[0] === before]).toEqual([['A 1'], true]);
-    expect([views(), box()?.dataset.handover, box()?.getAttribute('aria-busy')]).toEqual([
+    expect([onWay(), box()?.dataset.handover, box()?.getAttribute('aria-busy')]).toEqual([
       ['going', 'coming'],
       'pending',
       'true',
     ]);
-    expect(all('[data-handed] > [data-steady-late]')).toHaveLength(1);
     await r.give('b');
     expect([shown(), views(), box()?.dataset.handover, all('[data-steady-late]').length]).toEqual([
       ['B 2'],
@@ -87,13 +89,55 @@ describe('Handover', () => {
     flushSync();
     await settle();
     const [going, coming] = layer();
-    expect([going?.className === was, coming?.classList.contains('invisible')]).toEqual([true, true]);
+    // As it was, but unseen once the moment passed.
+    expect([
+      going?.className.replace(/ invisible$/u, '') === was,
+      coming?.classList.contains('invisible'),
+    ]).toEqual([true, true]);
     expect(coming?.classList.contains('absolute')).toBe(true);
     // What each holds knows where it stands: the next one acts on the page once it shows.
     const places = () => all('[data-place]').map((p) => p.dataset.place);
-    expect(places()).toEqual(['going', 'coming']);
+    expect(places().map((p) => (p === 'hidden' ? 'going' : p))).toEqual(['going', 'coming']);
     await r.give('b');
     expect([places(), layer()[0]?.className === was]).toEqual([['shown'], true]);
+  });
+
+  it('hides the view that showed past the moment, under a spinner, until the next has read', async () => {
+    vi.useFakeTimers();
+    const r = reads();
+    const at = $state({ key: 'a', value: '1' });
+    show(HandedOver, { at, read: r.read });
+    void r.give('a');
+    await vi.advanceTimersByTimeAsync(20);
+    flushSync();
+    at.key = 'b';
+    flushSync();
+    await vi.advanceTimersByTimeAsync(GRACE_MS - 10);
+    expect([views(), all('[data-steady-late]').length]).toEqual([['going', 'coming'], 0]);
+    await vi.advanceTimersByTimeAsync(10);
+    flushSync();
+    const [going] = all('[data-handover-view]');
+    const spinner = all('[data-handed] > [data-steady-late]')[0];
+    // Laid out still where it stood, unseen, its frames too (`hidden`); the spinner shows at once.
+    expect([views(), going?.classList.contains('invisible'), all('[data-place]')[0]?.dataset.place]).toEqual([
+      ['hidden', 'coming'],
+      true,
+      'hidden',
+    ]);
+    expect([spinner?.dataset.loading, spinner?.getAttribute('style')]).toEqual(['panel', '--late: 0ms;']);
+    // Back to it: it shows again, as it was.
+    at.key = 'a';
+    flushSync();
+    expect([shown(), views(), all('[data-steady-late]').length]).toEqual([['A 1'], ['shown'], 0]);
+    expect(all('[data-handover-view]')[0]?.classList.contains('invisible')).toBe(false);
+    at.key = 'b';
+    flushSync();
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    flushSync();
+    void r.give('b');
+    await vi.advanceTimersByTimeAsync(50);
+    flushSync();
+    expect([shown(), views(), all('[data-steady-late]').length]).toEqual([['B 1'], ['shown'], 0]);
   });
 
   it('gives the view of the same key what changes, at once', async () => {
@@ -129,7 +173,7 @@ describe('Handover', () => {
     at.key = 'c';
     flushSync();
     await settle();
-    expect([shown(), views()]).toEqual([['A 1'], ['going', 'coming']]);
+    expect([shown(), onWay()]).toEqual([['A 1'], ['going', 'coming']]);
     // The older answer comes to nothing that shows.
     await r.give('b');
     expect(shown()).toEqual(['A 1']);
@@ -163,7 +207,7 @@ describe('Handover', () => {
     at.row = false;
     flushSync();
     await settle();
-    expect([shown(), views()]).toEqual([['A 1'], ['going', 'coming']]);
+    expect([shown(), onWay()]).toEqual([['A 1'], ['going', 'coming']]);
     await r.give('b');
     expect([shown(), views()]).toEqual([['B 1'], ['shown']]);
   });
@@ -179,7 +223,7 @@ describe('Handover', () => {
     at.key = 'b';
     flushSync();
     await vi.advanceTimersByTimeAsync(GIVE_MS - 100);
-    expect(views()).toEqual(['going', 'coming']);
+    expect(views()).toEqual(['hidden', 'coming']);
     await vi.advanceTimersByTimeAsync(200);
     flushSync();
     expect([shown(), views(), loading()]).toEqual([[], ['shown'], 1]);

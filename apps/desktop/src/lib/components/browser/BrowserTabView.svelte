@@ -125,8 +125,15 @@
       <DownloadStrip {download} />
     {/each}
   {/if}
-  <!-- The slot paints the ground: the stair of a hole's rounded corner shows nothing else. -->
-  <div bind:this={slot} class="relative min-h-0 flex-1 overflow-hidden surface-ground" data-browser-slot>
+  <!-- The slot paints the ground: the stair of a hole's rounded corner shows nothing else. It stands a
+       pixel in from the island's sides and foot, where the island's ring is drawn (on its `::after`
+       under glass, its outline under forced colours): the page's window, put over the slot's box,
+       would cover it. -->
+  <div
+    bind:this={slot}
+    class="relative mx-px mb-px min-h-0 flex-1 overflow-hidden surface-ground"
+    data-browser-slot
+  >
     {#if page && !live}
       <PageState {page} />
     {:else if browserPane.frozen && browserPane.frozenSize}

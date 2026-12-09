@@ -437,7 +437,6 @@ describe('the side bar', () => {
     expect(head).toContain('aria-label="1 chat in another project needs you"');
     // Under it New chat, Search and Inbox, then the chats; Settings at the foot.
     expect(all(html, 'data-side-row').filter((id) => !id.startsWith('chat:'))).toEqual([
-      'toggle',
       'project',
       'new',
       'search',
