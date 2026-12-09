@@ -250,6 +250,13 @@
     position: relative;
     /* What it fades, its own veil too, is the press's rule's (theme.css: it is a `row-press`). */
   }
+  /* Its grounds (the chosen band, the veil under the pointer, a press) end at the island's inner
+     edge: under glass the island's 1 px rim lies over the row's first and last pixel, which they
+     would tint, a pixel past that edge. Only its sides are cut: its names shown whole reach above
+     and below it (GraphRefs). */
+  :global(:root[data-glass]) .row {
+    clip-path: inset(-100vh 1px);
+  }
   /* While its names stand open over the rows after it (GraphRefs), it stands over them (theme.css
      `z-over`): a plate is a stacking context of its own, which would keep them under those rows. */
   .row:has(:global([data-git-refs-all])) {
