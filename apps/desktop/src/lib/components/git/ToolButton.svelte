@@ -263,8 +263,8 @@
   /* A count over the icon's top right corner, 14 high, its middle 2 px under the icon's top at its
      right edge: a pill of the words' ground on their colour, out of the flow, so that it comes and
      goes with no change of the button's width; the icon under it cut round it, 2 px clear, so the two
-     read apart. A tile's count that is not due is quieter: the strong line's ground, the words'
-     colour. */
+     read apart. A tile's count that is not due is quieter: the island's ground in a ring, the
+     words' colour. */
   .glyph[data-badged] > :global(svg) {
     mask-image: radial-gradient(circle at 16px 2px, transparent 9px, black 9.5px);
   }
@@ -286,7 +286,8 @@
     pointer-events: none;
   }
   :global([data-look='tile']) .badge:not(.ink) {
-    background: var(--line-strong);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--edge);
     color: var(--fg);
   }
   /* A count after the words: 16 high, 8 round; quiet, the strong line's ground under the words'

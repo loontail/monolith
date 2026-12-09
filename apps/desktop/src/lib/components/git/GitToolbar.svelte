@@ -412,7 +412,7 @@
                   />
                 {/snippet}
               </Menu.Trigger>
-              <Menu.Content width={300} align="start" label={t('git.tool.sync')}>
+              <Menu.Content width={320} align="start" label={t('git.tool.sync')}>
                 {#each sync as id (id)}
                   {@const state = tools?.[id]}
                   {@const c = countOf(id)}
