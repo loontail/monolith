@@ -57,24 +57,25 @@ const PANEL = {
   ...COMMIT,
 };
 // The tab's two pane heads of 44, each its pane's: the refs' filter, the graph's tools, the right
-// column's beside them on one line. The graph's is in its island's flow; its first and last tools
-// stand in the island's corners, 6 px from its sides as from its top: tools 32 high and the island's
-// 14 less 6 round, an icon alone 32 wide, one with its name 8 px in before the icon and 10 after
-// the words, the one that is due a 32 px button with words. How wide the graph's pane is is the
-// sheet's: not measured here.
+// column's beside them on one line. The graph's is in its island's flow; its first and last plates
+// stand in the island's corners, 6 px from its sides as from its top: each group of tools a plate 32
+// high and the island's 14 less 6 round, its tools segments 2 px in, 28 high, an icon alone 28 wide,
+// one with its name 7 px in before the icon and 8 after the words. How wide the graph's pane is is
+// the sheet's: not measured here.
 const TOOLBAR = {
   'git-toolbar': { h: 44, pad: '0px 6px' },
-  'git-tool': { w: 32, h: 32, radius: 8 },
-  'git-tool-word': { h: 32, radius: 8, pad: '0px 10px 0px 8px' },
-  'git-due': { h: 32, radius: 8 },
+  'git-plate': { h: 32, radius: 8, pad: '2px' },
+  'git-seg': { w: 28, h: 28, radius: 6 },
+  'git-seg-word': { h: 28, radius: 6, pad: '0px 8px 0px 7px' },
+  'git-due': { h: 28, radius: 6 },
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
-// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first tool, Fetch, in the
-// island's corner, 6 px in.
+// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first plate, the sync tools',
+// in the island's corner, 6 px in.
 const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
-  'the head’s first tool': { at: '[data-git-toolbar] [data-git-tool="fetch"]', of: '[data-git-graph-island]', x: 6 },
+  'the head’s first plate': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
 // The refs in the head's Filters: a popover 240 wide of their groups, and beside the local branches'
 // row their list, 320 wide and 10 round, 4 px of padding under glass; its filter and + in its top
@@ -97,8 +98,8 @@ const GRAPH = {
 };
 /** Beside the tab on Changes, as beside a chat. */
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANEL };
-/** Without a remote the head may have room for every tool's name: no icon alone to measure then. */
-const NAMED = Object.fromEntries(Object.entries(TAB).filter(([name]) => name !== 'git-tool'));
+/** Without a remote the head has room for more names; Undo and Redo are icons all the same. */
+const NAMED = TAB;
 
 // ---- Helpers ----
 
@@ -481,16 +482,16 @@ export const scenes = {
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
-  // Behind and ahead: Pull is due, filled, with its count; Push keeps its count, a ghost.
+  // Behind and ahead: Pull is due, its count in ink; Push keeps its count, quiet.
   'git-behind': tab('git-behind', async (page) => {
     const due = page.locator('[data-git-toolbar] [data-git-due]');
     same('Pull is due', [await due.getAttribute('data-git-tool'), await words(page, '[data-git-toolbar] [data-git-due]')], [
       'pull',
-      'Pull ↓2',
+      'Pull 2',
     ]);
-    same('filled', await due.evaluate((el) => el.classList.contains('glass-ink')), true);
+    same('its count in ink', await due.locator('[data-git-tool-count]').evaluate((el) => el.classList.contains('ink')), true);
     same('Push with its count', await count(page, 'push'), '2');
-    same('a ghost', await tool(page, 'push').getAttribute('data-git-due'), null);
+    same('not due', await tool(page, 'push').getAttribute('data-git-due'), null);
   }),
   'git-submodules': tab('git-submodules'),
   // While the merge waits, finishing it is what is due: no sync tool is filled, and Push waits too.
@@ -1579,7 +1580,7 @@ export const scenes = {
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
     same('no lines at rest', lines.every((l) => l === 'none'), true);
   }),
-  // At 900 x 560 the graph has the whole tab, its head's first tool in the island's corner (Pull and
+  // At 900 x 560 the graph has the whole tab, its head's first plate in the island's corner (Pull and
   // Push carry the counts); the branch menu opens under the Branch tool (shot `git-narrow-branches`);
   // the column floats open beside the graph, which gives it room, its head the repository's picker.
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
@@ -1592,8 +1593,8 @@ export const scenes = {
     same('the picker in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
     same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
-    const first = await page.locator('[data-git-toolbar] [role="toolbar"] button').first().boundingBox();
-    same('the first tool leads the head, in the island’s corner', Math.round(first.x - head.x), 6);
+    const first = await page.locator('[data-git-toolbar] .plate').first().boundingBox();
+    same('the first plate leads the head, in the island’s corner', Math.round(first.x - head.x), 6);
     await page.locator('[data-git-rows]').focus();
     await page.keyboard.press('Alt+b');
     await page.locator('[data-git-branches]').first().waitFor();
@@ -1622,7 +1623,7 @@ export const scenes = {
         same('no picker in the head', await head.locator('[data-git-repository]').count(), 0);
         same('the picker in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
         const room = await head.evaluate((bar) => {
-          const last = [...bar.querySelectorAll('[role="toolbar"] button')].at(-1)?.getBoundingClientRect();
+          const last = [...bar.querySelectorAll('[role="toolbar"] .plate')].at(-1)?.getBoundingClientRect();
           return last ? Math.round(bar.getBoundingClientRect().right - last.right) : null;
         });
         // In the head, in the island's corner: 6 px from its end as from its top.
