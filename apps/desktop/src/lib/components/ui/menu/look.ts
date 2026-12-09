@@ -33,8 +33,11 @@ export const rowBox = 'min-h-8 gap-2.5 rounded-sm px-2 py-1.5 leading-[1.35]';
 /** What `rowBox` and `ROW_GAP` come to, px: a row of one line, and the space before the next. */
 export const ROW_PX = ROW;
 export const ROW_GAP_PX = ROW_GAP_SIZE;
-/** A pick list's row that adds, with the line over it and the space above that (`PickListAdd`). */
-export const ADD_PX = 5 + 6 + ROW_PX;
+/**
+ * A pick list's row that adds, with the line over it and the space above that (`PickListAdd`): the
+ * line's 6 px over and under it (`menuLine`'s `my-1.5`).
+ */
+export const ADD_PX = 6 + 1 + 6 + ROW_PX;
 /** The words over a group (`menuLabel`) of one line, at every size of the words. */
 export const LABEL_PX = ROW_LABEL;
 
