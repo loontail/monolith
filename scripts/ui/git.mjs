@@ -2051,7 +2051,7 @@ export const scenes = {
     await page.locator('[data-git-output]').waitFor();
     await pause(page, 300);
   }),
-  // Search's "Check out a branch" opens the branch menu at the branch's step of the graph's head: the
+  // Search's "Check out a branch" opens the branch menu at the Branch tool of the graph's head: the
   // branches checked out last first, the + of what can be made beside its field.
   'git-branch-menu': tab('', async (page) => {
     await checkOut(page);
@@ -3033,18 +3033,22 @@ export const scenes = {
     same('Shift+F6 in the graph to the column', await focus(), 'gitColumn');
     await press(page, 'Shift+F6');
     same('Shift+F6 in the column to the graph', await focus(), 'gitGraph');
-    // Alt+F: the refs, their filter with the focus; ↓ goes into them, the graph following.
+    // Alt+F: Filters' groups; → opens a group's list beside it, its filter with the focus; ↓ goes
+    // into the list, the graph following.
     await press(page, 'Alt+KeyF');
     await page.locator('[data-git-refs-pop]').waitFor();
+    await page.locator('[data-git-refs-group="local"]').focus();
+    await press(page, 'ArrowRight');
+    await page.locator('[data-git-refs-side="local"]').waitFor();
     same('the filter has the focus', await page.evaluate(() => document.activeElement?.tagName), 'INPUT');
     await press(page, 'ArrowDown', 'ArrowDown');
     same('a ref selects its commit', (await selected()).length, 40);
     await page.keyboard.type('tag');
     same('typing filters', await page.getByPlaceholder('Filter').inputValue(), 'tag');
-    // Esc clears the filter, then closes the refs; the focus goes back to the graph.
-    await press(page, 'Escape', 'Escape');
+    // Esc clears the filter, then closes the list, then Filters; the focus goes back to the graph.
+    await press(page, 'Escape', 'Escape', 'Escape');
     same('the refs closed', await page.locator('[data-git-refs-pop]').count(), 0);
-    // Alt+B: the branch menu at the branch's step.
+    // Alt+B: the branch menu at the Branch tool.
     await page.locator('[data-git-rows]').focus();
     await press(page, 'Alt+KeyB');
     await page.locator('[data-git-branches]').waitFor();
@@ -3070,8 +3074,8 @@ export const scenes = {
     await press(page, 'Escape');
     same('back to the graph', await page.locator('[data-git-rows]').count(), 1);
     // The graph's head is one Tab stop, the arrows from tool to tool, Home and End to its ends: Fetch
-    // first, Find last. Before it the branch's step of its path; after it the edges of the columns,
-    // each once, then the rows, then the right column's edge and the column.
+    // first, Find last. Shift+Tab leaves it; after it the edges of the columns, each once, then the
+    // rows, then the right column's edge and the column.
     await tool(page, 'fetch').focus();
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
@@ -3081,9 +3085,9 @@ export const scenes = {
     same('the first tool', await focus(), 'fetch');
     await press(page, 'Shift+Tab');
     same(
-      'before it, the branch’s step',
-      await page.evaluate(() => document.activeElement?.hasAttribute('data-git-branch')),
-      true,
+      'Shift+Tab leaves the head',
+      await page.evaluate(() => Boolean(document.activeElement?.closest('[data-git-tool], [data-git-tools]'))),
+      false,
     );
     await press(page, 'Tab');
     same('back on its tool', await focus(), 'fetch');
