@@ -18,7 +18,7 @@
 
 <div data-retracted={item.retracted}>
   <Pressable
-    class="flex min-h-[26px] w-full items-center gap-[9px] rounded-sm text-left text-muted over:text-fg"
+    class="flex min-h-control-sm w-full items-center gap-icon rounded-sm text-left text-muted over:text-fg"
     aria-expanded={open}
     onclick={onToggle}
   >

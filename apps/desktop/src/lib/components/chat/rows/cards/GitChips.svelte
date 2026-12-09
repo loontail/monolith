@@ -13,7 +13,7 @@
   const t = i18n.t;
 
   const chip =
-    'relative inline-flex h-[22px] max-w-40 shrink-0 items-center gap-1 rounded-sm bg-selected px-1.5 text-label text-muted';
+    'relative inline-flex h-chip max-w-40 shrink-0 items-center gap-1 rounded-sm bg-selected px-1.5 text-label text-muted';
   const icon = {
     commit: GitCommitHorizontal,
     push: ArrowUpFromLine,

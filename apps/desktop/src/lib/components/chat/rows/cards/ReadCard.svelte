@@ -81,7 +81,7 @@
   class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
   data-read-card={lines.length}
 >
-  <header class="flex h-[30px] items-center gap-2 border-b border-line px-[13px] text-label">
+  <header class="flex min-h-row items-center gap-2 border-b border-line px-card-in text-label">
     <PathLink
       {path}
       line={first > 1 ? first : null}

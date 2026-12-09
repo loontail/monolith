@@ -711,8 +711,8 @@ describe('what floats over a scroller', () => {
       /absolute inset-x-0 bottom-0 z-sticky"\s+bind:offsetHeight=\{dockHeight\}/u,
     );
     const transcript = file('chat/Transcript.svelte');
-    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
-    expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+var\(--space-panel\)\)\]/u);
+    expect(transcript).toMatch(/ pb-\[calc\(var\(--dock-room,0px\)\+var\(--space-panel\)\)\]/u);
     expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
     // Git's tools are the graph's head in its island's flow: nothing floats over the graph's rows,
     // which keep nothing free over the first one.

@@ -100,7 +100,7 @@
           </span>
         {/if}
         <Pressable
-          class="mt-1 inline-flex h-[26px] items-center gap-1.5 rounded-sm text-label text-muted over:text-fg"
+          class="mt-1 inline-flex h-control-sm items-center gap-1.5 rounded-sm text-label text-muted over:text-fg"
           aria-expanded={open}
           onclick={() => (open = !open)}
         >
@@ -121,7 +121,7 @@
     {@const Icon = line.kind === 'stopped' ? Stop : line.kind === 'restart' ? Info : Shield}
     <Tip text={line.kind === 'answeredBy' ? visibleText(line.item.text) : ''} lines>
       {#snippet children({ props })}
-        <p {...props} class="flex min-h-[26px] items-center gap-[9px] text-muted">
+        <p {...props} class="flex min-h-control-sm items-center gap-icon text-muted">
           <Icon size={line.kind === 'stopped' ? 14 : 16} class="shrink-0" />
           <span class="min-w-0 wrap-anywhere">
             {#if line.kind === 'stopped'}

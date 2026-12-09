@@ -179,12 +179,12 @@
           >
             <CardList>
               {#each q.choices as choice, i (choice.value)}
-                <div class="flex min-h-[38px] items-center px-[13px] py-[9px]" data-choice={choice.value}>
+                <div class="flex min-h-row-card items-center px-card-in py-2" data-choice={choice.value}>
                   <Radio value={String(i)}>{@render label(choice.label, choice.description)}</Radio>
                 </div>
               {/each}
               {#if q.own}
-                <div class="flex min-h-[38px] items-center px-[13px] py-[5px]" data-choice="own">
+                <div class="flex min-h-row-card items-center px-card-in py-1" data-choice="own">
                   <Radio value={OWN} class="w-auto shrink-0">
                     <span class="sr-only">{t('card.question.own')}</span>
                   </Radio>
@@ -199,7 +199,7 @@
             <CardList>
               {#each q.choices as choice (choice.value)}
                 <div
-                  class="flex min-h-[38px] items-center px-[13px] py-[9px]"
+                  class="flex min-h-row-card items-center px-card-in py-2"
                   data-check
                   data-choice={choice.value}
                 >
@@ -214,7 +214,7 @@
               {/each}
               {#if q.own}
                 <div
-                  class="flex min-h-[38px] items-center gap-2.5 px-[13px] py-[5px]"
+                  class="flex min-h-row-card items-center gap-2.5 px-card-in py-1"
                   data-check
                   data-choice="own"
                 >

@@ -94,7 +94,7 @@
 <StepLine {first} {last}>
   {#if item.readable}
     <div
-      class="group/message flex gap-2.5 pt-[5px]"
+      class="group/message flex gap-icon pt-[5px]"
       data-message-group
       data-thought={streaming ? 'live' : 'done'}
       {@attach fades}
@@ -120,7 +120,7 @@
     </div>
   {:else}
     <div
-      class="group/step flex min-h-[30px] min-w-0 items-center gap-2.5 text-row whitespace-nowrap"
+      class="group/step flex min-h-row min-w-0 items-center gap-icon text-row whitespace-nowrap"
       data-thought={streaming ? 'live' : 'done'}
       {@attach rowFades}
     >

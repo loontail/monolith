@@ -44,7 +44,7 @@
             {#if item.checked !== null}
               <span
                 class={[
-                  'mt-[0.2em] grid size-[15px] shrink-0 place-items-center rounded-xs border',
+                  'mt-[0.2em] grid size-check shrink-0 place-items-center rounded-xs border',
                   item.checked ? 'border-transparent bg-primary text-on-primary' : 'border-edge',
                 ]}
                 role="img"

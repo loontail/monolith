@@ -98,8 +98,8 @@
        in that inset with its own. -->
   <header
     class={cn(
-      'flex h-[30px] items-center gap-2 border-b border-line pl-[13px] text-label',
-      finished && paths ? 'pr-1' : 'pr-[13px]',
+      'flex min-h-row items-center gap-2 border-b border-line pl-card-in text-label',
+      finished && paths ? 'pr-1' : 'pr-card-in',
     )}
     data-diff-head
   >
@@ -139,6 +139,6 @@
     </DiffRows>
   </div>
   {#if cut}
-    <p class="border-t border-line px-[13px] py-1.5 text-label text-muted">{t('work.patchCut')}</p>
+    <p class="border-t border-line px-card-in py-1.5 text-label text-muted">{t('work.patchCut')}</p>
   {/if}
 </section>

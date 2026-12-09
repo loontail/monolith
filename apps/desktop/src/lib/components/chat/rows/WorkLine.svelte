@@ -88,10 +88,10 @@
   {/if}
 {/snippet}
 
-<div class="flex min-h-[26px] min-w-0 items-center gap-3" data-work={live ? 'live' : 'done'}>
+<div class="flex min-h-control-sm min-w-0 items-center gap-3" data-work={live ? 'live' : 'done'}>
   {#if work.opens}
     <Pressable
-      class="flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left whitespace-nowrap text-muted over:text-fg"
+      class="flex min-h-control-sm min-w-0 items-center gap-icon rounded-sm text-left whitespace-nowrap text-muted over:text-fg"
       aria-expanded={work.open}
       onclick={onToggle}
       data-work-line
@@ -100,7 +100,10 @@
       <ChevronRight size={14} class="shrink-0 chevron-turn" data-open={work.open || undefined} />
     </Pressable>
   {:else}
-    <p class="flex min-h-[26px] min-w-0 items-center gap-2.5 whitespace-nowrap text-muted" data-work-line>
+    <p
+      class="flex min-h-control-sm min-w-0 items-center gap-icon whitespace-nowrap text-muted"
+      data-work-line
+    >
       {@render words()}
     </p>
   {/if}
