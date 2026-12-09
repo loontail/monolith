@@ -257,13 +257,14 @@ export const ROW_SIZES = {
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
-  // Its icon 16 px in, its last button as far from the end as from the top and the foot, 12.
-  notice: { radius: 8, pad: '12px 12px 12px 16px' },
-  'notice-narrow': { radius: 8, pad: '12px 12px 12px 16px' },
+  // Its icon 14 px in, as every box's words; its last button as far from the end as from the top and
+  // the foot, 12.
+  notice: { radius: 8, pad: '12px 12px 12px 14px' },
+  'notice-narrow': { radius: 8, pad: '12px 12px 12px 14px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
-  'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
-  'status-card': { radius: 14, pad: '13px 11px 13px 15px' },
+  'notice-card': { radius: 10, pad: '9px 4px 9px 14px' },
+  'status-card': { radius: 14, pad: '13px 11px 13px 14px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   // Its words 18 px in, on the composer's.
   decision: { radius: 14, pad: '18px' },
