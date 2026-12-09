@@ -17,7 +17,15 @@
   // group nothing shows the first group it leaves something, and gives the chosen one back once it
   // is cleared.
   import { untrack } from 'svelte';
-  import { CutText, ErrorState, LoadingState, pressPick, Pressable, SearchField } from '$lib/components/ui';
+  import {
+    CutText,
+    ErrorState,
+    LoadingState,
+    pressPick,
+    Pressable,
+    SearchField,
+    Spinner,
+  } from '$lib/components/ui';
   import { EyeOff, Focus } from '$lib/components/ui/icons';
   import { heldOf, refGroups, type RefGroup } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -238,7 +246,10 @@
                 {#if repo.focus.mode === 'solo'}<Focus size={12} />{:else}<EyeOff size={12} />{/if}
               </span>
             {/if}
-            {#if figure !== null}
+            {#if group.rows[0]?.kind === 'prsLoading'}
+              <!-- The requests are on their way: the spinner where their count comes. -->
+              <Spinner size={12} class="shrink-0" />
+            {:else if figure !== null}
               <span class="shrink-0 text-label text-muted tabular-nums" data-row-count>{figure}</span>
             {/if}
           </Pressable>

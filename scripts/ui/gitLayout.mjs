@@ -103,6 +103,36 @@ export const scenes = {
       }),
     ),
   ),
+  // The pull requests on their way (a spinner where their count comes, and in their list), in a
+  // checkout with no remote (Add a remote).
+  ...Object.assign(
+    {},
+    ...['a', 'b', 'c'].map((v) =>
+      both(`gl-filters-${v}-wait`, 'git-prs:loading', async (page, { shot }) => {
+        await lab(page, v);
+        await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+        await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
+        const prs = page.locator('[data-git-refs-pop] [data-git-refs-group="prs"]');
+        if (await prs.count()) await prs.click();
+        await pause(page, 600);
+        await shot(`gl-filters-${v}-wait`);
+      }),
+    ),
+  ),
+  ...Object.assign(
+    {},
+    ...['a', 'b', 'c'].map((v) =>
+      both(`gl-filters-${v}-local`, 'git-local', async (page, { shot }) => {
+        await lab(page, v);
+        await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+        await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
+        const remote = page.locator('[data-git-refs-pop] [data-git-refs-group="remote"]');
+        if (await remote.count()) await remote.click();
+        await pause(page, 400);
+        await shot(`gl-filters-${v}-local`);
+      }),
+    ),
+  ),
   ...Object.assign(
     {},
     ...['a', 'b', 'c'].map((v) =>
