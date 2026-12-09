@@ -2,7 +2,7 @@
   // One phase of a workflow, the same row in the list's branch and in the workflow's view: its mark,
   // its name (600 while it works or where it failed, 500 else, muted while it waits or where it
   // stands for phases the run is past), and at its right its time or how its agents stand. In the
-  // list (`level` 1 and deeper) it hangs off the row above by the tree's lines, 34 px high. In the
+  // list (`level` 1 and deeper) it hangs off the row above by the tree's lines, 36 px high. In the
   // view (`level` 0) it is a node on the run's line: the line comes from above (`above`) and goes on
   // below (`below`), the agents that hang off that line under it; a stretch the run is past is
   // lighter. What it does and its facts stand under its name. A row that opens its agents is a button that says whether it is open.
@@ -67,13 +67,13 @@
   const TONE = { now: 'font-semibold text-fg', plain: 'font-medium', quiet: 'text-muted' } as const;
 
   /** Its sides, an ItemRow's (`--row-side`): the tree's lines hang from them (TreeLines). */
-  const SIDES = '[--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]';
+  const SIDES = '[--row-side:var(--row-x,var(--space-card))]';
 
   let node = $derived(level === 0);
   let root = $derived(
     node
-      ? `relative flex min-w-0 gap-2.5 px-(--row-side) pt-[7px] pb-[9px] text-row text-fg ${SIDES}`
-      : `relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-fg ${SIDES}`,
+      ? `relative flex min-w-0 gap-icon px-(--row-side) pt-[7px] pb-[9px] text-row text-fg ${SIDES}`
+      : `relative flex min-h-row-card min-w-0 items-center gap-icon pr-(--row-side) text-row text-fg ${SIDES}`,
   );
   // A phase's mark on the words of the row it hangs off, a level 26 px on (KidRow's).
   let pad = $derived(node ? undefined : `padding-left: calc(var(--row-side) + ${26 * level}px)`);
