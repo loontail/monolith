@@ -58,7 +58,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape of the fields in it) -->
 <form
-  class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]"
+  class="flex min-w-0 flex-col gap-2 px-card py-2.5"
   onsubmit={(e) => {
     e.preventDefault();
     void save();
@@ -67,7 +67,7 @@
   {@attach shown}
   data-profile-form
 >
-  <div class="flex min-w-0 items-center gap-[13px]">
+  <div class="flex min-w-0 items-center gap-3">
     <MarkEdit
       variant="cover"
       label={t('mark.editor.changeOf', { name: label.trim() || t('browser.profiles.name') })}
@@ -109,9 +109,9 @@
     />
   </div>
   {#if wrong}
-    <p id="{id}-wrong" class="pl-[37px] text-label text-error" role="alert">{wrong}</p>
+    <p id="{id}-wrong" class="pl-9 text-label text-error" role="alert">{wrong}</p>
   {/if}
-  <div class="flex min-w-0 flex-wrap items-center gap-2 pl-[37px]">
+  <div class="flex min-w-0 flex-wrap items-center gap-2 pl-9">
     <span class="flex-1"></span>
     <Button variant="ghost" size="sm" disabled={saving} onclick={oncancel}>{t('browser.cancel')}</Button>
     <Button variant="primary" size="sm" type="submit" disabled={label.trim() === ''} busy={saving}>

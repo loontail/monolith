@@ -109,7 +109,7 @@ describe('Projects', () => {
     expect(split.querySelector(':scope > [data-island-gap] [data-pane-edge="settingsList"]')).toBeTruthy();
     // No line beside it; its first row level with the page's head.
     const has = (el: HTMLElement, name: string) => el.className.split(/\s+/u).includes(name);
-    expect([has(list, 'border-r'), has(list, 'pt-[22px]')]).toEqual([false, true]);
+    expect([has(list, 'border-r'), has(list, 'pt-page-gap')]).toEqual([false, true]);
     expect(split.querySelector(':scope > [data-island-view] [data-master="wide"]')).toBeTruthy();
   });
 
