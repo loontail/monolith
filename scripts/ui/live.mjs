@@ -940,7 +940,7 @@ export const scenes = {
     const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
     const tab = await gitTabOfOne(page);
     await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+    await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
     const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
     const tick = (side, n) => tab.locator(`[data-merge-pane="${side}"] [data-merge-hunk="${n}"] button`).first().click();
     await conflict('render.rs').first().waitFor({ timeout: 20_000 });
@@ -981,7 +981,7 @@ export const scenes = {
     const conflict = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file });
     const merge = async () => {
       await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
       await conflict.first().waitFor({ timeout: 20_000 });
       await strip.waitFor({ timeout: 20_000 });
     };
@@ -1032,7 +1032,7 @@ export const scenes = {
     };
     const merge = async (branch, file) => {
       await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      await page.getByRole('menuitem', { name: `Merge ${branch} into main`, exact: true }).click();
       const row = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file }).first();
       await row.waitFor({ timeout: 20_000 });
       await strip.waitFor({ timeout: 20_000 });

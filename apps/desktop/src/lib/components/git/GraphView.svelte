@@ -1040,7 +1040,10 @@
           </div>
         {/snippet}
       </ContextMenu.Trigger>
-      <ContextMenu.Content label={t('git.graph.list')}>
+      <ContextMenu.Content
+        label={t('git.graph.list')}
+        long={menu !== null && menu !== 'work' && 'tip' in menu}
+      >
         {#if menu === 'work'}
           <WorkMenu {repo} />
         {:else if menu && 'stash' in menu}

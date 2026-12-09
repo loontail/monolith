@@ -209,8 +209,14 @@ export const scenes = {
         .locator('[data-column="graph"]')
         .evaluate((el) => Math.round(el.getBoundingClientRect().width));
     same('as wide as its three lanes', await graphWidth(), 76);
-    await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+    // The branch's pill, cut in its column: under the pointer the list stands over it, its pill there.
+    const full = 'refs/heads/task/usage-ring';
+    const pill = page.locator(`[data-git-rows] [data-git-ref="${full}"]`).first();
+    await pill.hover({ force: true });
+    await pause(page, 200);
+    const listed = page.locator(`[data-git-refs-all] [data-git-ref="${full}"]`);
+    await ((await listed.count()) > 0 ? listed : pill).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge task/usage-ring into main' }).click();
     await page.locator('[data-git-rows] [data-git-row]').filter({ hasText: 'Merge task/usage-ring' }).first().waitFor();
     await page.mouse.move(5, 5);
     await pause(page, 600);

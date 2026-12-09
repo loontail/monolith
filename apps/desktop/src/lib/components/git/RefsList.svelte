@@ -411,7 +411,7 @@
             </div>
           {/snippet}
         </ContextMenu.Trigger>
-        <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label}>
+        <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label} long>
           {#if menu === 'remotes'}
             <RemoteMenu {repo} />
           {:else if menu}
