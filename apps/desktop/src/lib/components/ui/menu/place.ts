@@ -1,5 +1,7 @@
 // Where menus and popovers stand, and what the overlay registry knows of them.
 
+import { FRAME_GAP, PANEL_RADIUS } from '$lib/sizes';
+
 /**
  * What a panel hangs from, measured as it stands without the press that shrinks it into itself
  * (lib/pressLight.ts, a scale about its middle): a panel opened on a press never follows that press
@@ -42,10 +44,10 @@ function unpressed(el: HTMLElement): DOMRect {
 }
 
 /** They keep this far from the window's edge, px. */
-export const WINDOW_GAP = 8;
+export const WINDOW_GAP = FRAME_GAP;
 
-/** The corner radius of their panel, px (rounded-pop: its rows' 6 and the 4 they stand in). */
-export const PANEL_RADIUS = 10;
+/** The corner radius of their panel, px (rounded-lg: its rows' 6 and the 8 they stand in). */
+export { PANEL_RADIUS };
 
 /**
  * How long the pointer rests on the row of a submenu before it opens, ms: one that only passes
