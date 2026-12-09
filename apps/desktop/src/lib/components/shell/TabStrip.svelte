@@ -1,7 +1,7 @@
 <script lang="ts">
   // The tab strip: the project's set on screen, in the frame row, the tab on screen a plate on the
   // frame (Tab). First its head, the chat on screen or the project's New chat, which never scrolls,
-  // where the islands under it start while the side bar shows; then, no line between them and as
+  // right after the side bar's toggle, open or folded; then, no line between them and as
   // far from it as any two tabs are from each other, the project's documents (files, Git, pages,
   // plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond it fading.
   // Their row keeps that gap inside its scroll box at its start, room for a plate's ring, and 8 px at
@@ -428,7 +428,7 @@
   }
 </script>
 
-<!-- At the strip's start the head, where the islands start while the side bar shows. -->
+<!-- At the strip's start the head, right after the side bar's toggle. -->
 <div bind:this={outer} class="flex min-w-0 shrink-[1000] items-stretch" style:min-width="{least}px">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
