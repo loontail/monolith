@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import SideBar from '$lib/components/shell/SideBar.svelte';
+import TitleBar from '$lib/components/shell/TitleBar.svelte';
 import Controls from '$lib/components/shell/WindowControls.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { useOs } from '$lib/platform';
@@ -87,8 +87,8 @@ describe("the room of the system's buttons", () => {
     expect(store.buttonsAtLeft).toBe(true);
     store.fullscreen = true;
     expect(store.buttonsAtLeft).toBe(false);
-    // The side bar's band leaves the room only while they are there, and has no brand on macOS.
-    show(SideBar, {});
+    // The title bar's head leaves the room only while they are there, and has no brand on macOS.
+    show(TitleBar as unknown as Component<Record<string, never>>, {});
     await settle();
     const band = $('[data-measure="title-left"]');
     expect(band.className).toContain('pl-[96px]');
