@@ -1,7 +1,8 @@
 // The tools of the graph's head in the Git tab: in groups from its start the sync tools (Fetch, Pull,
 // Push, or Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), and Filters and
-// Find at its end. What each is drawn with, what it waits for, what it runs, which say their names in
-// how much room (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
+// Find at its end. What each is drawn with, what it waits for, what it runs, the head's shapes in the
+// variant lab and which tools say their names in how much room in each (`LADDERS`, `tiers`), and the
+// keys of a toolbar: one Tab stop, the arrows from tool to tool.
 
 import { flushSync } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
@@ -181,8 +182,9 @@ export const folded = (tier: Tier, sync: readonly Tool[], due: Tool | null): rea
   PLATES.folded(tier, sync, due);
 
 /**
- * Px of air between two groups of the head, never a line: the same at every tier, so that the head
- * gives up words before it gives up the air that parts its groups.
+ * Px of air between two groups of the head where air alone parts them (b, d; a's plates stand 8
+ * apart, c's tiles have a hairline between groups): the same at every tier, so that the head gives
+ * up words before it gives up the air that parts its groups.
  */
 export const GROUP_GAP = 12;
 
