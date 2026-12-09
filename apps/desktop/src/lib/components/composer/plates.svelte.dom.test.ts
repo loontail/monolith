@@ -1,5 +1,5 @@
-// The row under the composer's field: the model plate opens one menu, the models (each on one line,
-// its description in its tooltip) and under them the effort switch, whose levels a model does not
+// The row under the composer's field: the model plate opens one menu, the models (each its name over
+// its description) and under them the effort switch, whose levels a model does not
 // have stay in it, faded, and say why; a model picked there leaves the menu open with that model's
 // levels, and the switch waits while a pick is on its way; Left and Right move along the switch, Up
 // leaves it, Up and Down come into it on the current level, the pointer and End where they point,
@@ -127,11 +127,15 @@ describe('the model plate', () => {
     mount();
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Opus 5.5 · Medium');
     await click('[data-chip="model"]');
-    // A model is one row of one line, its name alone: what it is for is its tooltip.
-    expect(modelRow('Opus 5.5').querySelector('.grid')).toBeNull();
-    expect(modelRow('Opus 5.5').textContent?.replace(/\s+/gu, ' ').trim()).toBe('Opus 5.5');
-    expect(modelRow('Opus 5.5').getAttribute('data-tip')).toBe('Most capable for complex work');
-    expect(document.body.textContent).not.toContain('Most capable');
+    // A model is a row of two lines: its name, and under it what it is for, no tooltip saying it again.
+    const lines = modelRow('Opus 5.5').querySelector('.grid')?.children ?? [];
+    expect([...lines].map((line) => line.textContent?.trim())).toEqual([
+      'Opus 5.5',
+      'Most capable for complex work',
+    ]);
+    expect(modelRow('Opus 5.5').getAttribute('data-tip')).toBeNull();
+    // A model the catalog says nothing of is its name alone.
+    expect(modelRow('Haiku 5.5').querySelector('.grid')?.children.length).toBe(1);
     // The effort's label says no more than its name.
     expect(document.body.textContent).not.toContain('how long it thinks');
     expect(segments().map((s) => s.textContent?.trim())).toEqual([
@@ -355,7 +359,7 @@ describe('the earlier versions, behind "More models"', () => {
     ...row('default', 'Default (recommended)', OPUS.supportedEffortLevels),
     resolvedModel: 'claude-opus',
   };
-  /** The model rows' words, a space between the name and what stands at its end. */
+  /** The model rows' words: the name, what stands after it, what it is for. */
   const names = () =>
     all('[role="menuitemradio"]')
       .filter((r) => !r.closest('[data-menu-segments]'))
@@ -364,11 +368,20 @@ describe('the earlier versions, behind "More models"', () => {
   it('lists the newest of each family; More models shows the others and picks nothing', async () => {
     const { calls } = mount({ catalog: [DEFAULT, OPUS, OPUS_48, HAIKU] });
     await click('[data-chip="model"]');
-    expect(names()).toEqual(['Opus 5.5 Default', 'Haiku 5.5 up to High', t('model.more')]);
+    expect(names()).toEqual([
+      'Opus 5.5 Default Most capable for complex work',
+      'Haiku 5.5 up to High',
+      t('model.more'),
+    ]);
     await click(modelRow(t('model.more')));
     expect(calls.model).not.toHaveBeenCalled();
     expect(all('[role="menu"]')).not.toEqual([]);
-    expect(names()).toEqual(['Opus 5.5 Default', 'Haiku 5.5 up to High', t('model.fewer'), 'Opus 4.8']);
+    expect(names()).toEqual([
+      'Opus 5.5 Default Most capable for complex work',
+      'Haiku 5.5 up to High',
+      t('model.fewer'),
+      'Opus 4.8',
+    ]);
     expect(modelRow(t('model.fewer')).getAttribute('aria-checked')).toBe('false');
     await click(modelRow('Opus 4.8'));
     expect(calls.model).toHaveBeenCalledWith('claude-opus-4-8');
@@ -387,7 +400,7 @@ describe('the earlier versions, behind "More models"', () => {
   it('has no More models where the catalog lists the newest alone', async () => {
     mount();
     await click('[data-chip="model"]');
-    expect(names()).toEqual(['Opus 5.5', 'Haiku 5.5 up to High']);
+    expect(names()).toEqual(['Opus 5.5 Most capable for complex work', 'Haiku 5.5 up to High']);
   });
 });
 
