@@ -1,7 +1,7 @@
 // The frame row on Windows and on macOS (the tests answer as Windows unless they say `useOs`): the
-// side band with its toggle alone and no brand (the project's switcher has its own row under it),
-// the title bar with the tabs, the free room that drags the window, the layout group in one place
-// for every tab, and the window's own controls only where the system draws none.
+// title bar with the side bar's toggle at its head and no brand (the project's switcher has its own
+// row under it), the tabs right after it, the free room that drags the window, the layout group in
+// one place for every tab, and the window's own controls only where the system draws none.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -39,13 +39,16 @@ afterEach(async () => {
 });
 
 describe('the frame row', () => {
-  it('on Windows: the toggle alone in the corner, the switcher under it, then the caption buttons', async () => {
-    show(SideBar, {});
+  it('on Windows: the toggle in the corner, the tabs after it, the switcher under it, the caption buttons', async () => {
+    // As AppShell has them: the title bar over the side bar.
     show(Bar, {});
+    show(SideBar, {});
     await settle();
-    const band = $('[data-measure="title-left"]');
+    // The toggle heads the title bar, open or folded, the tabs right after it.
+    const band = $('header [data-measure="title-left"]');
     expect(band.className).toContain('pl-[11px]');
-    expect([...band.children].map((el) => (el as HTMLElement).dataset.sideRow)).toEqual(['toggle']);
+    expect([...band.children].map((el) => (el as HTMLElement).dataset.sideToggle)).toEqual(['true']);
+    expect(band.nextElementSibling?.querySelector('[data-tab-strip]')).not.toBeNull();
     expect(document.querySelector('[data-brand]')).toBeNull();
     // The switcher's own row, right under the band and over New chat.
     const switcher = $('[data-side-bar] [data-side-row="project"]');

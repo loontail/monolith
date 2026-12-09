@@ -109,10 +109,10 @@
    */
   const PLATE_ROOM_PX = 8;
   /**
-   * The documents' row's room at its start: the gap between two tabs (its `gap-0.5`), so the head and
+   * The documents' row's room at its start: the gap between two tabs (its `gap-1.5`), so the head and
    * the first document stand as far apart as any two tabs; a plate's ring fits in it, px.
    */
-  const START_PX = 2;
+  const START_PX = 6;
   /** The +'s width (PlusMenu), px. */
   const PLUS_PX = 26;
   /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
@@ -464,13 +464,13 @@
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                'flex shrink-[4] items-stretch gap-0.5 overflow-hidden pr-2 pl-0.5 [--tab-fit:200px]',
+                'flex shrink-[4] items-stretch gap-1.5 overflow-hidden pr-2 pl-1.5 [--tab-fit:200px]',
                 // Four times as readily as the head on screen (a factor under 1 would leave the head
                 // alone short of the room); a head behind a document on screen gives way twice as
                 // readily as they do. A document on screen keeps the room of its least width between
-                // the row's ends (2 + 112 + 8). Behind the head they scroll away, the row down to its
+                // the row's ends (6 + 112 + 8). Behind the head they scroll away, the row down to its
                 // ends.
-                docOnScreen ? 'min-w-[122px]' : 'min-w-0',
+                docOnScreen ? 'min-w-[126px]' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 // The fade at its end ends where the row's room there starts, which nothing beyond
                 // shows in: "+N" stands as clear of the tabs as the + stands of it.

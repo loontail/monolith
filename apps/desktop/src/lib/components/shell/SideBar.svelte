@@ -1,31 +1,29 @@
 <script lang="ts">
-  // The side bar, one column of the window's full height on the frame, beside the sheet with no line
-  // between them and no ground of its own: a band on the frame with the button that folds it (where
-  // the app's own mark was, the brand is gone); under it its own pane (`data-side-pane`, theme.css),
-  // from the islands' top edge to 8 px over the window's foot and 8 px in from the frame's edges, as
-  // the islands stand, under glass a thinner frost than theirs, under forced colours outlined. In it
-  // the switcher of the project whose chats it lists (how many chats of the other projects need the
-  // user stands on it); New chat, Search and Inbox (which opens the Inbox's page in the centre); the
-  // project's chats, with the notices at their foot; Settings at the foot. Its rows keep the frame's
-  // states: the chosen one is a piece of the sheet (the frame's selected tone: the window is
-  // `surface-window`), under glass the frame's chosen plate. Folded, it is gone: its button stands at
-  // the head of the title bar, and New chat, Search, Inbox and Settings are the keys'. Picking a
-  // project brings its tabs as they were left, with the chat it showed last (else its New chat); a
-  // chat of another project coming in view brings its list. The arrows go down the column.
+  // The side bar, one column under the title bar (whose head holds the button that folds it) on the
+  // frame, beside the sheet with no line between them and no ground of its own: its own pane
+  // (`data-side-pane`, theme.css), from the islands' top edge to 8 px over the window's foot and 8 px
+  // in from the frame's edges, as the islands stand, under glass a thinner frost than theirs, under
+  // forced colours outlined. In it the switcher of the project whose chats it lists (how many chats
+  // of the other projects need the user stands on it); New chat, Search and Inbox (which opens the
+  // Inbox's page in the centre); the project's chats, with the notices at their foot; Settings at the
+  // foot. Its rows keep the frame's states: the chosen one is a piece of the sheet (the frame's
+  // selected tone: the window is `surface-window`), under glass the frame's chosen plate. Folded, it
+  // is gone: New chat, Search, Inbox and Settings are the keys'. Picking a project brings its tabs as
+  // they were left, with the chat it showed last (else its New chat); a chat of another project
+  // coming in view brings its list. The arrows go down the column.
   import { untrack } from 'svelte';
-  import { ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
-  import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
+  import { ErrorState, LoadingState, NavRow } from '$lib/components/ui';
+  import { Inbox, Plus, Search, Sliders, SquarePen } from '$lib/components/ui/icons';
   import { chatMark } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
-  import { app, keymap, layout, projectMeta, sessions, ui, waitingChats, win } from '$lib/stores';
-  import { addProject, newChat, toggleSideBar } from './actions';
+  import { app, keymap, layout, projectMeta, sessions, ui, waitingChats } from '$lib/stores';
+  import { addProject, newChat } from './actions';
   import Notices from './Notices.svelte';
   import ProjectSwitch from './ProjectSwitch.svelte';
   import { listedProject } from './projectInView.svelte';
   import { sideRows, waitingByProject } from './side';
   import SideList from './SideList.svelte';
-  import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import { side } from './sideState.svelte';
   import { noCore, readAgain, ready } from './start';
 
@@ -84,9 +82,9 @@
   /** The button that reads the lists again after they could not be read. */
   const AGAIN = 'again';
 
-  /** The rows the arrows go along, as they are drawn, from the band's button to Settings. */
+  /** The rows the arrows go along, as they are drawn, from the head of the pane to Settings. */
   function stops(): string[] {
-    const out = ['toggle'];
+    const out: string[] = [];
     if (app.loaded && !noCore()) {
       if (app.lists === null) out.push(AGAIN);
       else if (app.projects.length === 0) out.push('add');
@@ -123,10 +121,6 @@
   }
 </script>
 
-<!--
-  The band's button comes first, so a window whose system buttons stand at the left only gives the
-  band more room there. Folded, the title bar shows the same button at its head.
--->
 {#if layout.sideBar}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys of its rows) -->
   <nav
@@ -138,27 +132,6 @@
     data-on-frame
     data-measure="side-bar"
   >
-    <div
-      class={[
-        'flex h-11 w-full shrink-0 items-center',
-        win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]',
-      ]}
-      data-tauri-drag-region="deep"
-      data-measure="title-left"
-    >
-      <IconButton
-        label={t('shell.window.side')}
-        keys={keymap.caps('leftSide')}
-        icon={SideBarIcon}
-        active
-        tip="bottom"
-        onclick={toggleSideBar}
-        data-measure="title-toggle"
-        data-side-toggle
-        data-side-row="toggle"
-      />
-    </div>
-
     <!-- The pane: its rows 8 px in from its edges, the switcher 8 px under its top, Settings 8 px over
          its foot; each row, the switcher too, its 14 less those 8 (`rounded-nested`), one curve with
          its corners. -->

@@ -475,7 +475,7 @@ describe('the keys that hide a side', () => {
     expect([panel(), document.activeElement]).toEqual(['files', button('files')]);
   });
 
-  it('leave the focus of the side bar on its toggle, at the head of the title bar while it is folded', async () => {
+  it('leave the focus of the side bar on its toggle, at the head of the title bar', async () => {
     app.loaded = app.chatsRead = app.projectsRead = true;
     layout.setSideBar(true);
     show(SideBar, {});
@@ -485,10 +485,10 @@ describe('the keys that hide a side', () => {
     runAction('leftSide');
     await settle();
     expect([layout.sideBar, document.activeElement]).toEqual([false, $('header [data-side-toggle]')]);
-    // Shown again, the toggle in the side bar's band has it.
+    // Shown again, the toggle keeps it.
     runAction('leftSide');
     await settle();
-    expect([layout.sideBar, document.activeElement]).toEqual([true, $('[data-side-bar] [data-side-toggle]')]);
+    expect([layout.sideBar, document.activeElement]).toEqual([true, $('header [data-side-toggle]')]);
     app.loaded = app.chatsRead = app.projectsRead = false;
   });
 });

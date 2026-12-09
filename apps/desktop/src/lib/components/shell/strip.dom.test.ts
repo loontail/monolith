@@ -64,8 +64,8 @@ describe('the strip', () => {
     // start, which holds a plate's ring.
     const docs = $('[data-tab-docs]');
     expect(tab('chat').nextElementSibling).toBe(docs);
-    expect(docs.classList).toContain('gap-0.5');
-    expect(docs.classList).toContain('pl-0.5');
+    expect(docs.classList).toContain('gap-1.5');
+    expect(docs.classList).toContain('pl-1.5');
     // Its end keeps 8 px whichever tab is on screen: room for a plate's ring, and what follows the
     // row stays where it is as a document comes on screen.
     expect(docs.classList).toContain('pr-2');
@@ -94,7 +94,7 @@ describe('the strip', () => {
     expect(tab('chat').classList).toContain('shrink-[8]');
     expect(tab(A).classList).toContain('shrink-0');
     expect(tab('git:p1').classList).toContain('shrink');
-    expect($('[data-tab-docs]').classList).toContain('min-w-[122px]');
+    expect($('[data-tab-docs]').classList).toContain('min-w-[126px]');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);
@@ -581,7 +581,7 @@ describe('too many tabs', () => {
     const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
     let scrolled = 0;
     // The row keeps the gap between two tabs at its start, 8 px at its end for a plate's ring.
-    const whole = () => 2 + 86 + width() + 8;
+    const whole = () => 6 + 90 + width() + 8;
     Object.defineProperties(list, {
       offsetLeft: { get: () => 0, configurable: true },
       clientWidth: { get: () => room, configurable: true },
@@ -593,8 +593,8 @@ describe('too many tabs', () => {
       },
     });
     for (const [id, left, size] of [
-      ['git:p1', 2, () => 84],
-      [A, 88, width],
+      ['git:p1', 6, () => 84],
+      [A, 96, width],
     ] as const) {
       const el = tab(id);
       Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
@@ -611,7 +611,7 @@ describe('too many tabs', () => {
     // The room less its joins and the fade on its left, where the Git tab is: whole, its right join
     // at the room's end.
     expect(fitted()).toBe('112px');
-    expect(scrolled).toBe(88 + 112 + 8 - 152);
+    expect(scrolled).toBe(96 + 112 + 8 - 152);
     expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);

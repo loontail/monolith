@@ -57,14 +57,13 @@ afterEach(async () => {
 });
 
 describe('the arrows', () => {
-  it('go down the column, from its toggle to Settings', async () => {
+  it('go down the column, from the switcher to Settings', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
     show(SideBar, {});
     await settle();
-    $('[data-side-toggle]').focus();
-    expect(await walk(Array.from({ length: 8 }, () => 'ArrowDown'))).toEqual([
-      'project',
+    $('[data-side-row="project"]').focus();
+    expect(await walk(Array.from({ length: 7 }, () => 'ArrowDown'))).toEqual([
       'new',
       'search',
       'inbox',
@@ -73,7 +72,7 @@ describe('the arrows', () => {
       'settings',
       'settings',
     ]);
-    expect(await walk(['ArrowUp', 'Home', 'End'])).toEqual(['chat:b', 'toggle', 'settings']);
+    expect(await walk(['ArrowUp', 'Home', 'End'])).toEqual(['chat:b', 'project', 'settings']);
   });
 
   it('reach Try again when the lists could not be read, and go on from it', async () => {
@@ -83,9 +82,9 @@ describe('the arrows', () => {
     $('[data-side-row="search"]').focus();
     expect(await walk(['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'])).toEqual([
       'Try again',
-      'toggle',
       'Try again',
       'search',
+      'inbox',
     ]);
   });
 
@@ -94,7 +93,7 @@ describe('the arrows', () => {
     show(SideBar, {});
     await settle();
     $('[data-side-row="search"]').focus();
-    expect(await walk(['ArrowUp', 'ArrowUp', 'ArrowDown'])).toEqual(['add', 'toggle', 'add']);
+    expect(await walk(['ArrowUp', 'ArrowUp', 'ArrowDown'])).toEqual(['add', 'add', 'search']);
   });
 
   it('keep the chat they took in view, in a long list', async () => {
@@ -111,19 +110,21 @@ describe('the arrows', () => {
 });
 
 describe('folded', () => {
-  it('the side bar is gone: its toggle heads the title bar, and the focus goes with it', async () => {
+  it('the side bar is gone: its one toggle heads the title bar either way, and keeps the focus', async () => {
     show(SideBar, {});
     show(Bar, {});
     await settle();
-    $('[data-side-bar] [data-side-toggle]').focus();
-    $('[data-side-toggle]').click();
+    expect(document.querySelectorAll('[data-side-toggle]')).toHaveLength(1);
+    expect(document.querySelector('[data-side-bar] [data-side-toggle]')).toBeNull();
+    $('header [data-side-toggle]').focus();
+    $('header [data-side-toggle]').click();
     await settle();
     expect([layout.sideBar, document.querySelector('[data-side-bar]')]).toEqual([false, null]);
     expect(document.activeElement).toBe($('header [data-side-toggle]'));
     $('header [data-side-toggle]').click();
     await settle();
-    expect(document.activeElement).toBe($('[data-side-bar] [data-side-toggle]'));
-    expect(document.querySelector('header [data-side-toggle]')).toBeNull();
+    expect(document.activeElement).toBe($('header [data-side-toggle]'));
+    expect(document.querySelectorAll('[data-side-toggle]')).toHaveLength(1);
   });
 });
 

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The window is a quiet frame (the side bar of its full height and the title bar with the one tab
-  // strip, whose tab on screen is a plate on it) round a row of islands, the rounded sheets all work
-  // stands on (layout/island.svelte.ts): the active tab's view, one island or a row of its own
-  // (`TabEntry.islands`), and beside it the right column's island; 8 px of the frame between two of
-  // them and no line. The terminal stands in the foot of the view's main island, under a line, and
+  // The window is a quiet frame (the title bar of its whole width, with the side bar's toggle and the
+  // one tab strip, whose tab on screen is a plate on it, and the side bar under it) round a row of
+  // islands, the rounded sheets all work stands on (layout/island.svelte.ts): the active tab's view,
+  // one island or a row of its own (`TabEntry.islands`), and beside it the right column's island; 8 px
+  // of the frame between two of them and no line. The terminal stands in the foot of the view's main island, under a line, and
   // the island's content ends over it (`--terminal-room`). A problem's strip is an island of its own
   // over the row. Where the column has no room beside the view (`layout.floats`: a window under
   // 1100 px, Git short of room for its graph) it floats over the view's right side instead, an island
@@ -185,10 +185,10 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider>
-  <div class="flex h-screen overflow-hidden surface-window">
-    <SideBar />
-    <div class="column flex min-w-0 flex-1 flex-col">
-      <TitleBar />
+  <div class="flex h-screen flex-col overflow-hidden surface-window">
+    <TitleBar />
+    <div class="flex min-h-0 flex-1">
+      <SideBar />
       <!-- The islands' place: a problem's strip over the row, then the view's islands and the right
            panel's. -->
       <div

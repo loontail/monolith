@@ -32,12 +32,11 @@ export function findFile(query = ''): void {
 const focusIn = (selector: string): boolean => globalThis.document?.activeElement?.closest(selector) != null;
 
 /**
- * Hides or shows the side bar. Its toggle stands in its band while it shows and at the head of the
- * title bar while it does not: the focus on the toggle, or in the side bar going, goes to the one
- * that stands now.
+ * Hides or shows the side bar. Its toggle stands at the head of the title bar either way: the focus
+ * in the side bar going goes to it.
  */
 export function toggleSideBar(): void {
-  const follows = focusIn('[data-side-toggle]') || (layout.sideBar && focusIn('[data-side-bar]'));
+  const follows = layout.sideBar && focusIn('[data-side-bar]');
   layout.setSideBar(!layout.sideBar);
   if (follows)
     void tick().then(() =>
