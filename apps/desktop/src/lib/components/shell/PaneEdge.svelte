@@ -59,7 +59,7 @@
   <ResizeHandle
     axis="x"
     reverse={pane === 'after'}
-    class="absolute inset-y-0 -left-[3px]"
+    class="absolute inset-y-0 left-0 -translate-x-1/2"
     {label}
     value={paneWidth(id, top)}
     min={bounds.min}

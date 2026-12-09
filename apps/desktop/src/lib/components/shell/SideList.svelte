@@ -169,13 +169,13 @@
                 {:else if row.kind === 'label'}
                   <!-- Its words 6 px over its first row, where the side bar's icons stand. -->
                   <div
-                    class="flex h-[22px] items-end px-2.5 pb-1 text-caption text-faint"
+                    class="flex h-row-label items-end px-row-x pb-1 text-caption text-faint"
                     data-side-label={row.label}
                   >
                     {t(LABELS[row.label])}
                   </div>
                 {:else}
-                  <div class="flex h-[30px] items-center px-2.5 text-faint" data-side-empty={row.kind}>
+                  <div class="flex h-row items-center px-row-x text-faint" data-side-empty={row.kind}>
                     {t('shell.side.noChats')}
                   </div>
                 {/if}

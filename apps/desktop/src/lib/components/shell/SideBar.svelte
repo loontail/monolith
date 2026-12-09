@@ -126,7 +126,7 @@
   <nav
     bind:this={nav}
     aria-label={t('shell.side.label')}
-    class="side relative z-bar flex h-full w-[256px] shrink-0 flex-col"
+    class="side relative z-bar flex h-full w-side shrink-0 flex-col"
     {onkeydown}
     data-side-bar
     data-on-frame
@@ -135,14 +135,17 @@
     <!-- The pane: its rows 8 px in from its edges, the switcher 8 px under its top, Settings 8 px over
          its foot; each row, the switcher too, its 14 less those 8 (`rounded-nested`), one curve with
          its corners. -->
-    <div class="mx-2 mb-2 flex min-h-0 flex-1 flex-col rounded-lg pt-2 corner-lg nested-2" data-side-pane>
+    <div
+      class="mx-frame-gap mb-frame-gap flex min-h-0 flex-1 flex-col rounded-lg pt-inset corner-lg nested-inset"
+      data-side-pane
+    >
       {#if !app.loaded}
-        <div class="flex h-10 shrink-0 items-center px-4.5"><LoadingState scale="row" /></div>
+        <div class="flex h-10 shrink-0 items-center px-glyph"><LoadingState scale="row" /></div>
       {:else if noCore()}
         <!-- The core never answered: the centre says so, with the one Try again. -->
       {:else if app.lists === null}
         <!-- What the core did not say is not "none". -->
-        <div class="shrink-0 px-4.5 py-1" data-side-failed>
+        <div class="shrink-0 px-glyph py-1" data-side-failed>
           <ErrorState
             scale="row"
             wrap
@@ -159,13 +162,13 @@
           id="side-project"
           others={othersOf(shown.id)}
           onpick={pick}
-          class="mx-2"
+          class="mx-inset"
         />
       {/if}
 
       <!-- 8 px under the switcher (with no project, 8 px under the pane's top: Add project leads them
          where New chat stands). -->
-      <div class="mt-2 flex shrink-0 flex-col gap-0.5 px-2 first:mt-0">
+      <div class="mt-inset flex shrink-0 flex-col gap-rows px-inset first:mt-0">
         {#if app.loaded && !noCore() && app.lists !== null && app.projects.length === 0}
           <NavRow
             corner="nested"
@@ -210,7 +213,7 @@
          it), and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
          the rest, cut 8 px over the first card as over Settings without one. -->
       <div
-        class="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5 px-2 has-[[data-notices=side]>*]:gap-2"
+        class="mt-3.5 flex min-h-0 flex-1 flex-col gap-rows px-inset has-[[data-notices=side]>*]:gap-2"
         data-measure="side-middle"
       >
         {#if listed && shown}
@@ -218,7 +221,7 @@
         {/if}
         <Notices place="side" />
       </div>
-      <div class="shrink-0 px-2 pt-1.5 pb-2">
+      <div class="shrink-0 px-inset pt-1.5 pb-inset">
         <NavRow
           corner="nested"
           icon={Sliders}

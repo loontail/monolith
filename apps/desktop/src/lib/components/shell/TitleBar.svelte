@@ -30,7 +30,7 @@
 
 <header
   data-tauri-drag-region="deep"
-  class="relative z-bar flex h-11 shrink-0 items-stretch"
+  class="relative z-bar flex h-bar shrink-0 items-stretch"
   data-measure="title-bar"
   data-header
   data-on-frame

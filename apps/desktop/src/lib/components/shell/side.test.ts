@@ -306,7 +306,7 @@ describe('the side bar', () => {
         .replace(/(?:data-tip|aria-description)="[^"]*"/gu, '')
         .split(words).length - 1;
     expect([named('n', 'Needs you'), named('i', interrupted)]).toEqual([1, 1]);
-    for (const id of ['n', 'i', 'w']) expect(row(html, `chat:${id}`)).toContain('h-[30px]');
+    for (const id of ['n', 'i', 'w']) expect(row(html, `chat:${id}`)).toMatch(/[\s"]h-row\s/u);
     // Its title alone: the tile says no time.
     expect(textOf(row(html, 'chat:w'))).toBe('Chat w');
     for (const id of ['n', 'i', 'w'])
