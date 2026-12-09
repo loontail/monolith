@@ -1675,7 +1675,7 @@ export interface CrumbProps extends Root {
   ref?: HTMLButtonElement | null;
   /**
    * The separator before it, none before the first step: `/` between a view and what it shows
-   * ("Changes / atlas", "Context / Loaded"), `›` between the steps of a path ("crates › runtime").
+   * ("Context / Loaded"), `›` between the steps of a path ("crates › runtime").
    */
   sep?: '/' | '›';
   /** Its name, cut at its end where the row is short of room. */
