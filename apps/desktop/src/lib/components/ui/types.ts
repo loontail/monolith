@@ -1085,6 +1085,8 @@ export interface PopoverActionProps extends Omit<
   value?: string;
   /** The chevron of a next step while nothing is set: it opens a popover of its own beside it. */
   more?: boolean;
+  /** With `more`: how many that step holds, muted before its chevron ("Tags  12 ›"). */
+  count?: string;
   /** A toggle: on or off, its switch at its end (`aria-pressed`). */
   on?: boolean;
   /** A × at its end while it is set, lit with the row, that takes that out: its name, its click, its marks. */
