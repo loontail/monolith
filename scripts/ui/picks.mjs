@@ -1,6 +1,6 @@
 // Scenes of what chooses on the press and of what the pointer shows without moving anything
 // (components/ui/press-pick.ts). With the mouse's button still down, a chat's tile, a tab, a commit of
-// the graph and a ref are already chosen, and Git's Filters, its branch step and the tab strip's +
+// the graph and a ref are already chosen, and Git's Filters and the tab strip's +
 // have their lists open (`picks-press`), a page of Settings is chosen with the focus on it
 // (`picks-press-settings`), and a file of the Files tree is selected, opened in its tab only once the
 // button is up (`picks-press-files`); letting go changes nothing more, a second press closes a list,
@@ -118,7 +118,8 @@ export const scenes = {
       async () => same('Filters pressed', await refsOpen(), 1),
       async () => same('Filters let go', await refsOpen(), 1),
     );
-    // A ref in Filters: selected while the button is down, its commit shown.
+    // A ref in Filters' local branches: selected while the button is down, its commit shown.
+    await page.locator('[data-git-refs-pop] [data-git-refs-group="local"]').click();
     const ref = '[data-git-refs] [data-ref-group="local"] [data-ref-row]:not([aria-selected="true"])';
     await page.locator(ref).first().waitFor();
     await pause(page, 250);
@@ -148,23 +149,6 @@ export const scenes = {
         await page.evaluate(() => document.activeElement?.matches('[data-git-tool="filters"]') ?? false),
       ],
       [0, true],
-    );
-    // Git's branch step: its list opens as the button goes down, and stays once it is up.
-    const step = '[data-git-tab] [data-git-toolbar] [data-git-branch]';
-    await hold(
-      page,
-      step,
-      0,
-      async () => same('the branches pressed', await page.locator('[data-git-branches]').count(), 1),
-      async () => same('the branches let go', await page.locator('[data-git-branches]').count(), 1),
-    );
-    await page.keyboard.press('Escape');
-    await pause(page, 300);
-    same('the branches closed', await page.locator('[data-git-branches]').count(), 0);
-    same(
-      'the focus back on the step',
-      await page.evaluate(() => document.activeElement?.hasAttribute('data-git-branch') ?? false),
-      true,
     );
     // The tab strip's +: a popover, open as the button goes down; the next press closes it.
     const plus = '[data-measure="tab-plus"]';

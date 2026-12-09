@@ -1161,8 +1161,9 @@ describe("the graph's island", () => {
     // Nothing kept free over the first row.
     const rows = $('[data-git-rows]');
     expect([rows.style.paddingTop, rows.style.scrollPaddingTop]).toEqual(['', '']);
-    // Every tool is the head's, the sync ones first.
+    // Every tool is the head's, Filters first, then the sync ones.
     expect(all('[data-git-toolbar] [data-git-tool]').map((b) => b.dataset.gitTool)).toEqual([
+      'filters',
       'fetch',
       'pull',
       'push',
@@ -1171,7 +1172,6 @@ describe("the graph's island", () => {
       'pop',
       'undo',
       'redo',
-      'filters',
       'find',
     ]);
   });

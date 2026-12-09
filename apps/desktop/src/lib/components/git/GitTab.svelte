@@ -1,9 +1,9 @@
 <script lang="ts">
   // "Git: <project>": the graph of one checkout, an island of the window's row
-  // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head: where it
-  // stands (the repository and the branch, each a menu: Alt+B the branch's) and the tools, sync ones
-  // first, Filters (the refs in a popover: Alt+F) and Find at its end; or why there is none, one
-  // island. The right panel stands beside it, the row's last island, with what the graph selects
+  // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head of tools:
+  // Filters (the refs in popovers: Alt+F) first, the sync ones, Branch (and the branch menu: Alt+B) and
+  // the rest, and Find at its end; or why there is none, one island. Which repository it shows is
+  // picked in the right column's head (Changes). The right panel stands beside it, the row's last island, with what the graph selects
   // (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
   // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
   // its head ends on a line there (`scrollEdge`).
@@ -144,7 +144,8 @@
 
   /**
    * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
-   * it, else, a file in the graph's place, under that file's head.
+   * it, else, a file in the graph's place, under that file's head; at the branch's step in the right
+   * column's head where that has one (the variant lab's `repopicker` c).
    */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -154,6 +155,7 @@
       return;
     }
     switchAt =
+      document.querySelector<HTMLElement>('[data-panel="changes"] button[data-git-repo-branch]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
       root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');

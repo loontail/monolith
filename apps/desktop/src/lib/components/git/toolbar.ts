@@ -1,6 +1,6 @@
-// The tools of the graph's head in the Git tab: in groups, the sync tools (Fetch, Pull, Push, or
-// Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), then Filters and Find at
-// its end. What
+// The tools of the graph's head in the Git tab: Filters first, in groups the sync tools (Fetch, Pull,
+// Push, or Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), and Find at its
+// end. What
 // each is drawn with, what it waits for, what it runs, which say their names in how much room
 // (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
 
@@ -48,7 +48,7 @@ export const LABELS: Readonly<Record<Tool, MessageKey>> = {
   pop: 'git.tool.pop',
 };
 
-/** The groups of the graph's head, left to right; Find stands apart at its end. */
+/** The groups of the graph's head, left to right, after Filters; Find stands apart at its end. */
 export const SYNC: readonly Tool[] = ['fetch', 'pull', 'push'];
 /** Without a remote Publish stands for the sync tools. */
 export const PUBLISH: readonly Tool[] = ['publish'];
@@ -57,7 +57,7 @@ export const HISTORY: readonly Tool[] = ['undo', 'redo'];
 
 /**
  * How short of room the head is, 0 to 6: the more, the fewer tools say their names. At 0 every one
- * does; at 1 Fetch, Undo, Redo, Filters and Find are icons; at 2 Pull, Push and Branch too, Stash
+ * does; at 1 Fetch, Undo, Redo and Find are icons; at 2 Filters, Pull, Push and Branch too, Stash
  * and Pop keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
  * that one is its icon and its count. Past that the head folds tools into its menu (`folded`): at 5
  * Branch, Stash, Pop, Undo and Redo, at 6 the sync tools that are not due as well.
@@ -72,9 +72,10 @@ export function named(tool: Tool | 'filters' | 'find', tier: Tier, due: boolean)
     case 'fetch':
     case 'undo':
     case 'redo':
-    case 'filters':
     case 'find':
       return tier === 0;
+    // First in the head, alone at its start: its name stays as long as the sync tools' do.
+    case 'filters':
     case 'pull':
     case 'push':
     case 'publish':
@@ -104,14 +105,11 @@ export const keysOf = (tool: Tool): string | undefined => capsOfTool(tool)?.join
 /**
  * On the head: the first tier, from 0 up, at which what it holds fits its width, each at its natural
  * width (a name the head would cut counts whole), set through `set` and drawn at once before the
- * next is measured. The repository picker says its name through tier 2 where that leaves room; where
- * it does not, it is its icon alone (`bare`, as from tier 3 on) and the tiers are tried again, so
- * that the tools keep their names before the picker does. Again whenever the head's width changes or
- * a font comes; a change of what it holds (the tool that is due, its counts, the repository picker,
- * Find's count) makes the caller attach it anew.
+ * next is measured. Again whenever the head's width changes or a font comes; a change of what it
+ * holds (the tool that is due, its counts, Find's count) makes the caller attach it anew.
  */
 export const tiers =
-  (set: (tier: Tier, bare: boolean) => void): Attachment<HTMLElement> =>
+  (set: (tier: Tier) => void): Attachment<HTMLElement> =>
   (head) => {
     /** Px it would take as wide as what it holds wants: what passes its room does not fit. */
     const wants = () => {
@@ -121,16 +119,15 @@ export const tiers =
       return width;
     };
     /** Draws `tier` and says whether it fits. */
-    const fits = (tier: Tier, bare: boolean, room: number) => {
-      set(tier, bare);
+    const fits = (tier: Tier, room: number) => {
+      set(tier);
       flushSync();
       return wants() <= room;
     };
     const fit = () => {
       const room = head.clientWidth;
-      for (const bare of [false, true])
-        for (let tier: Tier = 0; tier <= (bare ? LAST_TIER : 2); tier = (tier + 1) as Tier)
-          if (fits(tier, bare, room) || (bare && tier === LAST_TIER)) return;
+      for (let tier: Tier = 0; tier <= LAST_TIER; tier = (tier + 1) as Tier)
+        if (fits(tier, room) || tier === LAST_TIER) return;
     };
     const sizes = new ResizeObserver(fit);
     sizes.observe(head);
@@ -169,8 +166,8 @@ export function capsOfTool(tool: Tool): string[] | undefined {
 }
 
 /**
- * The Git tab's keys of the head's two lists, outside a text field: the branch's menu (Alt+B) and
- * the refs, Filters (Alt+F). Alt, ⌥ on macOS: ⌥⌘B is the right side's there.
+ * The Git tab's keys of its two lists, outside a text field: the branch menu (Alt+B, at the head's
+ * Branch tool) and the refs, Filters (Alt+F). Alt, ⌥ on macOS: ⌥⌘B is the right side's there.
  */
 export const BRANCHES_CHORD: Chord = { ctrl: false, alt: true, shift: false, code: 'KeyB' };
 export const FILTERS_CHORD: Chord = { ctrl: false, alt: true, shift: false, code: 'KeyF' };

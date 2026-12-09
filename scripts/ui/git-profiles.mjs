@@ -822,7 +822,7 @@ export const scenes = {
   }),
   "gitm-signin": mock(`${GIT},git-repos`, async (p) => {
     await settled(p);
-    await p.locator("[data-git-tab] [data-git-repository]").click();
+    await p.locator('aside[data-panel="changes"] [data-git-repository]').click();
     await p.getByRole("menuitemradio", { name: /infra/u }).click();
     await pause(p, 600);
     await openMenu(p);
