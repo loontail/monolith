@@ -22,6 +22,7 @@
   } from '$lib/cards/model';
   import { autoAvailable, findModel, modelTitle } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { app, keymap, layout, policy, sessions } from '$lib/stores';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardProps } from './frame';
@@ -181,7 +182,7 @@
           </Button>
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content width={200} side="top" align="start" label={t('card.plan.thenLabel')}>
+      <Menu.Content width={POP_WIDTH.sm} side="top" align="start" label={t('card.plan.thenLabel')}>
         <Menu.Picks
           value={draft.planMode}
           onchange={(mode: string) => {
