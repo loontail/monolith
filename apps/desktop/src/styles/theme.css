@@ -6,8 +6,94 @@
  */
 
 @theme inline {
-  --font-sans: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Two families and three weights (tokens.css): `font-sans`, `font-mono`, `font-normal`,
+     `font-medium`, `font-semibold`. Any other builds nothing. */
+  --font-*: initial;
+  --font-sans: var(--ui-font);
   --font-mono: var(--code-font);
+  --font-weight-*: initial;
+  --font-weight-normal: var(--weight-normal);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  /* Tracking comes with the large text sizes alone (`text-subject` to `text-display`). */
+  --tracking-*: initial;
+  /* Line heights of their own, beside a text size's (tokens.css `--lh-*`). */
+  --leading-*: initial;
+  --leading-none: var(--lh-none);
+  --leading-tight: var(--lh-tight);
+  --leading-row: var(--lh-row);
+  --leading-frame: var(--lh-frame);
+  --leading-snug: var(--lh-snug);
+  --leading-note: var(--lh-note);
+  --leading-normal: var(--lh-normal);
+  --leading-relaxed: var(--lh-relaxed);
+  --leading-terminal: var(--lh-terminal);
+  --leading-badge: var(--lh-badge);
+  --leading-mark: var(--lh-mark);
+  --leading-second: var(--lh-second);
+  --leading-line: var(--lh-line);
+  --leading-name: var(--lh-name);
+  --leading-head: var(--lh-head);
+  --leading-window: var(--lh-window);
+
+  /* Space and size (tokens.css `--space-*`), one name for every utility of its role: `h-row`,
+     `min-h-row`, `ps-row-x`, `gap-icon`, `p-inset`, `-mx-inset`, `nested-inset`, `size-control`.
+     eslint's `monolith/ui-space` keeps each to its role. The numeric steps stay for what is no role:
+     0 to 12 (48 px), in halves to 5. */
+  --spacing-row: var(--space-row);
+  --spacing-row-tree: var(--space-row-tree);
+  --spacing-row-card: var(--space-row-card);
+  --spacing-row-setting: var(--space-row-setting);
+  --spacing-row-2: var(--space-row-2);
+  --spacing-row-label: var(--space-row-label);
+  --spacing-row-x: var(--space-row-x);
+  --spacing-row-end: var(--space-row-end);
+  --spacing-icon: var(--space-icon);
+  --spacing-trail: var(--space-trail);
+  --spacing-rows: var(--space-rows);
+  --spacing-groups: var(--space-groups);
+  --spacing-inset: var(--space-inset);
+  --spacing-pop: var(--space-pop);
+  --spacing-card: var(--space-card);
+  --spacing-card-in: var(--space-card-in);
+  --spacing-panel: var(--space-panel);
+  --spacing-dialog: var(--space-dialog);
+  --spacing-dialog-top: var(--space-dialog-top);
+  --spacing-section: var(--space-section);
+  --spacing-stack: var(--space-stack);
+  --spacing-page-x: var(--space-page-x);
+  --spacing-page-y: var(--space-page-y);
+  --spacing-page-gap: var(--space-page-gap);
+  --spacing-bar: var(--space-bar);
+  --spacing-frame-gap: var(--space-frame-gap);
+  --spacing-float-room: var(--space-float-room);
+  --spacing-state-lift: var(--space-state-lift);
+  --spacing-control-xs: var(--space-control-xs);
+  --spacing-chip: var(--space-chip);
+  --spacing-control-sm: var(--space-control-sm);
+  --spacing-control: var(--space-control);
+  --spacing-control-md: var(--space-control-md);
+  --spacing-control-lg: var(--space-control-lg);
+
+  /* Widths (tokens.css `--w-*`): `w-*`, `min-w-*`, `max-w-*`. No name here is a spacing name too:
+     `w-<name>` would take the spacing's. */
+  --container-*: initial;
+  --container-side: var(--w-side);
+  --container-nav: var(--w-nav);
+  --container-menu: var(--w-menu);
+  --container-pop-sm: var(--w-pop-sm);
+  --container-pop-md: var(--w-pop-md);
+  --container-pop-lg: var(--w-pop-lg);
+  --container-field: var(--w-field);
+  --container-notice: var(--w-notice);
+  --container-chat: var(--w-chat);
+  --container-dialog-sm: var(--w-dialog-sm);
+  --container-dialog-icon: var(--w-dialog-icon);
+  --container-dialog-md: var(--w-dialog-md);
+  --container-dialog-lg: var(--w-dialog-lg);
+  --container-dialog-xl: var(--w-dialog-xl);
+  --container-dialog-wide: var(--w-dialog-wide);
+  --container-dialog-term: var(--w-dialog-term);
 
   --color-*: initial;
   --color-frame: var(--frame);
@@ -76,38 +162,48 @@
   --color-syn-property: var(--syn-property);
   --color-syn-comment: var(--syn-comment);
 
+  /* Text by role (tokens.css `--fs-*`, `--lh-*`, `--ls-*`): its size, line height, and for a title
+     its weight and tracking. Chrome lists (the side bar, Settings' list, menus, pick lists, a
+     popover's rows) are `text-base`; data lists (the tree, refs, results, a card's rows) `text-row`. */
   --text-*: initial;
   --text-caption: var(--fs-caption);
-  --text-caption--line-height: 1.5;
+  --text-caption--line-height: var(--lh-normal);
   --text-label: var(--fs-label);
-  --text-label--line-height: 1.5;
+  --text-label--line-height: var(--lh-normal);
   --text-row: var(--fs-row);
-  --text-row--line-height: 1.5;
+  --text-row--line-height: var(--lh-normal);
   --text-base: var(--fs-base);
-  --text-base--line-height: 1.5;
+  --text-base--line-height: var(--lh-normal);
+  --text-band: var(--fs-band);
+  --text-band--line-height: var(--lh-name);
+  --text-band--font-weight: var(--weight-semibold);
   --text-subject: var(--fs-subject);
-  --text-subject--line-height: 1.35;
-  --text-subject--font-weight: 600;
-  --text-subject--letter-spacing: -0.005em;
+  --text-subject--line-height: var(--lh-row);
+  --text-subject--font-weight: var(--weight-semibold);
+  --text-subject--letter-spacing: var(--ls-subject);
+  --text-heading: var(--fs-heading);
+  --text-heading--line-height: var(--lh-snug);
+  --text-heading--font-weight: var(--weight-semibold);
+  --text-heading--letter-spacing: var(--ls-title);
   --text-title: var(--fs-title);
-  --text-title--line-height: 1.3;
-  --text-title--font-weight: 600;
-  --text-title--letter-spacing: -0.01em;
+  --text-title--line-height: var(--lh-title);
+  --text-title--font-weight: var(--weight-semibold);
+  --text-title--letter-spacing: var(--ls-title);
   --text-dialog: var(--fs-dialog);
-  --text-dialog--line-height: 1.2;
-  --text-dialog--font-weight: 600;
+  --text-dialog--line-height: var(--lh-heading);
+  --text-dialog--font-weight: var(--weight-semibold);
   --text-page: var(--fs-page);
-  --text-page--line-height: 1.2;
-  --text-page--font-weight: 600;
-  --text-page--letter-spacing: -0.015em;
+  --text-page--line-height: var(--lh-heading);
+  --text-page--font-weight: var(--weight-semibold);
+  --text-page--letter-spacing: var(--ls-page);
   --text-hero: var(--fs-hero);
-  --text-hero--line-height: 1.2;
-  --text-hero--font-weight: 600;
-  --text-hero--letter-spacing: -0.02em;
+  --text-hero--line-height: var(--lh-heading);
+  --text-hero--font-weight: var(--weight-semibold);
+  --text-hero--letter-spacing: var(--ls-hero);
   --text-display: var(--fs-display);
-  --text-display--line-height: 1.1;
-  --text-display--font-weight: 600;
-  --text-display--letter-spacing: -0.032em;
+  --text-display--line-height: var(--lh-display);
+  --text-display--font-weight: var(--weight-semibold);
+  --text-display--letter-spacing: var(--ls-display);
   --text-code: var(--fs-code);
   --text-code--line-height: var(--lh-code);
 
@@ -123,12 +219,11 @@
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  /* A pane on the frame: an island, the side bar's. */
+  /* A pane on the frame (an island, the side bar's), a dialog, and a menu's, a popover's or a pick
+     list's panel: its rows' 6 and the 8 px they stand in. */
   --radius-lg: 14px;
-  /* A menu's or a popover's panel, a toast, and a bar that floats over a view: its rows' 6 and the
-     4 px they stand in, its buttons' 8 and the 2 px they stand in. */
+  /* A toast, and a bar or a plate that floats over a view: its buttons' 8 and the 2 px they stand in. */
   --radius-pop: 10px;
-  --radius-xl: 14px;
   /* What floats over a chat or the app with rows 6 px in (the composer, the command bar). */
   --radius-float: 16px;
   /* The Settings window: its page's island 14 and the 8 px it stands in. */
@@ -243,7 +338,7 @@
 }
 @utility nested-* {
   --nested: max(var(--radius-2xs), calc(var(--corner) - var(--spacing) * --value(number)));
-  --nested: max(var(--radius-2xs), calc(var(--corner) - --value([length])));
+  --nested: max(var(--radius-2xs), calc(var(--corner) - --value(--spacing-*, [length])));
 }
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
@@ -608,7 +703,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 2px;
+  padding: var(--space-rows);
 }
 
 /* A link: words that open something (a page, a setting, more of what is shown), in the link's
@@ -674,8 +769,8 @@
     z-index: -1;
     top: 50%;
     left: 50%;
-    width: max(100%, 24px);
-    height: max(100%, 24px);
+    width: max(100%, calc(var(--spacing) * 6));
+    height: max(100%, calc(var(--spacing) * 6));
     translate: -50% -50%;
   }
 }
@@ -707,8 +802,8 @@
 
 /* A path, command or hash inside text. */
 @utility mono {
-  font-family: var(--font-mono);
-  font-size: max(12px, 0.92em);
+  font-family: var(--code-font);
+  font-size: var(--fs-mono);
 }
 
 /* A row over the rows after it while what it shows reaches past its foot (a Git row's names, a name
@@ -761,7 +856,7 @@
   body {
     background: var(--frame);
     color: var(--fg);
-    font: 400 var(--fs-base) / 1.5 var(--font-sans);
+    font: var(--weight-normal) var(--fs-base) / var(--lh-normal) var(--ui-font);
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
     /* The chrome is not selectable; content opts in with .select-text. */
@@ -906,7 +1001,7 @@
 
   :focus-visible {
     /* Room for the ring when the focus scrolls a control into view. */
-    scroll-margin: 4px;
+    scroll-margin: calc(var(--spacing) * 1);
   }
 
   /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
@@ -931,7 +1026,7 @@
      own ground, opaque, so its words keep the sharpest text; while something scrolled under it, it is
      frost the content is seen through, its line at its foot. */
   [data-pane]:has([data-pane-head][data-over]):not(:has([data-pane] [data-pane-head][data-over])) {
-    --head-room: 44px;
+    --head-room: var(--space-bar);
   }
   [data-pane-head][data-over] {
     background-color: var(--surface);
@@ -1002,7 +1097,7 @@
   :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])),
   [data-group-section] [data-card]
 ) {
-  --row-x: 8px;
+  --row-x: calc(var(--spacing) * 2);
   border-width: 0;
   border-radius: 0;
   background: transparent;
@@ -1078,7 +1173,7 @@
    panel's 16 px line by 8. */
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])):not([data-group-section] *) {
   --surface: inherit;
-  margin-inline: -8px;
+  margin-inline: calc(var(--space-inset) * -1);
 }
 /* A section after another one (loose words may stand between them) is parted from it by a line of the
    list's, not of the island's frame: it starts where the words start, 16 px in, and ends 16 px before
@@ -1089,14 +1184,14 @@
    subject is the section, so no other element is matched against them. */
 [data-group-section] ~ [data-group-section],
 [data-group-section] ~ .contents > [data-group-section]:first-child {
-  margin-top: 5px;
+  margin-top: calc(var(--spacing) * 1.25);
 }
 [data-group-section] ~ [data-group-section]::before,
 [data-group-section] ~ .contents > [data-group-section]:first-child::before {
   content: '';
   position: absolute;
-  inset-inline: 10px;
-  top: -7px;
+  inset-inline: calc(var(--spacing) * 2.5);
+  top: calc(var(--spacing) * -1.75);
   border-top: 1px solid var(--line);
   pointer-events: none;
 }
@@ -1108,7 +1203,7 @@
    which the mask does not touch. A short one (a row or two in sight: Changes' lists in the narrowest
    window) fades a quarter of its height at most, so the one row it shows does not look off. */
 [data-fade] {
-  scroll-padding-block: min(20px, 25%) min(28px, 25%);
+  scroll-padding-block: min(calc(var(--spacing) * 5), 25%) min(calc(var(--spacing) * 7), 25%);
   &:is([data-more-above], [data-more-below]) {
     mask-image: linear-gradient(
       to bottom,
@@ -2216,12 +2311,12 @@
     inset-inline: 0;
     bottom: 0;
     z-index: -1;
-    height: 36px;
+    height: calc(var(--spacing) * 9);
     background-image: linear-gradient(to top, var(--surface) 16px, transparent);
     pointer-events: none;
   }
   &:has([data-composer-rail])::before {
-    height: 66px;
+    height: calc(var(--spacing) * 16.5);
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }

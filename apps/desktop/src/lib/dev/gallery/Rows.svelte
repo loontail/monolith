@@ -85,7 +85,7 @@
             <div class="surface-paper"></div>
             <div class="bg-paper-ink"></div>
           </div>
-          <div class="relative m-5 rounded-xl p-3 shadow-pop frost">{@render grid()}</div>
+          <div class="relative m-5 rounded-lg p-3 shadow-pop frost">{@render grid()}</div>
         </div>
       {:else}
         <div class="rounded-md surface-window p-3">

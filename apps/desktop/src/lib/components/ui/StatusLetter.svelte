@@ -36,7 +36,7 @@
   aria-label={i18n.t(look.name)}
   {...moved === '' ? {} : { ...tipProps({ text: moved }), 'aria-description': moved }}
   {...rest}
-  class={cn('inline-block w-3.5 shrink-0 text-center text-caption font-bold', look.color, className)}
+  class={cn('inline-block w-3.5 shrink-0 text-center text-caption font-semibold', look.color, className)}
   data-status={status}
 >
   {look.shows}

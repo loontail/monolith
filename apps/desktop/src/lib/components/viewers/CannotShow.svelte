@@ -60,7 +60,7 @@
   data-cannot-show
 >
   <div
-    class="grid size-[72px] shrink-0 place-items-center rounded-xl border border-line surface-card text-muted"
+    class="grid size-[72px] shrink-0 place-items-center rounded-lg border border-line surface-card text-muted"
   >
     <FileOff size={40} class="ui-plate" />
   </div>

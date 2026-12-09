@@ -63,7 +63,7 @@
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-xl border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
+      'flex max-w-full flex-col rounded-lg border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:[--tw-animation-duration:var(--motion-dialog)]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:pointer-events-none!',
     ],
