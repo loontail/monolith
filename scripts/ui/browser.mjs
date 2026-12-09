@@ -51,32 +51,32 @@ const SITE_BUTTON = {
 const LIST = {
   // As wide as the address field, in the bar on the sheet's island: from the side bar's 256 to 8 px
   // short of the window's edge.
-  'browser-list': { w: 861.1, radius: 10 },
+  'browser-list': { w: 861.1, radius: 14 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
-    h: 32,
+    h: 30,
     radius: 6,
   },
 };
 const STRIP = { 'browser-strip': { h: 48 } };
 const SITE = {
-  'browser-site': { w: 330, radius: 10 },
-  'a row of the site': { at: '[data-browser-site-row]', h: 38 },
+  'browser-site': { w: 330, radius: 14 },
+  'a row of the site': { at: '[data-browser-site-row]', h: 30 },
 };
 const MORE = {
   'the More menu': {
     at: '[data-overlay="menu"]:has([data-browser-more])',
     w: 250,
-    radius: 10,
+    radius: 14,
   },
   'a row of More': {
     at: '[data-browser-more] [role="menuitem"]:not([aria-label])',
-    h: 32,
+    h: 30,
     radius: 6,
   },
   'the zoom row': {
     at: '[data-browser-more] [role="menuitem"][aria-label]',
-    h: 32,
+    h: 30,
     radius: 6,
   },
 };
@@ -84,12 +84,12 @@ const PROFILES = {
   'the identity menu': {
     at: '[data-overlay="menu"]:has([data-browser-identities])',
     w: 230,
-    radius: 10,
+    radius: 14,
   },
   // Its mark in the menu's place for one (20): a plain row.
   'a profile': {
     at: '[data-browser-identities] [role="menuitemradio"]',
-    h: 32,
+    h: 30,
     radius: 6,
   },
 };

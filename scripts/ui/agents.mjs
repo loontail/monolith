@@ -38,7 +38,7 @@ const LIST = {
   // Its mark on the words of the agent that started it.
   "an agent it started": {
     at: `${PANEL} [data-agent-row="ref_manifests"]`,
-    h: 34,
+    h: 36,
     pad: "0px 8px 0px 34px",
   },
   "a command": {

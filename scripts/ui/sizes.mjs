@@ -50,7 +50,7 @@ export const PRIMITIVE_SIZES = {
   'input-sm': { h: 30, radius: 8 },
   'input-xs': { h: 26, radius: 6 },
   'search-md': { h: 30, radius: 8 },
-  'search-pop': { h: 34, radius: 6 },
+  'search-pop': { h: 30, radius: 6 },
   toggle: { w: 24, h: 22, radius: 4 },
   textarea: { h: 84, radius: 8 },
   'textarea-rows': { radius: 8 },
@@ -205,8 +205,8 @@ export const ROW_SIZES = {
   'row-two': { h: 56, lines: true, pad: '9px 14px' },
   'row-one': { h: 36, pad: '8px 14px' },
   'row-compact': { h: 36, pad: '0px 14px' },
-  kid: { h: 34, pad: '0px 14px 0px 40px' },
-  'kid-2': { h: 34, pad: '0px 14px 0px 66px' },
+  kid: { h: 36, pad: '0px 14px 0px 40px' },
+  'kid-2': { h: 36, pad: '0px 14px 0px 66px' },
   // A kid's mark stands on the words of the row above it, 26 px on for every level; the line of the
   // next level hangs under its middle.
   'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 40 },
@@ -215,10 +215,10 @@ export const ROW_SIZES = {
   // Its corner runs to 3 px before the child's mark (TreeLines).
   'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 18, x: 47 },
   detail: { pad: '11px 13px 12px' },
-  'file-row': { h: 38, pad: '0px 4px 0px 0px' },
+  'file-row': { h: 36, pad: '0px 4px 0px 0px' },
   'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 14 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
-  'file-row-plain': { h: 38, pad: '0px' },
+  'file-row-plain': { h: 36, pad: '0px' },
   'a file’s counts': {
     at: '[data-measure="file-row-plain"] .whitespace-nowrap',
     of: '[data-measure="file-row-plain"]',
@@ -242,9 +242,9 @@ export const ROW_SIZES = {
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.
-  // In a panel of 260 with no border under glass, 4 px in.
-  'master-menu': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
-  'master-menu-add': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
+  // In a panel of 260 with no border under glass, 8 px in; its words 10 from its start, 8 from its end.
+  'master-menu': { w: 244, h: 30, radius: 6, pad: '2px 8px 2px 10px' },
+  'master-menu-add': { w: 244, h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   tree: { h: 28, pad: '0px 8px' },
   // Its last ghost in the pane's corner, 6 px from its end as from its top and foot.
   header: { h: 44, pad: '0px 6px 0px 22px' },
@@ -280,49 +280,52 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 /** The layers the gallery opens (`data-open`), as the glass draws them. */
 export const LAYER_SIZES = {
   card: {
-    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
-    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 332, radius: 6, pad: '12px 10px 12px 12px' },
+    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
+    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 324, radius: 6, pad: '12px 10px 12px 12px' },
     'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 5 },
-    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 332, h: 34, radius: 6 },
+    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 324, h: 30, radius: 6 },
   },
   acc: {
-    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 271.3, radius: 10, pad: '4px' },
-    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
-    // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
+    // 8 + its label 22 + three rows of two lines and one of one, 2 apart + the line's 13 + the row
+    // that adds + 8.
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 261, radius: 14, pad: '8px' },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 48, radius: 6 },
+    // Its marks are 24, as in every menu, and a row of one line is a row's 30 with one.
     'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
-    'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
-    'the row that adds': { at: '[role="menuitem"]', h: 32 },
+    'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 30, radius: 6 },
+    'the row that adds': { at: '[role="menuitem"]', h: 30 },
   },
   // A popover's own rows, each of which does something: a menu's rows.
   pact: {
-    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 10, pad: '4px' },
-    'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
+    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 14, pad: '8px' },
+    'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   },
   webm: {
-    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 185, radius: 10, pad: '4px' },
-    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
+    // 8 + two rows, 2 apart + the line's 13 + three rows, 2 apart + 8.
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 185, radius: 14, pad: '8px' },
+    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 30, radius: 6 },
     // A row as high as the others, its buttons 26.
-    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 32, radius: 6 },
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 30, radius: 6 },
   },
   // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu,
-  // where its rows stand: 6 round in the panel's 10, its levels 4 in its 6.
+  // where its rows stand: 6 round in the panel's 14, a row high, its levels 2 px in, 4 round in its 6.
   effort: {
-    'the model menu': { at: '[data-overlay="menu"]', w: 390, radius: 10, pad: '4px' },
-    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 6, pad: '2px' },
-    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 4 },
+    'the model menu': { at: '[data-overlay="menu"]', w: 390, radius: 14, pad: '8px' },
+    'the effort switch': { at: '[data-menu-segments]', h: 30, radius: 6, pad: '2px' },
+    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 26, radius: 4 },
   },
   action: {
-    'a menu': { at: '[data-overlay="menu"]', radius: 10, pad: '4px' },
-    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
+    'a menu': { at: '[data-overlay="menu"]', radius: 14, pad: '8px' },
+    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 48 },
   },
   plusf: {
-    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 327, radius: 10, pad: '4px' },
-    'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 34 },
-    'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, radius: 14, pad: '8px' },
+    'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 30 },
+    'a row': { at: '[data-pick-row]:not(:last-child)', h: 30, radius: 6 },
   },
   context: {
-    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 10, pad: '4px' },
-    'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '6px 8px' },
+    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 14, pad: '8px' },
+    'a row': { at: '[role="menuitem"]', h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   },
   cont: {
     dialog: { w: 480, h: 251.9, radius: 14, pad: '18px 20px 20px' },
@@ -335,8 +338,8 @@ export const LAYER_SIZES = {
   'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420 } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 420, h: 852, radius: 14 } },
   words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14 } },
-  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 10 } },
-  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 10, pad: '14px' } },
+  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 14 } },
+  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 14, pad: '14px' } },
   search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 16 } },
   set: { window: { w: 1040, h: 720, radius: 22 } },
   media: {
@@ -350,12 +353,12 @@ export const LAYER_SIZES = {
 
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
-  'the menu': { at: '[data-overlay="menu"]', radius: 10 },
-  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
+  'the menu': { at: '[data-overlay="menu"]', radius: 14 },
+  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 48, radius: 6 },
   // The marks of accounts and Git profiles beside their two lines.
   'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
-  'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },
-  'the row that adds': { at: '[role="menuitem"]', h: 32 },
+  'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 30, radius: 6 },
+  'the row that adds': { at: '[role="menuitem"]', h: 30 },
 };
 
 /**

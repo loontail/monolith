@@ -414,8 +414,8 @@ export const scenes = {
         }),
         sizes: {
           ...PAGE_MENU,
-          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 10, pad: '4px' },
-          'a row of it': { at: '[data-overlay="menu"] [role="menuitemradio"]', h: 32 },
+          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 14, pad: '8px' },
+          'a row of it': { at: '[data-overlay="menu"] [role="menuitemradio"]', h: 30 },
         },
       },
     ]),

@@ -8,7 +8,7 @@ import { checked, mock, openBranches, openRefs, openSearch, pause, pixel, ref } 
 
 // The row is its button: the letter stands 8 px in, the action 4 px from the edge (DS's FileRow). A
 // panel's rows reach 8 px from its edges, so the letter stands on its line, 16 px in.
-const FILE = { h: 38, pad: '0px 4px 0px 0px' };
+const FILE = { h: 36, pad: '0px 4px 0px 0px' };
 const LETTER = {
   'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 8 },
 };
@@ -77,16 +77,16 @@ const COLUMNS = {
   'the head’s first tool': { at: '[data-git-toolbar] [data-git-tool="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
 // The refs in the head's Filters: a popover 240 wide of their groups, and beside the local branches'
-// row their list, 320 wide and 10 round, 4 px of padding under glass; its filter and + in its top
-// corners, 34 high and its 10 less 4 round; a row the popover's width less 4 a side, 30 high and 6
-// round; the filter's glyph where the rows' words start, 12 px in.
+// row their list, 320 wide and 14 round, 8 px of padding under glass; its filter and + in its top
+// corners, a row's 30 high and its 14 less 8 round; a row the popover's width less 8 a side, 30 high
+// and 6 round; the filter's glyph where the rows' words start, 18 px in.
 const REFS = {
-  'the groups': { at: '[data-git-refs-pop]', w: 240, radius: 10, pad: '4px' },
-  'the refs': { at: '[data-git-refs-side]', w: 320, radius: 10, pad: '4px' },
-  'the filter': { at: '[data-git-refs-head] [data-field-box]', h: 34, radius: 6 },
-  'the +': { at: '[data-git-refs-create]', w: 34, h: 34, radius: 6 },
-  'git-ref': { w: 312, h: 30, radius: 6 },
-  'the filter’s glyph': { at: '[data-git-refs-head] [data-field-box] svg', of: '[data-git-refs-side]', x: 12 },
+  'the groups': { at: '[data-git-refs-pop]', w: 240, radius: 14, pad: '8px' },
+  'the refs': { at: '[data-git-refs-side]', w: 320, radius: 14, pad: '8px' },
+  'the filter': { at: '[data-git-refs-head] [data-field-box]', h: 30, radius: 6 },
+  'the +': { at: '[data-git-refs-create]', w: 30, h: 30, radius: 6 },
+  'git-ref': { w: 304, h: 30, radius: 6 },
+  'the filter’s glyph': { at: '[data-git-refs-head] [data-field-box] svg', of: '[data-git-refs-side]', x: 18 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -353,9 +353,9 @@ export const scenes = {
       await pause(page, 400);
     }),
     sizes: {
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
       // Each its name over its branch, or over what is wrong with it.
-      'a row': { at: '[role="menuitemradio"]', w: 332, h: 50, radius: 6 },
+      'a row': { at: '[role="menuitemradio"]', w: 324, h: 48, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
@@ -371,7 +371,7 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
     },
   }),
   ...ref('gitr', {
