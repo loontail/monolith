@@ -1,6 +1,8 @@
 <script lang="ts" module>
   /** A row's height, px: the room of one that scrolls on its own is counted in them. */
   export const FILE_ROW = 38;
+  /** A compact row's, px: a list of files with no actions on its rows (a commit's), as a tree's rows. */
+  export const FILE_ROW_COMPACT = 28;
 </script>
 
 <script lang="ts">
@@ -54,6 +56,8 @@
      * whole rows, `listRoom`).
      */
     height?: number;
+    /** Its rows 28 px high (`FILE_ROW_COMPACT`): they hold no actions. */
+    compact?: boolean;
   }
 
   let {
@@ -73,7 +77,10 @@
     multiple = false,
     fill,
     height,
+    compact = false,
   }: Props = $props();
+
+  let rowPx = $derived(compact ? FILE_ROW_COMPACT : FILE_ROW);
 
   /** More rows than these are drawn as they are seen. */
   const WHOLE = 200;
@@ -103,8 +110,8 @@
     if (!scroller) return;
     const look = () => {
       const top = scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top;
-      const seen = Math.ceil(scroller.clientHeight / FILE_ROW);
-      const at = Math.max(0, Math.min(entries.length - seen, Math.floor(top / FILE_ROW)));
+      const seen = Math.ceil(scroller.clientHeight / rowPx);
+      const at = Math.max(0, Math.min(entries.length - seen, Math.floor(top / rowPx)));
       from = Math.max(0, at - OVER);
       to = Math.min(entries.length, at + seen + OVER);
     };
@@ -137,7 +144,7 @@
   {beside}
   {note}
   action={head}
-  fill={fill === undefined ? undefined : fill * FILE_ROW}
+  fill={fill === undefined ? undefined : fill * rowPx}
   style={height === undefined ? undefined : `height: ${height}px`}
   data-git-files={group}
 >
@@ -156,9 +163,9 @@
     role="grid"
     aria-label={label}
     aria-multiselectable={multiple}
-    style:padding-top={windowed ? `${from * FILE_ROW}px` : undefined}
+    style:padding-top={windowed ? `${from * rowPx}px` : undefined}
     style:padding-bottom={windowed
-      ? `${(entries.length - Math.min(to, entries.length)) * FILE_ROW}px`
+      ? `${(entries.length - Math.min(to, entries.length)) * rowPx}px`
       : undefined}
   >
     {#each shown as entry, i (entryKey(entry))}
@@ -181,6 +188,7 @@
             tab={first && i === 0 ? 0 : -1}
             action={action?.(entry)}
             extra={edit?.(entry)}
+            {compact}
             onclick={(e) => onopen(entry, e)}
             ondblclick={() => ondblclick?.(entry)}
             data-file-row={entryKey(entry)}

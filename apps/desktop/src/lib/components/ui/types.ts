@@ -1509,6 +1509,8 @@ export interface FileRowProps extends Plain {
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   /** More actions before `action` (Edit), shown on the row pointed at or that the keys are on. */
   extra?: FileRowProps['action'] | readonly NonNullable<FileRowProps['action']>[];
+  /** 28 px high, as a tree's rows, instead of 38: a list of files with no actions of its own. */
+  compact?: boolean;
   onclick: (event: MouseEvent) => void;
 }
 

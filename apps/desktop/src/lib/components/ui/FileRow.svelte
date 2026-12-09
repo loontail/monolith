@@ -34,6 +34,7 @@
     tab,
     action,
     extra,
+    compact = false,
     onclick,
     class: className,
     ...rest
@@ -156,7 +157,8 @@
      (`row-press`), not while its action or an extra one is: its body (`data-row-open`) is the row's own. -->
 <div
   class={cn(
-    'group/row relative flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1 row-press',
+    'group/row relative flex min-w-0 items-center rounded-sm corner-sm nested-1 row-press',
+    compact ? 'h-7' : 'h-[38px]',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
     className,
