@@ -1,10 +1,11 @@
 <script lang="ts">
-  // A dialog over the dimmed app (under glass the light frost with its rim over a light scrim, theme.css
-  // `frost`, `scrim-glass`; the scrim and the card each fade on their own, so the frost sees the page
-  // the whole time, `scrim-fade`): a card with its title, a line under it that says what it is about,
-  // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
-  // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
-  // (`onclose`), and none of them does while it is `busy`. Once something was typed into it, a click
+  // A dialog over the dimmed app (under glass the light frost with its rim over the scrim every modal
+  // has, which dims and never blurs, theme.css `frost`, `scrim-glass`; the scrim and the card each
+  // fade on their own, so the frost sees the page the whole time, `scrim-fade`): a card with its
+  // title, a line under it that says what it is about, and a close mark in the corner; the content,
+  // labels over their fields; at the foot Cancel, then the action. The parent decides when it closes:
+  // Esc, a click outside and the close mark ask for it (`onclose`), and none of them does while it is
+  // `busy`. Once something was typed into it, a click
   // outside asks nothing: the card only gives a little, and what was typed stays (Esc, Cancel and the
   // close mark are the ways out). It comes in `--motion-dialog`; going, it takes no click, and one
   // meant for the app under it reaches the app. The buttons are the caller's; with
@@ -220,7 +221,7 @@
     <Dialog.Overlay
       class={[
         'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 scrim-glass scrim-fade',
-        placement === 'top' ? 'items-start pt-24 scrim-quick' : top !== null ? 'items-start' : 'items-center',
+        placement === 'top' ? 'items-start pt-24' : top !== null ? 'items-start' : 'items-center',
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"

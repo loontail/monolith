@@ -6,10 +6,10 @@
   // menu's edge may move (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone. Menus and popovers close when it opens. Under glass it is the light frost with its
-  // rim (theme.css `frost`), 22 round, over a light scrim; its menu's words stand on the frost as the
-  // side bar's on the frame, a step stronger, and its pages on an island 8 px in (a pane of the
-  // frame's frost, opaque to the engine), 14 round, so the two corners are one curve apart and the
-  // pages keep the sharpest text.
+  // rim (theme.css `frost`), 22 round, over the scrim every modal has (it dims, never blurs); its
+  // menu's words stand on the frost as the side bar's on the frame, a step stronger, and its pages on
+  // an island 8 px in (a pane of the frame's frost, opaque to the engine), 14 round, so the two
+  // corners are one curve apart and the pages keep the sharpest text.
   import { Dialog, mergeProps } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { overlay, overlays } from '$lib/overlays.svelte';

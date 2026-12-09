@@ -31,7 +31,7 @@
  * fill of colour (the main action, a box that is on) is lit and glossed (`--ink-*`). What floats is
  * frost: the card's tone not quite covering the page blurred under it, clamped so its words read
  * over white and black alike (`--frost`, `--frost-filter`; over moving content `--frost-plate`);
- * under a dialog a light scrim (`--scrim-glass`, `--scrim-light`).
+ * under every modal one scrim that dims and never blurs (`--scrim-glass`).
  */
 
 :root,
@@ -315,7 +315,6 @@
   --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
   /* Under a dialog and the Settings window; under the command bar, lighter. */
   --scrim-glass: rgb(0 0 0 / 28%);
-  --scrim-light: rgb(0 0 0 / 22%);
   /* The frame's drawing (lib/frame.ts): a grain of fractal noise drawn under soft light; the light of
      the project in view (its hue at one lightness, its chroma capped, so every project glows alike;
      without a project the stone's own) from the top left, at its peak there and near two thirds of it
@@ -562,7 +561,6 @@
   --frost-specular: rgb(255 255 255 / 50%);
   --frost-head-filter: blur(12px) saturate(1.4);
   --scrim-glass: rgb(40 30 20 / 14%);
-  --scrim-light: rgb(40 30 20 / 8%);
   /* The frame's drawing: the light a pastel of the project's hue, without one the stone's. */
   --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .08'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   --frame-glow: var(--project-light, var(--frame-glow-none));
@@ -716,7 +714,7 @@
   --sunk-rim: var(--lit-over-off), inset 0 0 0 1px var(--rim), var(--lit-under-off);
   --ink-well: inset 0 1px 2px rgb(0 0 0 / 22%);
   /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
-     (`--frost-plate`); the scrim's own blur. */
+     (`--frost-plate`). */
   --frost: color-mix(in srgb, var(--card) var(--frost-cover), transparent);
   /* A notice that stands on the sheet's tone: its frost of that tone. */
   --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
@@ -728,7 +726,6 @@
   --drop-lifted: 0 1px 2px var(--rim-drop), 0 6px 20px var(--drop-lifted-far);
   /* How much of its pane's tone a head over scrolled content keeps (`--frost-head-filter`). */
   --frost-head-cover: 78%;
-  --scrim-blur: blur(6px);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
   /* The words of a link (the `link` utility): the accent's, the text's own tone; a link is known as
@@ -887,7 +884,6 @@
     --frost-head-cover: 100%;
     --frost-head-filter: none;
     --scrim-glass: var(--scrim);
-    --scrim-blur: none;
     /* The frost is the card here, and the edges are strong already. */
     --edge-frost: var(--edge);
     --edge-frost-focus: var(--edge-focus);
@@ -923,7 +919,6 @@
     --frost-head-cover: 100%;
     --frost-head-filter: none;
     --scrim-glass: var(--scrim);
-    --scrim-blur: none;
     --pane-cover: 100%;
     --pane-sheen: transparent;
     --side-pane: var(--ground);
@@ -951,7 +946,6 @@
     --frost-head-cover: 100%;
     --frost-head-filter: none;
     --scrim-glass: var(--scrim);
-    --scrim-blur: none;
     --edge-frost: var(--edge);
     --edge-frost-focus: var(--edge-focus);
     --pane-cover: 100%;

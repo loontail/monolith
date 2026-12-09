@@ -2344,11 +2344,10 @@
     }
   }
 }
-/* Under a dialog and the Settings window: the app dimmed a little and softened; under the command
-   bar (`scrim-quick`), dimmed less and sharp (it is on screen for seconds, the window stays in
-   sight). The layer is the panel's parent, and what a frost sees ends at the nearest parent with a
-   backdrop filter or an opacity under 1: there the panel would show the page as the scrim has it,
-   not blurred by its own frost. So under glass the layer itself paints nothing; its `::before`
+/* Under every modal (a dialog, Search's command bar, the Settings window): the app dimmed, one tone
+   (`--scrim-glass`), never blurred. The layer is the panel's parent, and what a frost sees ends at
+   the nearest parent with an opacity under 1: there the panel would show the page as the scrim has
+   it, not blurred by its own frost. So under glass the layer itself paints nothing; its `::before`
    paints the scrim under the panel, and a fade (`scrim-fade`) fades that, never the layer. */
 @utility scrim-glass {
   :root[data-glass] & {
@@ -2358,16 +2357,9 @@
       position: absolute;
       inset: 0;
       z-index: -1;
-      background-color: var(--scrim-tone, var(--scrim-glass));
-      backdrop-filter: var(--scrim-filter, var(--scrim-blur));
+      background-color: var(--scrim-glass);
       pointer-events: none;
     }
-  }
-}
-@utility scrim-quick {
-  :root[data-glass] & {
-    --scrim-tone: var(--scrim-light);
-    --scrim-filter: none;
   }
 }
 /* A scrim that comes and goes with its dialog, as fast (`--motion-dialog`, `--motion-exit`). Under

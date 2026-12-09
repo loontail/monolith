@@ -29,7 +29,6 @@ describe('reduced transparency', () => {
       'frost-plate-filter',
       'frost-lifted-filter',
       'frost-head-filter',
-      'scrim-blur',
     ])
       expect(reduced[name], name).toBe('none');
   });

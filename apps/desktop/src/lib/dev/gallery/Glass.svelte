@@ -545,7 +545,7 @@
     </div>
   </div>
 
-  <!-- A dialog with its foot over its scrim, which dims and softens what it stands over: Cancel, and
+  <!-- A dialog with its foot over its scrim, which dims what it stands over: Cancel, and
        the answer that loses something. -->
   <div class="relative isolate grid bg-scrim p-5 scrim-glass" data-glass-part="scrim">
     <div

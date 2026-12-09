@@ -1,8 +1,8 @@
 <script lang="ts">
   // Search (Ctrl+K, the side bar): one dialog for chats, files, commands and settings, the command
-  // bar over the page (under glass the light frost, 16 round, over a light scrim that does not blur:
-  // it is on screen for seconds; its rows 10 round 6 px in, theme.css). What it finds it only opens. Where a row brought a tab the keyboard goes into it; Esc and a click
-  // outside give the focus back.
+  // bar over the page (under glass the light frost, 16 round, over the scrim every modal has, which
+  // dims and never blurs; its rows 10 round 6 px in, theme.css). What it finds it only opens. Where a
+  // row brought a tab the keyboard goes into it; Esc and a click outside give the focus back.
   import { Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { ui } from '$lib/stores';
