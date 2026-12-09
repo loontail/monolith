@@ -5,7 +5,7 @@
   import { cn } from '$lib/utils';
   import { setFloating } from '../around';
   import { otherPress } from '../other-press';
-  import { instantMenus, menuPanel } from './look';
+  import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
   import { menuAround } from './state';
   import { typeahead } from './typeahead';
@@ -32,7 +32,6 @@
       'max-h-[min(max(60vh,540px),var(--bits-context-menu-content-available-height))] w-[230px] origin-(--bits-context-menu-content-transform-origin)',
     )}
     data-overlay="menu"
-    data-instant={instantMenus() || undefined}
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}
     {@attach otherPress(menu.close)}

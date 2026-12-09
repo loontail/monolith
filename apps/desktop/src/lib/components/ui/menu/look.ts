@@ -2,23 +2,18 @@
 // panel, its rows, the row at the end that adds something, the words over a group, the line between
 // groups. A menu that opens from a button and the menu of a right click look the same.
 
-import { isMac } from '$lib/platform';
 import { tv } from '../tv';
 
 /**
- * A panel over the page. Its place and scrolling come from what opens it; it grows out of the corner
- * that faces what opened it (its transform origin), most of the way at once, and fades where it
- * stands as it goes. `data-instant`: it is there at once, as the system's menus are on the Mac
- * (`instantMenus`). Going it takes no click: one meant for what is under it reaches that, and a second
- * click on a row cannot pick it again. `data-quiet`: opened by the pointer, the focused pick is not
- * lit yet. Under glass the frost of menus with its rim inside its own box (theme.css `frost`,
- * `frost-pop`): no border, its rows 4 px in, 6 round in its 10.
+ * A panel over the page. Its place and scrolling come from what opens it; it comes out of what opened
+ * it and fades where it stands as it goes, alike on every system (theme.css `pop-motion`). Going it
+ * takes no click: one meant for what is under it reaches that, and a second click on a row cannot
+ * pick it again. `data-quiet`: opened by the pointer, the focused pick is not lit yet. Under glass the
+ * frost of menus with its rim inside its own box (theme.css `frost`, `frost-pop`): no border, its
+ * rows 4 px in, 6 round in its 10.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.985] data-instant:data-[state=open]:animate-none frost frost-pop glass:p-1';
-
-/** The system's menus on the Mac appear at once: so do the app's there (`data-instant`). */
-export const instantMenus = (): boolean => isMac();
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! pop-motion frost frost-pop glass:p-1';
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind
