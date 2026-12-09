@@ -8,7 +8,7 @@
   // is on, the plate's words stay calm and its shield-off sign is amber, as its row's sign is in the
   // menu. While a pick of the chat is on its way (`waiting`) the plate and the other rows wait,
   // faded, and say so; the plate keeps the focus the closing menu or Bypass's question gives back to
-  // it, and opens nothing until the pick is over.
+  // it, and opens nothing until the pick is over. The menu hangs from the plate.
   import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
   import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
@@ -23,7 +23,6 @@
     type ModelInfo,
     type PermissionMode,
   } from '$lib/runtime/types';
-  import { pickerBox } from './picker';
 
   let {
     mode,
@@ -155,15 +154,8 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- Over the composer, or under it where that has no room, at the card's left. -->
-  <Menu.Content
-    width={300}
-    over={() => pickerBox(plate)}
-    side="top"
-    align="start"
-    label={t('mode.label')}
-    focusBack={() => !asking}
-  >
+  <!-- Over its plate, its left at the plate's: a dropdown that opens up (down where that has no room). -->
+  <Menu.Content width={300} side="top" align="start" label={t('mode.label')} focusBack={() => !asking}>
     <Menu.Label>{t('mode.label')}</Menu.Label>
     <Menu.Picks value={mode} onchange={pick}>
       {#each PERMISSION_MODES as m (m)}

@@ -40,7 +40,6 @@
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
-  import { pickerBox } from './picker';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -229,7 +228,6 @@
     ].filter(Boolean),
   );
   let cut = $state(false);
-  let plate = $state<HTMLButtonElement | null>(null);
   let tip = $derived(
     later
       ? t('composer.later')
@@ -284,7 +282,6 @@
           <Plate
             {...props}
             {...tipProps}
-            bind:ref={plate}
             bind:cut
             chevron
             detail={details}
@@ -302,10 +299,9 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- Over the composer, or under it where that has no room, at the card's left. -->
+  <!-- Over its plate, its left at the plate's: a dropdown that opens up (down where that has no room). -->
   <Menu.Content
     width={under ? 390 : 300}
-    over={() => pickerBox(plate)}
     side="top"
     align="start"
     maxPicks={under ? undefined : 8}

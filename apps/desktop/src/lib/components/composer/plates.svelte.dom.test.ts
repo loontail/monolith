@@ -6,13 +6,15 @@
 // and the level under either is lit; each level's tooltip says what it does, no line under the
 // switch repeats it. Under the effort,
 // Ultracode's switch leaves the level as it is and the plate names it while it is on; picked on where
-// it cannot be on, it says so and a click takes the pick back.
+// it cannot be on, it says so and a click takes the pick back. The model's and the permission mode's
+// menus hang from their plates, not from the composer: over the plate, their left at the plate's.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $ as one, all, cleanup, click, focused, press, settle, show } from '$lib/components/ui/dom';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Effort, ModelInfo } from '$lib/runtime/types';
 import ModelMenu from './ModelMenu.svelte';
+import PermissionMenu from './PermissionMenu.svelte';
 
 const t = i18n.t;
 
@@ -426,5 +428,33 @@ describe('Ultracode, under the effort', () => {
     await press('ArrowRight');
     await press('ArrowDown');
     expect(focused()).toContain('Ultracode');
+  });
+});
+
+describe('where the plates open their menus', () => {
+  /** Where the open menu stands: what the floating layer moved it to. */
+  const menuAt = () =>
+    document.querySelector<HTMLElement>('[data-bits-floating-content-wrapper]')?.style.transform;
+
+  it('at the plate, over it, its left at the plate’s; not at the composer', async () => {
+    for (const [chip, open] of [
+      ['model', () => mount()],
+      ['mode', () => show(PermissionMenu, { mode: 'default', model: null, onpick: () => {} })],
+    ] as const) {
+      document.body.setAttribute('data-composer-root', '');
+      open();
+      const plate = one(`[data-chip="${chip}"]`);
+      vi.spyOn(plate, 'getBoundingClientRect').mockImplementation(() => new DOMRect(300, 500, 120, 28));
+      vi.spyOn(document.body, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(100, 380, 700, 160),
+      );
+      await click(plate);
+      await settle();
+      // Its foot 6 px over the plate's top (the panel has no height here).
+      expect(menuAt()).toBe('translate(300px, 494px)');
+      await cleanup();
+      vi.restoreAllMocks();
+      document.body.removeAttribute('data-composer-root');
+    }
   });
 });
