@@ -20,7 +20,7 @@
   import type { LocalRef, Tip as RefTip } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { laneColor, laneSoft, type GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, type GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import type { Tone } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
@@ -155,7 +155,6 @@
     {onpill}
     {onopen}
     color={laneColor(cells.hue)}
-    soft={laneSoft(cells.hue)}
     {off}
   />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>

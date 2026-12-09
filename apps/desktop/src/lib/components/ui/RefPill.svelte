@@ -28,9 +28,9 @@
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
   // another worktree, all three marks of one size. Its tooltip (`tip`) says only what the pill does
   // not show.
-  // On the graph it takes its commit's line's colour (`lane`) instead of its kind's: edged by the
-  // line, a local branch on the line's soft ground, a remote's or a tag outlined, HEAD's branch on
-  // the line itself; its marks in the line's colour. Where Find does not keep the row, a grey outline.
+  // On the graph it takes its commit's line's colour (`lane`) instead of its kind's: every branch and
+  // tag on the line itself, its words and marks in `--on-lane`, its places at a darker end; HEAD's
+  // branch is told by its check (and its bold name). Where Find does not keep the row, a grey outline.
   // With `onclick` it answers the pointer: a veil over it, deeper while pressed, fading in and out
   // (`data-press`: pressed, it is what is pressed, not the row). It takes no focus of its own: the
   // graph's rows are a list's options, and the refs column has its keys. A double click selects none
@@ -59,9 +59,7 @@
   let tone = $derived(lane === undefined ? 'kind' : lane === 'off' ? 'off' : 'lane');
   /** On a ground of its own that its words are white (or `--on-lane`) on: its places at a darker end. */
   let filled = $derived(
-    tone === 'kind'
-      ? kind === 'head' || kind === 'local' || kind === 'worktree'
-      : tone === 'lane' && kind === 'head',
+    tone === 'kind' ? kind === 'head' || kind === 'local' || kind === 'worktree' : tone === 'lane',
   );
   let marks = $derived(
     (['local', 'worktree', 'remote'] as const).filter((place) => places?.[place] === true),
@@ -70,8 +68,8 @@
   let where = $derived(marks.map((place) => t(WORDS[place])).join(', '));
   /** A mark before the name: the commit's, HEAD's check or the tag's. */
   let lead = $derived(detached || current || kind === 'tag');
-  /** What a mark is in where it is not on the pill's own ground: its kind's muted, its line's colour. */
-  let quiet = $derived(tone === 'kind' ? 'text-muted' : tone === 'lane' ? 'lane-mark' : undefined);
+  /** What a mark is in where it is not on the pill's own ground: its kind's muted. */
+  let quiet = $derived(tone === 'kind' && !filled ? 'text-muted' : undefined);
 </script>
 
 <span
@@ -83,7 +81,6 @@
     className,
   )}
   style:--pill-line={lane && lane !== 'off' ? lane.line : undefined}
-  style:--pill-soft={lane && lane !== 'off' ? lane.soft : undefined}
   data-ref={kind}
   data-tone={tone === 'kind' ? undefined : tone}
   data-press={rest.onclick != null ? '' : undefined}
@@ -156,7 +153,7 @@
   }
   :global(:root[data-glass])
     .pill:is([data-ref='head'], [data-ref='local'], [data-ref='worktree']):not([data-tone]),
-  :global(:root[data-glass]) .lane[data-ref='head'] {
+  :global(:root[data-glass]) .lane {
     box-shadow:
       inset 0 1px 0 var(--pill-light),
       inset 0 0 0 1px var(--pill-ring);
@@ -178,24 +175,12 @@
   .pill[data-ref='tag'] {
     border-radius: 10px;
   }
-  /* In its line's colour: edged by it, a local branch's (one of another worktree too) on its soft
-     ground, a remote's and a tag outlined on the row's, HEAD's branch on the line itself. */
+  /* In its line's colour: every branch (HEAD's, a local one, one of another worktree, a remote's)
+     and every tag on the line itself, its words and marks in the colour that reads on it. */
   .lane {
     border-color: var(--pill-line);
-    background-color: var(--pill-soft);
-    color: var(--fg);
-  }
-  .lane:is([data-ref='remote'], [data-ref='tag']) {
-    background-color: transparent;
-  }
-  .lane[data-ref='head'] {
     background-color: var(--pill-line);
     color: var(--on-lane);
-  }
-  /* Its own marks only: the ellipsis of a cut name (CutText's `.mark`) keeps the words' colour, which
-     on HEAD's pill, drawn on the line itself, is the one it shows in. */
-  .lane :global(.lane-mark) {
-    color: var(--pill-line);
   }
   /* Off what Find keeps: a grey outline, the words and marks of what cannot be used. */
   .off {

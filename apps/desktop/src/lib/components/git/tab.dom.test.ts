@@ -737,27 +737,39 @@ describe('a pill of several names', () => {
     expect(all('[data-git-ref-link]')).toHaveLength(0);
   });
 
-  it("has its branches' pills in its line's colour, grey outlines off what Find keeps", async () => {
+  it("has its branches' pills filled with its line's colour, their places at a darker end; grey outlines off what Find keeps", async () => {
     const at = 'c'.repeat(40);
     const props = (more: Record<string, unknown> = {}) => ({
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
       cells: { lane: 0, hue: 4, pieces: [] },
       lanes: 1,
-      tips: [{ oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' }],
+      tips: [
+        { oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' },
+        { oid: at, kind: 'remote', name: 'origin/fix', full: 'refs/remotes/origin/fix' },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+      ],
+      remotes: ['origin'],
       selected: false,
       onclick: () => {},
       ...more,
     });
     show(GraphRow, props());
     const pill = $('[data-git-row] [data-ref]');
-    expect([
-      pill.dataset.tone,
-      pill.style.getPropertyValue('--pill-line'),
-      pill.style.getPropertyValue('--pill-soft'),
-    ]).toEqual(['lane', 'var(--lane-4)', 'var(--lane-4-soft)']);
-    // Not its kind's colours.
-    expect(pill.className).not.toMatch(/bg-ref-/u);
+    expect([pill.dataset.tone, pill.style.getPropertyValue('--pill-line')]).toEqual(['lane', 'var(--lane-4)']);
+    // Not its kind's colours; its computer at the darker end, as HEAD's.
+    expect(pill.className).not.toMatch(/bg-ref-(?!tail)/u);
+    expect($('[data-git-row] [data-ref] [data-ref-places]').className).toContain('bg-ref-tail');
+    // Every name at the commit, a remote's and a tag too, is filled the same way.
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+    const whole = all('[data-git-refs-all] [data-ref]');
+    expect(whole.map((p) => [p.dataset.ref, p.dataset.tone])).toEqual([
+      ['local', 'lane'],
+      ['remote', 'lane'],
+      ['tag', 'lane'],
+    ]);
+    expect($('[data-git-refs-all] [data-ref="remote"] [data-ref-places]').className).toContain('bg-ref-tail');
     await cleanup();
     show(GraphRow, props({ off: true }));
     const grey = $('[data-git-row] [data-ref]');
@@ -996,7 +1008,7 @@ describe('a row of the graph', () => {
     expect(parts('pinned')).toEqual([`0px+${19 - 10}px`]);
   });
 
-  it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {
+  it("stands a cut grey name, shown whole over the lanes, on the row's ground; a filled one on its own", async () => {
     const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -1004,17 +1016,23 @@ describe('a row of the graph', () => {
     });
     onTestFinished(() => cut.mockRestore());
     const name = 'origin/CORE-768-patient-details-form-playwright';
-    row('remote', 0, {
-      tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
-      remotes: ['origin'],
-      selected: true,
-    });
-    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
-    await settle();
-    const alone = $('[data-git-refs-all]');
-    expect(alone.dataset.kind).toBe('remote');
-    expect(alone.classList.contains('grounded')).toBe(true);
-    expect(alone.className).not.toMatch(/surface-/u);
+    const whole = async (off: boolean) => {
+      row('remote', 0, {
+        tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
+        remotes: ['origin'],
+        selected: true,
+        off,
+      });
+      $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+      await settle();
+      return $('[data-git-refs-all]');
+    };
+    const grey = await whole(true);
+    expect(grey.dataset.kind).toBe('remote');
+    expect(grey.classList.contains('grounded')).toBe(true);
+    expect(grey.className).not.toMatch(/surface-/u);
+    await cleanup();
+    expect((await whole(false)).classList.contains('grounded')).toBe(false);
   });
 });
 

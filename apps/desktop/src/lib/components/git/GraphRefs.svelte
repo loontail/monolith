@@ -7,8 +7,8 @@
   // one), without moving a thing: several in a panel, one alone where it stands. On a
   // pill a click goes to its name among the refs, a double click checks a branch out or goes to its
   // worktree (`onopen`), a right click opens its menu (the graph reads `data-git-ref`). Each pill is
-  // in the colour of its commit's line (RefPill's `lane`), a grey outline where Find does not keep
-  // the row (`off`); a thin line of that colour runs from the names to the Graph column, where
+  // filled with the colour of its commit's line (RefPill's `lane`), a grey outline where Find does not
+  // keep the row (`off`); a thin line of that colour runs from the names to the Graph column, where
   // GraphCell takes it on to the node (`RefLink`).
   import { RefPill } from '$lib/components/ui';
   import type { LocalRef, Tip } from '$lib/git/api';
@@ -17,8 +17,6 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import RefLink from './RefLink.svelte';
 
-  /** The pills with no ground of their own: one shown whole over the lanes stands on the row's. */
-  const OUTLINED: ReadonlySet<string> = new Set(['remote', 'tag']);
   /** The list's padding and border, px: its first pill stands where the row's does. */
   const PAD = 5;
   /** A pill of the list and the gap under it, px. */
@@ -41,11 +39,10 @@
     /** A pill was double-clicked. */
     onopen?: (tip: Tip) => void;
     /**
-     * The colour of the commit's line and its soft ground: the pills take them, and a line of it runs
-     * on from the pill to the node (GraphCell).
+     * The colour of the commit's line: the pills are filled with it, and a line of it runs on from the
+     * pill to the node (GraphCell).
      */
     color?: string;
-    soft?: string;
     /** Find does not keep the row: its pills are grey outlines, its line grey. */
     off?: boolean;
   }
@@ -59,13 +56,12 @@
     onpill,
     onopen,
     color,
-    soft,
     off = false,
   }: Props = $props();
   const t = i18n.t;
 
   /** How the pills are coloured: by the commit's line, or grey. */
-  let lane = $derived(off ? ('off' as const) : color && soft ? { line: color, soft } : undefined);
+  let lane = $derived(off ? ('off' as const) : color ? { line: color } : undefined);
   let labels = $derived(refLabels(tips, remotes, locals));
   let first = $derived(labels[0]);
   let entries = $derived(
@@ -157,11 +153,11 @@
     <RefLink {color} {off} right={0} width={8} />
   {/if}
   {#if whole && !many}
-    <!-- One name: its pill whole where it stands, in no panel; an outlined one on the row's ground,
+    <!-- One name: its pill whole where it stands, in no panel; a grey outline on the row's ground,
          so no lane shows through it. -->
     {@const kind = entries[0]?.pill.kind ?? 'local'}
     <span
-      class={['alone absolute z-sticky flex', (off || OUTLINED.has(kind)) && 'grounded']}
+      class={['alone absolute z-sticky flex', off && 'grounded']}
       style:left="{whole.x}px"
       style:top="{whole.y}px"
       style:max-width="{whole.room}px"

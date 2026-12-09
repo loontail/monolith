@@ -448,18 +448,15 @@ describe('contrast', () => {
     }
   });
 
-  it("a branch's pill in its line's colour reads: on its soft ground, and the checked-out one on the line itself", () => {
+  it("a branch's or a tag's pill on its line's colour reads: its words, and its marks at the darker end", () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       LANES[theme].forEach((lane, n) => {
-        const soft = rgb(SHEETS[theme][`lane-${n}-soft`] as string);
-        expect(contrast(rgb(t.fg), soft), `fg on lane ${n} soft (${theme})`).toBeGreaterThanOrEqual(4.5);
-        expect(
-          contrast(rgb(t['on-lane']), rgb(lane)),
-          `on-lane on lane ${n} (${theme})`,
-        ).toBeGreaterThanOrEqual(4.5);
-        // Its marks (a computer, a cloud) in the line's colour on the soft ground.
-        expect(contrast(rgb(lane), soft), `lane ${n} on its soft (${theme})`).toBeGreaterThanOrEqual(3);
+        const ink = rgb(t['on-lane']);
+        expect(contrast(ink, rgb(lane)), `on-lane on lane ${n} (${theme})`).toBeGreaterThanOrEqual(4.5);
+        // Its places (a computer, a cloud, a folder) at its end, the line's colour darker.
+        const tail = over(DERIVED['ref-tail'] as string, rgb(lane));
+        expect(contrast(ink, tail), `on-lane on lane ${n}'s tail (${theme})`).toBeGreaterThanOrEqual(3);
       });
     }
   });
