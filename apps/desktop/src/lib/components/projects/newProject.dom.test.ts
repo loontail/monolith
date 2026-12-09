@@ -257,8 +257,14 @@ describe('Clone a repository', () => {
       await click(oss as HTMLElement);
       await until(() => waiting.length > 0);
       const list = $('[data-clone-repos]');
-      expect([repos(), all('[data-clone-list] [data-state-view="loading"]').length]).toEqual([before, 0]);
-      expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['pending', true]);
+      expect([list.dataset.steady, list.hasAttribute('inert'), before.length > 0]).toEqual([
+        'pending',
+        true,
+        true,
+      ]);
+      // Past the moment a line of spinner stands in its place.
+      await until(() => all('[data-clone-repos] > [data-steady-late]').length === 1);
+      expect(repos()).toEqual([]);
       shut = false;
       for (const done of waiting.splice(0)) done();
       await until(() => $('[data-clone-repos]').dataset.steady === 'ready');

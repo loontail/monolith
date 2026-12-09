@@ -8,15 +8,18 @@
   // tree another's): the one that showed stays, as it was, while the one that comes is made unseen
   // behind it and reads, and goes once the one that comes has something to show, in one step.
   // Something to show: no LoadingState of a page or a panel left in it (a row's wait of its own holds
-  // nothing). Meanwhile the box is busy for a screen reader and, past LoadingState's moment, the
-  // quiet line glides along its top (LateLine). Where nothing showed yet the view shows at once, with
-  // its own wait. Back to the key that still shows, what was coming goes. Each view gets the value of
-  // its key: the one that comes as it changes, the one that goes the last it had.
+  // nothing). Meanwhile the box is busy for a screen reader; past a moment (`GRACE_MS`) the one that
+  // showed gives way, unseen where it stands, to LoadingState's spinner in the middle of the box,
+  // until the one that comes takes its place. Where nothing showed yet the view shows at once, with
+  // its own wait. Back to the key that still shows, what was coming goes and it shows again. Each
+  // view gets the value of its key: the one that comes as it changes, the one that goes the last it
+  // had.
   //
-  // The view that goes is not touched: it stays in its place, its layers and the viewer frames over
-  // it as they were. The one that comes is laid out over the same box, unseen (as a hidden tab is),
-  // so it measures what it will show; what acts on the page by itself waits until it shows
-  // (handover.ts: a viewer frame stays out of sight, an editor takes no focus).
+  // The view that goes is not touched until it gives way: it stays in its place, its layers and the
+  // viewer frames over it as they were; then it is `hidden` (handover.ts), its frames out of sight
+  // too. The one that comes is laid out over the same box, unseen (as a hidden tab is), so it
+  // measures what it will show; what acts on the page by itself waits until it shows (handover.ts: a
+  // viewer frame stays out of sight, an editor takes no focus).
   //
   // For views a value alone cannot hold, components that read for themselves: two of them live for a
   // moment. One view of a value read for it is `Steady`'s.
@@ -25,7 +28,8 @@
   import { cn } from '$lib/utils';
   import type { HandoverState } from './handover';
   import HandoverPlace from './HandoverPlace.svelte';
-  import LateLine from './LateLine.svelte';
+  import { Overdue } from './hold.svelte';
+  import LoadingState from './LoadingState.svelte';
   import type { HandoverProps } from './types';
 
   let { key, value, children, layer: box, class: className, ...rest }: HandoverProps<T> = $props();
@@ -72,8 +76,11 @@
   });
 
   let coming = $derived(views.length > 1);
+  /** The view that showed gave way to the spinner. */
+  const overdue = new Overdue(() => coming);
 
-  const stateOf = (view: View): HandoverState => (view.id !== on ? 'coming' : coming ? 'going' : 'shown');
+  const stateOf = (view: View): HandoverState =>
+    view.id !== on ? 'coming' : !coming ? 'shown' : overdue.late ? 'hidden' : 'going';
 
   function handOver(id: number): void {
     const last = views.at(-1);
@@ -133,11 +140,12 @@
   {#each views as view (view.id)}
     {@const state = stateOf(view)}
     <!-- What comes is laid out over the box of what shows, unseen and out of reach (as a hidden tab
-         is); what shows, or goes, is left as it is. -->
+         is); what shows, or goes, is left as it is, unseen once it gave way. -->
     <div
       class={cn(
         box ?? 'flex min-h-0 min-w-0 flex-1 flex-col',
         state === 'coming' && 'invisible absolute inset-0',
+        state === 'hidden' && 'invisible',
       )}
       data-handover-view={state}
       {@attach state === 'coming' && watch(view.id)}
@@ -145,5 +153,7 @@
       <HandoverPlace {state}>{@render children(view.value)}</HandoverPlace>
     </div>
   {/each}
-  {#if coming}<LateLine />{/if}
+  {#if coming && overdue.late}
+    <LoadingState scale="panel" after={0} class="absolute inset-0" data-steady-late />
+  {/if}
 </div>

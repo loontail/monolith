@@ -129,10 +129,9 @@ export { default as NoticeCard } from './NoticeCard.svelte';
 export { default as QuestionStrip } from './QuestionStrip.svelte';
 export { default as StatusCard } from './StatusCard.svelte';
 export { default as Steady } from './Steady.svelte';
-export { Held, Latest, type SteadyOf } from './hold.svelte';
+export { GRACE_MS, Held, Latest, Overdue, type SteadyOf } from './hold.svelte';
 export { default as Handover, GIVE_MS } from './Handover.svelte';
-export { handoverPlace, type HandoverPlace, type HandoverState } from './handover';
-export { default as LateLine } from './LateLine.svelte';
+export { handoverPlace, unseen, type HandoverPlace, type HandoverState } from './handover';
 export { default as Strip } from './Strip.svelte';
 
 export { default as CodeBlock } from './CodeBlock.svelte';

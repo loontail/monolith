@@ -9,14 +9,22 @@
   // `absolute inset-0`); in a row or a line in its middle, or at its start before words (`row`).
   // Where it stands says what comes, so it says nothing; `text` is for the rare wait whose reason
   // that room does not tell. A screen reader hears "Loading" all the same. It comes after `LATE_MS`
-  // and fades in; for a user who prefers less motion it comes then at once.
+  // (`after`: where what showed gave way to it, at once) and fades in; for a user who prefers less
+  // motion it comes then without the fade.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import Spinner from './Spinner.svelte';
   import type { LoadingStateProps } from './types';
 
-  let { scale = 'panel', text, live = true, class: className, ...rest }: LoadingStateProps = $props();
+  let {
+    scale = 'panel',
+    text,
+    live = true,
+    after = LATE_MS,
+    class: className,
+    ...rest
+  }: LoadingStateProps = $props();
   const t = i18n.t;
 
   let row = $derived(scale === 'row');
@@ -27,7 +35,7 @@
   role={live ? 'status' : undefined}
   data-state-view="loading"
   data-loading={scale}
-  style:--late="{LATE_MS}ms"
+  style:--late="{after}ms"
   class={cn(
     row
       ? 'flex min-w-0 items-center text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,13px)]'

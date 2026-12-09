@@ -10,8 +10,9 @@
   // $lib/git/diff/syntax), the colours filling in as each side is read; any other text is plain, its
   // unchanged lines quiet. Only where lines can be staged are picked ones drawn:
   // their number cells filled, the buttons counting them; a diff that is only read marks nothing.
-  // Another file or side asked for: the diff that shows stays, as it was, until the other is read,
-  // which then shows from its top (`shows` says which shows).
+  // Another file or side asked for: the diff that shows stays, as it was, for a moment (Steady), then
+  // gives way to a spinner until the other is read, which then shows from its top (`shows` says which
+  // shows: none once it gave way).
   import { untrack } from 'svelte';
   import {
     Button,
@@ -101,8 +102,10 @@
    * once its diff was read; the one before until then.
    */
   let source = $derived(doc.sourceShown ?? doc.source);
+  /** The diff that showed gave way to the other's wait. */
+  let away = $state(false);
   $effect(() => {
-    shows = doc.sourceShown;
+    shows = away ? null : doc.sourceShown;
   });
 
   // The checkout is kept fresh while its diff shows.
@@ -650,7 +653,7 @@
   data-git-diff={source.path}
   data-measure="git-diff"
 >
-  <Steady of={{ value: source, pending: doc.switching }}>
+  <Steady of={{ value: source, pending: doc.switching }} bind:late={away}>
     {#snippet children(drawn)}
       {#if tools === 'strip' && actions !== 'none' && (actions !== 'showUnstaged' || onsource)}
         <LineStrip>{@render lineButtons(true)}</LineStrip>

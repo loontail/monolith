@@ -3,8 +3,8 @@
   // its lanes (a commit's line goes to the file's commit before it), its subject and when; 200 at a
   // time. A click, or Enter on the row the arrows went to, picks that commit (its caller opens it in
   // the Git tab, where the names of branches and tags are). Another file's (or the same file's from
-  // another commit) keeps the commits that show until its first page is read, which then shows from
-  // its top. A table as the graph is: a ruled head that names and resizes its columns, and a rule at
+  // another commit) keeps the commits that show for a moment (`GRACE_MS`), then a spinner in their
+  // place, until its first page is read, which then shows from its top. A table as the graph is: a ruled head that names and resizes its columns, and a rule at
   // the right edge of every column but the last down to the list's foot, its own ground.
   import { untrack } from 'svelte';
   import {
@@ -15,6 +15,7 @@
     ErrorState,
     EmptyState,
     LoadingState,
+    Overdue,
     ruledGround,
   } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
@@ -61,6 +62,8 @@
   let shownKey = $state('');
   let shownPath = $state('');
   let key = $derived(JSON.stringify([repoId, path, rev]));
+  /** Another's commits are read past the moment: the ones that showed gave way to the wait. */
+  const switching = new Overdue(() => reading && shownKey !== '' && key !== shownKey);
   let pane = $state<HTMLElement>();
   /** The row the arrows went to. */
   let active = $state(-1);
@@ -204,7 +207,7 @@
       bind:this={pane}
       bind:clientWidth={columns.room}
       class="min-h-0 flex-1 overflow-y-auto"
-      style:--rules={ruledGround(rows.length > 0 ? rules : [])}
+      style:--rules={ruledGround(rows.length > 0 && !switching.late ? rules : [])}
       data-ruled-rows
     >
       {#if error && rows.length === 0}
@@ -217,6 +220,8 @@
         </div>
       {:else if rows.length === 0 && reading}
         <LoadingState scale="page" />
+      {:else if switching.late}
+        <LoadingState scale="page" after={0} data-steady-late />
       {:else if rows.length === 0}
         <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
       {:else}

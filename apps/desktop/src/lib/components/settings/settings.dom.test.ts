@@ -30,6 +30,7 @@ import {
 import { updatesPort, useUpdatesPort, type UpdatesPort } from '$lib/updates/port';
 import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
 import { $, all, cleanup, click, focused, measureCuts, press, settle, show } from '../ui/dom';
+import { GRACE_MS } from '../ui/hold.svelte';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
 import { SOUGHT_ATTRIBUTE } from './focus';
@@ -315,7 +316,7 @@ describe('the window', () => {
     expect(all('[data-settings-page]')).toHaveLength(1);
   });
 
-  it('leaves the page that shows until the next one is loaded, then shows it at once', async () => {
+  it('leaves the page that shows for a moment while the next one loads, then a spinner, then the next', async () => {
     await page('general');
     const before = $('[data-settings-page]');
     const title = $('#settings-page h3').textContent;
@@ -323,18 +324,28 @@ describe('the window', () => {
     let give: (page: typeof loaded) => void = () => {};
     vi.spyOn(entryOf('keyboard'), 'view').mockReturnValue(new Promise((done) => (give = done)));
     await click($('[data-section="keyboard"]'));
-    await new Promise((done) => setTimeout(done, 200));
+    await new Promise((done) => setTimeout(done, GRACE_MS + 100));
     await settle();
+    // The page laid out still where it stood, unseen, under one spinner of its own.
+    const box = $('#settings-page > [data-steady]');
     expect([$('[data-settings-page]'), all('#settings-page [data-state-view="loading"]').length]).toEqual([
       before,
-      0,
+      1,
     ]);
-    expect($('#settings-page > [data-steady]').dataset.steady).toBe('pending');
+    expect([
+      box.dataset.steady,
+      box.classList.contains('invisible'),
+      all('[data-steady-late]').length,
+    ]).toEqual(['pending', true, 1]);
     give(loaded);
     await settle();
     expect($('#settings-page h3').textContent).not.toBe(title);
     expect(all('[data-settings-page]')).toHaveLength(1);
-    expect($('#settings-page > [data-steady]').dataset.steady).toBe('ready');
+    expect([
+      box.dataset.steady,
+      box.classList.contains('invisible'),
+      all('[data-steady-late]').length,
+    ]).toEqual(['ready', false, 0]);
   });
 
   it('a page that cannot be loaded says why and is loaded again', async () => {
@@ -437,7 +448,8 @@ describe('the index of Search', () => {
   it('opens a card at an account or a project that has it, the one shown when it does', async () => {
     const { views } = await world();
     const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
-    const head = () => $('[data-settings-section] [data-detail-head] h3').textContent;
+    // None while a page gave way to the wait for the next.
+    const head = () => all('[data-settings-section] [data-detail-head] h3')[0]?.textContent;
     // The list stands as an island of its own beside the section's page.
     const item = async (section: SettingsSection, id: string) => {
       await there(`[data-settings-section="${section}"]`);

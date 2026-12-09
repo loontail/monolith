@@ -47,7 +47,8 @@ function slowSearch() {
 }
 
 const view = () => one('[data-files-view]').dataset.handover;
-const going = (selector: string) => all(`[data-handover-view="going"] ${selector}`).length;
+/** In the view that gave way to the wait, unseen where it stood. */
+const hidden = (selector: string) => all(`[data-handover-view="hidden"] ${selector}`).length;
 
 beforeEach(async () => {
   await installDevMocks('ref');
@@ -60,7 +61,7 @@ afterEach(async () => {
 });
 
 describe('the Files panel', () => {
-  it('keeps the tree while the first results are on their way, and the results while the next are', async () => {
+  it('keeps the tree for a moment while the first results are on their way, then their wait', async () => {
     show(FilesPanel, { context: { projectId: ATLAS, chat: null, session: null } });
     await vi.waitFor(() => expect(all('[data-file-tree] [data-file-row]').length).toBeGreaterThan(0));
     await settle();
@@ -71,10 +72,11 @@ describe('the Files panel', () => {
     find.edited();
     await vi.waitFor(() => expect(slow.waiting).toBeGreaterThan(0), { timeout: 3000 });
     await settle();
-    // The tree as it was, over the results that wait; no spinner on screen.
+    // Past the moment the tree gives way, laid out still where it stood, unseen, to one spinner.
+    await vi.waitFor(() => expect(all('[data-files-view] > [data-steady-late]')).toHaveLength(1));
     expect([
-      going('[data-file-tree] [data-file-row]') > 0,
-      going('[data-state-view="loading"]'),
+      hidden('[data-file-tree] [data-file-row]') > 0,
+      hidden('[data-state-view="loading"]'),
       view(),
     ]).toEqual([true, 0, 'pending']);
     await slow.open();
@@ -84,7 +86,7 @@ describe('the Files panel', () => {
       'ready',
     ]);
     const before = all('[data-find-file]').map((f) => f.dataset.findFile);
-    // Another search: the results before stay until the next ones come.
+    // Another search (typed, no other view): the results before stay until the next ones come.
     slow.shut();
     find.query = 'struct';
     void find.run();
@@ -140,7 +142,7 @@ describe('the Files panel', () => {
     expect([all('[data-find-none]').length, find.ran?.options.pattern]).toEqual([1, 'nothing like that']);
   });
 
-  it('keeps the references that show, their symbol too, while another symbol’s are looked for', async () => {
+  it('keeps the references that show for a moment while another symbol’s are looked for, then its wait', async () => {
     const at = (path: string) => ({ scope: { kind: 'project' as const, id: ATLAS }, base: 'C:\\src', path });
     const first = filesPanel.looking('size', () => {});
     show(ResultList, { list: 'references', projectId: ATLAS, marks: NO_MARKS, onback: () => {} });
@@ -152,12 +154,11 @@ describe('the Files panel', () => {
     expect(lines()).toEqual(['3']);
     const next = filesPanel.looking('width', () => {});
     await settle();
-    expect([lines(), all('[data-state-view="loading"]').length, one('h2').textContent]).toEqual([
-      ['3'],
-      0,
-      expect.stringContaining('size'),
-    ]);
+    // Laid out as they were, busy; past the moment they give way to a spinner under the next symbol.
+    expect([lines(), all('[data-state-view="loading"]:not([data-steady-late])').length]).toEqual([['3'], 0]);
     expect(one('[data-references-steady]').dataset.steady).toBe('pending');
+    await vi.waitFor(() => expect(all('[data-references-steady] > [data-steady-late]')).toHaveLength(1));
+    expect(one('h2').textContent).toContain('width');
     next.found([{ target: at('src/b.rs'), line: 9, columns: [0, 5], text: 'width' }]);
     await settle();
     expect([lines(), one('[data-references-steady]').dataset.steady]).toEqual([['9'], 'ready']);

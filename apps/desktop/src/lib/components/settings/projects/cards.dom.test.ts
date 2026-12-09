@@ -151,7 +151,10 @@ describe('the card "Git profile"', () => {
   it('says why the repositories cannot be listed and lists them again on Try again', async () => {
     // Another project, then atlas again: the card reads its list anew.
     ui.openSettings('projects', { project: 'web-admin' });
-    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await until(
+      () => (all('[data-detail-head]')[0]?.textContent ?? '').includes('web-admin'),
+      'web-admin shows',
+    );
     await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
     port.projectRepos.mockResolvedValueOnce({
       status: 'error',
@@ -167,7 +170,10 @@ describe('the card "Git profile"', () => {
 
   it('waits without words while who commits is not read, and is off where git cannot read', async () => {
     ui.openSettings('projects', { project: 'web-admin' });
-    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await until(
+      () => (all('[data-detail-head]')[0]?.textContent ?? '').includes('web-admin'),
+      'web-admin shows',
+    );
     await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
     port.projectRepos.mockResolvedValueOnce({
       status: 'ok',
@@ -359,25 +365,32 @@ describe('the card "New worktree"', () => {
     await there('[data-settings-group="worktree"] [data-setting-row="run"]');
   });
 
-  it('takes no room for a project outside a repository; the page before stays while it reads', async () => {
+  it('takes no room for a project outside a repository; the page before gives way while it reads', async () => {
     worktreeSetup.known.delete('web-admin');
     let answer: (value: Awaited<ReturnType<Api['projectWorktreeGet']>>) => void = () => {};
     core.projectWorktreeGet.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     ui.openSettings('projects', { project: 'web-admin' });
     await until(() => core.projectWorktreeGet.mock.lastCall?.[0] === 'web-admin', 'web-admin is read');
     await settle();
-    // atlas's page as it was, out of reach, until web-admin's cards can all show at once.
+    // atlas's page out of reach, then past a moment a line of spinner in its place, until web-admin's
+    // cards can all show at once.
     const held = $('[data-master-page]');
     expect([held.getAttribute('data-master-page'), held.getAttribute('data-steady')]).toEqual([
       'atlas',
       'pending',
     ]);
     expect(held.hasAttribute('inert')).toBe(true);
-    expect($('[data-detail-head]').textContent).toContain('atlas');
-    expect(all('[data-settings-group="worktree"] [data-setting-row="run"]')).toHaveLength(1);
-    expect(all('[data-settings-section] [data-state-view="loading"]')).toHaveLength(0);
+    await until(() => all('[data-master-page] [data-steady-late]').length === 1, 'atlas gave way');
+    expect([
+      all('[data-detail-head]').length,
+      all('[data-settings-group="worktree"]').length,
+      all('[data-settings-section] [data-state-view="loading"]').length,
+    ]).toEqual([0, 0, 1]);
     answer({ status: 'ok', data: { repository: false, patterns: [], version: null, run: null } });
-    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await until(
+      () => (all('[data-detail-head]')[0]?.textContent ?? '').includes('web-admin'),
+      'web-admin shows',
+    );
     expect($('[data-master-page]').getAttribute('data-steady')).toBe('ready');
     await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
     expect(all('[data-settings-group="worktree"]')).toHaveLength(0);

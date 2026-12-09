@@ -2,7 +2,8 @@
   // Add, MCP server: one field for a search of the registries or a paste of a
   // command, an address or JSON; the form; then exactly what it runs. Values are masked until their eye
   // is pressed, and are gone once they were handed over. An Edit keeps the name and marks what Monolith
-  // never read as "Type it again". Another search leaves the results that show until its own come.
+  // never read as "Type it again". Another search leaves the results that show for a moment, then a
+  // spinner in their place until its own come.
   import {
     Button,
     CardList,
@@ -11,8 +12,8 @@
     IconButton,
     Input,
     ItemRow,
-    LateLine,
     LoadingState,
+    Overdue,
     Segmented,
     Select,
     SettingRow,
@@ -37,6 +38,8 @@
   });
 
   let first = $derived(visibleLine(flow.registries?.[0]?.name ?? ''));
+  /** Another search went on past the moment: the results that showed gave way to its wait. */
+  const searched = new Overdue(() => flow.searching && flow.page !== null);
   let editing = $derived(flow.replaces !== null);
   let which = $derived<'env' | 'headers'>(flow.form.runs === 'command' ? 'env' : 'headers');
   let outcome = $derived.by(() => {
@@ -128,13 +131,13 @@
   {:else if flow.searching || flow.searchError || flow.page}
     <CardList
       density="settings"
-      class="relative"
       aria-busy={flow.searching || undefined}
       data-tools-results={flow.searching ? 'searching' : 'ready'}
     >
-      {#if flow.searching && flow.page}<LateLine />{/if}
       {#if flow.searching && !flow.page}
         <LoadingState scale="row" />
+      {:else if searched.late}
+        <LoadingState scale="row" after={0} />
       {:else if flow.searchError}
         <ErrorState scale="row" text={failureText(t, null, flow.searchError)} />
       {:else if flow.entries.length === 0}
