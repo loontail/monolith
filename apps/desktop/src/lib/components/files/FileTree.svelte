@@ -1199,7 +1199,7 @@
 {#snippet rowView(row: Row, at: number)}
   {#if row.kind === 'note'}
     <div
-      class="flex h-7 items-center gap-[9px] pr-2.5 text-row text-muted"
+      class="flex h-row-tree items-center gap-icon pr-2.5 text-row text-muted"
       style:padding-left="{10 + 15 * row.depth}px"
       data-tree-note={row.note}
     >
@@ -1405,13 +1405,13 @@
   {#if deleting && deleting.length > 1}
     <CardList data-delete-list>
       {#each deleting.slice(0, DELETE_SHOWN) as path (path)}
-        <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
+        <div class="flex min-h-row-card min-w-0 items-center gap-icon px-3 py-1.5 text-row">
           <FileTypeIcon name={nameOf(path)} folder={!!entryAt(path)?.isDir} />
           <CutText text={visibleText(nameOf(path))} tip class="flex-1" />
         </div>
       {/each}
       {#if deleting.length > DELETE_SHOWN}
-        <div class="flex min-h-9 items-center px-3 py-1.5 text-row text-muted">
+        <div class="flex min-h-row-card items-center px-3 py-1.5 text-row text-muted">
           {t('files.archive.more', { n: deleting.length - DELETE_SHOWN })}
         </div>
       {/if}

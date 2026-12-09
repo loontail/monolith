@@ -120,7 +120,7 @@
               {...props}
               aria-label={t('file.problems')}
               class={cn(
-                'grid size-[26px] shrink-0 place-items-center rounded-sm over:bg-hover',
+                'grid size-control-sm shrink-0 place-items-center rounded-sm over:bg-hover',
                 found.errors > 0 ? 'text-error' : 'text-attention',
               )}
               onclick={() => layout.openPanel('files', { list: 'problems' })}

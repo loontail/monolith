@@ -427,7 +427,7 @@
     <LoadingState data-find-searching />
   {:else if !found && (s.status === 'done' || s.status === 'stopped' || s.ran !== null)}
     <!-- Of the search that ran: it stays while the next one runs, as results do. -->
-    <p class="flex h-7 items-center pl-2.5 text-row text-muted" role="status" data-find-none>
+    <p class="flex h-row-tree items-center pl-row-x text-row text-muted" role="status" data-find-none>
       {t('find.none')}
     </p>
   {/if}

@@ -79,13 +79,13 @@
       data-clash-names
     >
       {#each names as name, i (i)}
-        <li class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5">
+        <li class="flex min-h-row-card min-w-0 items-center gap-icon px-3 py-1.5">
           <FileTypeIcon name={nameOf(name)} />
           <CutText text={visibleText(name)} tip class="flex-1" />
         </li>
       {/each}
       {#if count > names.length}
-        <li class="flex min-h-9 items-center px-3 py-1.5 text-muted">
+        <li class="flex min-h-row-card items-center px-3 py-1.5 text-muted">
           {t('files.archive.more', { n: count - names.length })}
         </li>
       {/if}
