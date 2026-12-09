@@ -1138,7 +1138,7 @@
           <LoadingState scale="page" />
         {/if}
         {#if archiveOps.card && shownAt(archiveOps.card, place)}
-          <div class="absolute right-3 bottom-3 z-float w-[320px] max-w-[calc(100%-24px)]">
+          <div class="absolute right-3 bottom-3 z-float w-notice max-w-[calc(100%-var(--spacing)*6)]">
             <ArchiveCard card={archiveOps.card} />
           </div>
         {/if}

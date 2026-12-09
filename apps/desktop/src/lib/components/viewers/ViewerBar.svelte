@@ -50,9 +50,9 @@
     tabindex="-1"
     aria-label={label}
     class={cn(
-      // Its controls of 30 stand 2 px into its 10 and are 8 round; the border's pixel is padding
-      // under glass, where the rim is drawn inside the box.
-      'flex h-[34px] max-w-full min-w-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card px-px shadow-float frost-plate glass:px-0.5',
+      // Its controls of 30 stand 2 px into its 10 and are 8 round: a control's height and 2 px
+      // over and under it.
+      'flex h-[calc(var(--space-control)+--spacing(1))] max-w-full min-w-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card px-0.5 shadow-float frost-plate',
       // A bar of a set width is made to fit it: its line's time shows over it.
       width === undefined && 'overflow-x-auto',
       !away && 'pointer-events-auto',

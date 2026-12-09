@@ -138,7 +138,7 @@
     {#if shownReadme.value}
       {@const shown = shownReadme.value}
       <div class="overflow-hidden rounded-lg border border-line" data-archive-readme>
-        <div class="flex items-center gap-2 border-b border-line px-4 py-2 text-label text-muted">
+        <div class="flex items-center gap-icon border-b border-line px-4 py-2 text-label text-muted">
           <FileTypeIcon name={shown.path} />
           <CutText text={shown.path} at="start" tip />
         </div>

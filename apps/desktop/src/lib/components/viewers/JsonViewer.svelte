@@ -269,7 +269,7 @@
   {:else if rootNode}
     <div class="relative min-h-0 flex-1">
       <div
-        class="absolute inset-0 overflow-auto pt-2 pb-[72px] font-mono text-code select-text focus-inset"
+        class="absolute inset-0 overflow-auto pt-2 pb-float-room font-mono text-code select-text focus-inset"
         {@attach scrollStop}
       >
         <!-- What it says when nothing shows stands outside the tree, which holds its items only. -->

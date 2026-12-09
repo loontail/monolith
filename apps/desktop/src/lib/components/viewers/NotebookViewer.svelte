@@ -207,7 +207,7 @@
           <ResizeHandle
             axis="y"
             reverse
-            class="absolute inset-x-0 -top-[3px]"
+            class="absolute inset-x-0 top-0 -translate-y-1/2"
             label={t('preview.notebook.htmlHeight')}
             value={px(share)}
             min={px(SHARE.min)}
