@@ -6,12 +6,13 @@
 // hidden or minimized, no modal dialog over the window) and the window has the focus or the pointer
 // is over it; for a user who prefers less motion it is one still frame, drawn again when its size,
 // the hole or the colour changes. The pointer is read from the page around it (the canvas takes no
-// input). The canvas has the screen's density, capped; the colour is the theme's text, read again
-// when <html> changes (the theme, the text size). Nothing in the loop reads the layout.
+// input). The canvas has the screen's density, capped; the colour is the theme's text and the signs'
+// font code's, read again when <html> changes (the theme, the text size, the code font). Nothing in
+// the loop reads the layout.
 
 import { modalOpen } from '$lib/keys/modal';
 import { Field, FPS, type Hole } from './glyphs';
-import { FONT, painterOf, type Painter } from './glyphPaint';
+import { painterOf, signsFont, type Painter } from './glyphPaint';
 
 /** The canvas never has more device pixels than this: a large or dense screen draws coarser. */
 const MAX_PIXELS = 4_000_000;
@@ -31,6 +32,8 @@ export class GlyphView {
   #density = 0;
   #alpha: number = ALPHA.dark;
   #colour = '';
+  /** The signs' font the strip was cut in. */
+  #font = '';
   /** The host's box on screen, read when it changes size and when the pointer comes in. */
   #at = { left: 0, top: 0 };
   #still = false;
@@ -106,8 +109,6 @@ export class GlyphView {
     });
     this.#stops.push(() => dialogs.disconnect());
     covered();
-    // The signs' own font, once it is in.
-    void document.fonts?.load(FONT).then(() => this.#restyle(true));
     return () => {
       this.#halt();
       for (const stop of this.#stops.splice(0)) stop();
@@ -232,7 +233,11 @@ export class GlyphView {
   #restyle(cut = false): void {
     const look = getComputedStyle(this.#canvas);
     const alpha = look.colorScheme.includes('light') ? ALPHA.light : ALPHA.dark;
-    if (!cut && look.color === this.#colour && alpha === this.#alpha) return;
+    const font = signsFont();
+    if (!cut && look.color === this.#colour && alpha === this.#alpha && font === this.#font) return;
+    // A font that changed (the code font, the text size) is cut again once it is in.
+    if (font !== this.#font) void document.fonts?.load(font).then(() => this.#restyle(true));
+    this.#font = font;
     this.#colour = look.color;
     this.#alpha = alpha;
     this.#painter?.restyle(look.color);
