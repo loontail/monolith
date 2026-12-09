@@ -1,7 +1,8 @@
 <script lang="ts">
   // The head of a table whose columns are resized (`ColumnWidths`): the names, and between two
-  // columns an edge that is dragged, or moved with the arrows; a double click forgets the drag. The
-  // edge after the column that fills sizes the one after it. A column the table left out has no head
+  // columns an edge that is dragged, or moved with the arrows; a double click forgets the drag. An
+  // edge before the column that fills sizes the column before it, one after it the column after it:
+  // the dragged edge follows the pointer. A column the table left out has no head
   // and no edge. Plain, the edge shows its line only under the pointer, while dragged and with the
   // keys on it. `ruled`: a table's head drawn as one, a line along its top and its foot and a rule at
   // the right edge of every column but the last, from the one line to the other (the table carries
@@ -19,13 +20,11 @@
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
   /** The heads of the columns the table shows. */
   let shown = $derived(heads.filter((h) => specOf(h.id)?.fill || columns.width(h.id) > 0));
-  /** The column the line after head `i` sizes, and whether it stands after the line. */
+  /** The column the line after column `i` sizes (`ColumnWidths.edge`), with its name. */
   function sized(i: number): { id: string; label: string; reverse: boolean } | null {
-    const here = shown[i];
-    const next = shown[i + 1];
-    if (!here || !next) return null;
-    if (!specOf(here.id)?.fill) return { id: here.id, label: here.label, reverse: false };
-    return specOf(next.id)?.fill ? null : { id: next.id, label: next.label, reverse: true };
+    const edge = columns.edge(shown.map((h) => h.id), i);
+    const head = edge && shown.find((h) => h.id === edge.id);
+    return edge && head ? { ...edge, label: head.label } : null;
   }
 </script>
 
