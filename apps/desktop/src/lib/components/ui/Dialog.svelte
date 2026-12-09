@@ -21,7 +21,6 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { moveMs } from '$lib/motion';
   import { overlay, overlays } from '$lib/overlays.svelte';
-  import { PANEL_RADIUS } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
   import DialogFoot from './DialogFoot.svelte';
@@ -55,11 +54,8 @@
   }: DialogProps = $props();
 
   const t = i18n.t;
-  /**
-   * Its corners, px: a dialog's is a panel's (`rounded-lg`); over the page (Search) the command bar's
-   * 16, its rows' 10 6 px in.
-   */
-  const RADIUS = PANEL_RADIUS;
+  /** Its corners, px: a dialog's 14; over the page (Search) the command bar's 16, its rows' 10 6 px in. */
+  const RADIUS = 14;
   const RADIUS_TOP = 16;
   /** Px a dialog keeps from the window's edges (the scrim's padding). */
   const MARGIN = 24;
