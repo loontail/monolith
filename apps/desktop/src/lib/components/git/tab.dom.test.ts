@@ -1586,3 +1586,70 @@ describe('Only matches', () => {
     expect(off()).toBeGreaterThan(0);
   });
 });
+
+describe('where a branch picked or checked out takes the graph', () => {
+  /** The graph's rows `rows` high on screen, scrolled to `top`; its box. */
+  async function graphOf(rows: number, top = 0): Promise<HTMLElement> {
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-rows]') ? rows * 32 : (client?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientHeight', client);
+    });
+    await repo.needRefs();
+    onTestFinished(repo.look('tab'));
+    repo.select({ kind: 'work' });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const box = $('[data-git-rows]');
+    box.scrollTop = top;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    return box;
+  }
+  /** The row of the uncommitted changes comes first, when there are some. */
+  const lead = () => (all('[data-git-row="work"]').length > 0 ? 1 : 0);
+  /** The commit of a row. */
+  const commitAt = (row: number) => {
+    const id = repo.graph.commits[row - lead()]?.id;
+    if (!id) throw new Error(`no row ${row}`);
+    return id;
+  };
+
+  it('moves nothing for one in view, and brings one out of view in the least way, 8 px in', async () => {
+    // Rows 8 to 11 in view.
+    const box = await graphOf(4, 8 * 32);
+    repo.show(commitAt(10));
+    await settle();
+    expect(box.scrollTop).toBe(8 * 32);
+    // Under the view: its foot 8 px over the view's.
+    repo.show(commitAt(16));
+    await settle();
+    expect(box.scrollTop).toBe(16 * 32 + 32 - 4 * 32 + 8);
+    // Over it: its top 8 px under the view's, not the list's top.
+    repo.show(commitAt(3));
+    await settle();
+    expect(box.scrollTop).toBe(3 * 32 - 8);
+  });
+
+  it('brings a branch checked out here into view the least way: never to the top', async () => {
+    const box = await graphOf(4);
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    // A local branch whose tip is out of view, under it.
+    const rowOfTip = (oid: string) => repo.graph.indexOf(oid) + lead();
+    const branch = refs.tips.find((t) => t.kind === 'local' && rowOfTip(t.oid) >= 5);
+    if (!branch) throw new Error('no branch out of view');
+    const row = rowOfTip(branch.oid);
+    repo.switchTo({ kind: 'local', name: branch.name });
+    for (let i = 0; i < 20 && repo.refs?.tips.find((t) => t.kind === 'head')?.name !== branch.name; i++)
+      await settle();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(repo.refs?.tips.find((t) => t.kind === 'head')?.name).toBe(branch.name);
+    expect(box.scrollTop).toBe(row * 32 + 32 - 4 * 32 + 8);
+  });
+});
