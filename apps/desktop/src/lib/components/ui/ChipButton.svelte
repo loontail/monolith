@@ -15,7 +15,7 @@
   class={cn(
     chipLook(false),
     Trailing &&
-      'gap-1 pr-1.5 aria-expanded:border-line-strong aria-expanded:bg-selected aria-expanded:text-fg glass:pr-[7px]',
+      'gap-1 pr-[7px] aria-expanded:border-line-strong aria-expanded:bg-selected aria-expanded:text-fg',
     className,
   )}
 >
