@@ -4,18 +4,18 @@
   const look = tv({
     // What stands in its island's top corners stands 6 px in (44 = 6 + 32 + 6): its controls take the
     // island's radius less those 6 (`nested-1.5`, `corner="nested"`), one curve with its corners.
-    base: 'flex h-[44px] shrink-0 items-center nested-1.5',
+    base: 'flex h-bar shrink-0 items-center nested-1.5',
     variants: {
       inset: {
         chat: 'gap-2 pr-3 pl-[22px]',
-        file: 'gap-2.5 px-[18px]',
+        file: 'gap-2.5 px-glyph',
         panel: 'gap-2 pr-2 pl-4',
         // A chat's head over its transcript's column (748 with its 24 px sides, narrower with the
         // island): its first mark over the column's first letter (a pill's 4 px less), its last
         // ghost icon button's glyph over the column's end (7 px of the button's 30 past it), or
         // `--bar-end` from it where something stands over the column's end.
         transcript:
-          'gap-2 pr-[calc(max(0px,(100%_-_748px)/2)_+_var(--bar-end,17px))] pl-[calc(max(0px,(100%_-_748px)/2)_+_20px)]',
+          'gap-2 pr-[calc(max(0px,(100%_-_var(--w-chat))/2)_+_var(--bar-end,17px))] pl-[calc(max(0px,(100%_-_var(--w-chat))/2)_+_--spacing(5))]',
         // A head of controls at its ends (a browser's, Git's refs' and graph's tools, an archive's
         // filter): they stand in its island's top corners, as far from its end as from its top and
         // foot, 6 (44 = 6 + 32 + 6), each 32 high and the island's 14 less 6 round.

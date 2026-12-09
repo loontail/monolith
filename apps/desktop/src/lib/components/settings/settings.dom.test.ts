@@ -187,7 +187,7 @@ describe('the window', () => {
     const close = $('[data-settings] [data-window-close]');
     // Out of the page's flow: the page runs to the island's top.
     expect(close.className.split(/\s+/u)).toEqual(
-      expect.arrayContaining(['absolute', 'top-[10px]', 'right-[10px]']),
+      expect.arrayContaining(['absolute', 'top-2.5', 'right-2.5']),
     );
     const stops = all('[data-settings] button:not([disabled]), [data-settings] [tabindex="0"]');
     expect(stops.at(-1)).toBe(close);

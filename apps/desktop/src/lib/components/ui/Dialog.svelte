@@ -21,6 +21,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { moveMs } from '$lib/motion';
   import { overlay, overlays } from '$lib/overlays.svelte';
+  import { PANEL_RADIUS } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
   import DialogFoot from './DialogFoot.svelte';
@@ -54,8 +55,11 @@
   }: DialogProps = $props();
 
   const t = i18n.t;
-  /** Its corners, px: a dialog's 14; over the page (Search) the command bar's 16, its rows' 10 6 px in. */
-  const RADIUS = 14;
+  /**
+   * Its corners, px: a dialog's is a panel's (`rounded-lg`); over the page (Search) the command bar's
+   * 16, its rows' 10 6 px in.
+   */
+  const RADIUS = PANEL_RADIUS;
   const RADIUS_TOP = 16;
   /** Px a dialog keeps from the window's edges (the scrim's padding). */
   const MARGIN = 24;
@@ -70,21 +74,21 @@
     variants: {
       size: {
         /** A question: Delete, Stop, Discard. */
-        sm: 'w-[420px]',
+        sm: 'w-dialog-sm',
         /** A form. */
-        md: 'w-[480px]',
+        md: 'w-dialog-md',
         /** A list to pick from, or a form with a list in it. */
-        lg: 'w-[560px]',
+        lg: 'w-dialog-lg',
         /** What is read more than answered: an output, a review. */
-        xl: 'w-[640px]',
+        xl: 'w-dialog-xl',
         /** The icon editor in a dialog: its 392 px, the padding and the border, as far in on both sides. */
-        icon: 'w-[434px]',
+        icon: 'w-dialog-icon',
         /** Two panes, or a list of many columns (Add a remote). */
-        wide: 'w-[720px]',
-        terminal: 'w-[820px]',
+        wide: 'w-dialog-wide',
+        terminal: 'w-dialog-term',
       },
       placement: {
-        centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
+        centre: 'relative max-h-[calc(100vh-48px)] gap-section px-dialog pt-dialog-top pb-dialog',
         /**
          * A list over the page (Search, the command bar): its rows 6 px in, 10 round in its 16, 36 high
          * with their words 12 from their edge.
@@ -249,13 +253,13 @@
             {#if sign}
               {@render sign()}
               <div class="grid min-w-0 flex-1 gap-0.5" data-dialog-head>
-                <Dialog.Title class="text-[calc(var(--fs-base)+1px)] leading-5 font-semibold">
+                <Dialog.Title class="text-band">
                   {title}
                 </Dialog.Title>
                 {#if description}
                   <Dialog.Description>
                     {#snippet child({ props })}
-                      <p {...props} class="text-label leading-[18px] text-muted">
+                      <p {...props} class="text-label leading-line text-muted">
                         {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
                       </p>
                     {/snippet}
@@ -269,15 +273,11 @@
             {:else}
               <div class="flex shrink-0 items-start gap-3" data-dialog-head>
                 <div class="grid min-w-0 flex-1 gap-[3px]">
-                  <Dialog.Title
-                    class="text-[calc(var(--fs-title)-1px)] leading-[1.375] font-semibold tracking-[-0.01em]"
-                  >
-                    {title}
-                  </Dialog.Title>
+                  <Dialog.Title class="text-heading">{title}</Dialog.Title>
                   {#if description}
                     <Dialog.Description>
                       {#snippet child({ props })}
-                        <p {...props} class="text-row leading-[1.45] text-muted">
+                        <p {...props} class="text-row leading-note text-muted">
                           {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
                         </p>
                       {/snippet}
@@ -293,7 +293,7 @@
               <div
                 bind:this={body}
                 {@attach scrollStop}
-                class="-mx-5 -my-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-1 focus-inset empty:hidden"
+                class="-mx-dialog -my-1 flex min-h-0 flex-1 flex-col gap-stack overflow-y-auto px-dialog py-1 focus-inset empty:hidden"
                 data-dialog-body
               >
                 {@render children?.()}
