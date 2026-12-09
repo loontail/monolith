@@ -22,15 +22,17 @@ export function switchTrack(on: boolean): string {
 
 /**
  * The thumb, at the right while it is on, sliding there as the track fills. A spinner on it turns in the track's colour. Under glass a
- * bead (`glass-bead`) 2 px in from the track's edge, as the border was: the knob's colour follows the
- * state, so it is seen off as well as on. Under forced colours, of one that cannot be moved, the
- * ground's colour on its filled track, and off the colour of what is off.
+ * bead (`glass-bead`) 2 px in from the track's edge: the knob's colour follows the state, so it is
+ * seen off as well as on. It stands in the middle of the track's height and 2 px from its start or
+ * its end, so under forced colours, where the track keeps its border, it keeps clear of that too.
+ * Under forced colours, of one that cannot be moved, the ground's colour on its filled track, and off
+ * the colour of what is off.
  */
 export function switchThumb(on: boolean): string {
   return cn(
-    'absolute top-px left-px grid size-4 place-items-center rounded-full transition-[translate,background-color,box-shadow] motion-move glass:top-0.5 glass:left-0.5 glass-bead',
+    'absolute inset-y-0 left-0.5 my-auto grid size-4 place-items-center rounded-full transition-[left,background-color,box-shadow] motion-move glass-bead',
     on
-      ? 'translate-x-3.5 bg-on-primary forced-colors:bg-[HighlightText] forced-colors:[:is(:disabled,[data-why])_&]:bg-[Canvas]'
+      ? 'left-[calc(100%---spacing(4.5))] bg-on-primary forced-colors:bg-[HighlightText] forced-colors:[:is(:disabled,[data-why])_&]:bg-[Canvas]'
       : 'bg-muted [--spinner-head:var(--control)] [--spinner-track:var(--fg-faint)] forced-colors:bg-fg forced-colors:[:is(:disabled,[data-why])_&]:bg-[GrayText]',
   );
 }
