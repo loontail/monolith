@@ -38,7 +38,7 @@
           {:else}
             <span
               {...props}
-              class="flex h-[30px] items-center gap-2 rounded-md border border-line surface-card pr-3 pl-2.5 glass-card glass:pr-[13px] glass:pl-[11px]"
+              class="flex h-control items-center gap-2 rounded-md border border-line surface-card pr-[13px] pl-[11px] glass-card"
               role="img"
               aria-label={file.name}
             >
