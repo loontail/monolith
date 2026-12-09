@@ -46,8 +46,10 @@
   --spacing-row-setting: var(--space-row-setting);
   --spacing-row-2: var(--space-row-2);
   --spacing-row-label: var(--space-row-label);
+  --spacing-row-card-2: var(--space-row-card-2);
   --spacing-row-x: var(--space-row-x);
   --spacing-row-end: var(--space-row-end);
+  --spacing-glyph: var(--space-glyph);
   --spacing-icon: var(--space-icon);
   --spacing-trail: var(--space-trail);
   --spacing-rows: var(--space-rows);
@@ -74,6 +76,9 @@
   --spacing-control: var(--space-control);
   --spacing-control-md: var(--space-control-md);
   --spacing-control-lg: var(--space-control-lg);
+  --spacing-check: var(--space-check);
+  --spacing-dot: var(--space-dot);
+  --spacing-meter: var(--space-meter);
 
   /* Widths (tokens.css `--w-*`): `w-*`, `min-w-*`, `max-w-*`. No name here is a spacing name too:
      `w-<name>` would take the spacing's. */

@@ -906,8 +906,12 @@
   --space-row-setting: 40px;
   --space-row-2: 48px;
   --space-row-label: 22px;
+  /* A card's row of two lines: a name of 20 over a second line of 18. */
+  --space-row-card-2: 56px;
   --space-row-x: 10px;
   --space-row-end: 8px;
+  /* Where a list's words and icons start, from its container's edge: the inset and a row's start. */
+  --space-glyph: calc(var(--space-inset) + var(--space-row-x));
   --space-icon: 10px;
   --space-trail: 8px;
   --space-rows: 2px;
@@ -937,6 +941,10 @@
   --space-control: 30px;
   --space-control-md: 32px;
   --space-control-lg: 40px;
+  /* Glyphs: a check box's box, a state's dot, a meter's bar. */
+  --space-check: 15px;
+  --space-dot: 7px;
+  --space-meter: 5px;
 
   /* Widths, px: the side bar, Settings' list of pages, a menu's least, popovers (240, 300, 340), a
      field of a form, a notice, the chat's column, dialogs by kind. */

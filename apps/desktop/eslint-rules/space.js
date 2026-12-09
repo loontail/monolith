@@ -139,6 +139,8 @@ export const ROLES = {
   'row-setting': 'height',
   'row-2': 'height',
   'row-label': 'height',
+  'row-card-2': 'height',
+  meter: 'height',
   bar: 'bar',
   'control-xs': 'box',
   chip: 'box',
@@ -146,8 +148,11 @@ export const ROLES = {
   control: 'box',
   'control-md': 'box',
   'control-lg': 'box',
+  check: 'box',
+  dot: 'box',
   'row-x': 'side',
   'row-end': 'side',
+  glyph: 'side',
   card: 'side',
   'card-in': 'side',
   panel: 'side',
@@ -197,6 +202,9 @@ export const DRAWN = [
   'components/context/SpaceBar.svelte',
   'components/context/Swatch.svelte',
   'components/shell/Tab.svelte',
+  // Windows' own caption buttons, 46 wide.
+  'components/shell/WindowControls.svelte',
+  'components/ui/StateMark.svelte',
   // The scroll bars the app draws over the content: their thumb and its rail.
   'styles/scrollbars.css',
 ];
@@ -487,7 +495,9 @@ export default {
       }
       if (WORDS.has(value) || /^\d+\/\d+$/.test(value) || value.startsWith('(')) return;
       if (value.startsWith('[')) {
-        if (ownLength(value)) report(node, SIZING.has(root) ? 'dimension' : 'arbitrary', { name: token });
+        // A drawing's glyphs have sizes of their own.
+        if (ownLength(value) && !(drawn && SIZING.has(root)))
+          report(node, SIZING.has(root) ? 'dimension' : 'arbitrary', { name: token });
         return;
       }
       if (/^\d*\.?\d+$/.test(value)) {
