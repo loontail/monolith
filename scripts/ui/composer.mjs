@@ -936,24 +936,38 @@ export const scenes = {
       same("rows cut", cut, []);
     },
   ),
-  // Turned off from its menu's last row, without a question: the chat goes to Ask first.
+  // Left for another mode: no row turns the opt-in off, and Bypass comes back without a question.
   "composer-bypass-off": checked(
     "composer-bypass-off",
     "worktree,bypass,open:mw1",
     async (page) => {
-      const off = () =>
-        page.getByRole("menuitemradio", {
-          name: "Turn off Bypass for this chat",
-        });
       await openModeMenu(page);
-      await off().click();
+      same(
+        "a row that turns it off",
+        await page.getByRole("menuitemradio", { name: /turn off/iu }).count(),
+        0,
+      );
+      await page.getByRole("menuitemradio", { name: /^Ask first/u }).click();
       await pause(page, 900);
-      const plate = await page
-        .locator('[data-chip="mode"]')
-        .getAttribute("aria-label");
-      same("the plate", plate, "Permission mode: Ask first");
+      const plate = page.locator('[data-chip="mode"]:visible');
+      same(
+        "the plate",
+        await plate.getAttribute("aria-label"),
+        "Permission mode: Ask first",
+      );
       await openModeMenu(page);
-      same("the row once off", await off().count(), 0);
+      await page.getByRole("menuitemradio", { name: /^Bypass/u }).click();
+      await pause(page, 900);
+      same(
+        "no question",
+        await page.locator("[data-bypass-confirm]").count(),
+        0,
+      );
+      same(
+        "the plate again",
+        await plate.getAttribute("data-mode-chip"),
+        "bypass",
+      );
     },
   ),
 

@@ -191,7 +191,6 @@
       disabled={!sessions.available}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}
-      onbypassOff={() => void sessions.bypass.turnOff(session.id)}
     />
   {/snippet}
   {#snippet aside()}

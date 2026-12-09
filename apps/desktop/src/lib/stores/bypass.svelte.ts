@@ -1,8 +1,8 @@
 // Bypass permissions in a chat, in any folder (hard constraint 7), a sub-store of the
 // session store: each chat's opt-in as the runtime reports it, the opt-in's question (at the
-// permission plate, bypass/BypassConfirm), and the two clicks that change it. The question comes
-// each time the user turns the opt-in on; only its "Turn on" click reaches the runtime, and "Turn
-// off". New chat's question is the draft's: its "Turn on" picks Bypass for the chat the draft
+// permission plate, bypass/BypassConfirm), and the click that changes it. The question comes each
+// time the user turns the opt-in on; only its "Turn on" click reaches the runtime. A chat leaves
+// Bypass by another mode's pick, its opt-in kept. New chat's question is the draft's: its "Turn on" picks Bypass for the chat the draft
 // starts, which starts with the opt-in (stores/home.svelte.ts). Events only update what the UI
 // shows (constraint 11); nothing here turns bypass on by itself.
 
@@ -109,25 +109,12 @@ export class BypassStore implements SessionPart {
     return true;
   }
 
-  /** "Turn off Bypass for this chat" in the mode menu, the user's click. */
-  async turnOff(id: SessionId): Promise<boolean> {
-    const session = this.#ctx.ensure(id);
-    let result: BypassResult | null = null;
-    const ok = await this.#ctx.action(session, 'mode', async () => {
-      const r = await this.#ctx.rt().sessions.setBypassOptIn(id, false);
-      if (r.status === 'ok') result = r.data;
-      return r;
-    });
-    if (ok && result) this.#apply(session, result);
-    return ok;
-  }
-
   #apply(session: LiveSession, result: BypassResult): void {
     const part = session.parts.bypass;
     part.known = true;
     part.optIn = result.optIn;
     part.restartPending = result.restartAtNextMessage;
-    // Turning it off leaves Bypass for Manual (the runtime says which mode it is now).
+    // An opt-in the runtime turned off leaves Bypass for Manual (it says which mode it is now).
     if (!result.optIn && session.options.permissionMode === BYPASS_MODE)
       session.options = { ...session.options, permissionMode: result.permissionMode as ChatMode };
   }
