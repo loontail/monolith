@@ -67,7 +67,7 @@ const uiTokens = {
       old: '"{{name}}" is a name from before the redesign (design-system.md 5.9 has the new one).',
       size: '"{{name}}": use a named text size (text-caption to text-hero, text-code).',
       radius: '"{{name}}": use rounded-2xs, -xs, -sm, -md, -lg, -pop, -xl or -full.',
-      layer: '"{{name}}": use a named layer (z-sticky to z-tip).',
+      layer: '"{{name}}": use a named layer (z-over to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',
       unknown: '"{{name}}" builds no CSS: the colours are the tokens of src/styles/theme.css.',

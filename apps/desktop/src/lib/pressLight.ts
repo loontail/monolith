@@ -5,9 +5,9 @@
 //     which styles/theme.css eases its `--press-s` to in `--motion-press-in` and back from in
 //     `--motion-press-out`); its colours change at once (theme.css, `:active`), and no light comes;
 //   - from the press till it is back (`BACK_MS` after it is let go) its press is under way
-//     (`data-press-in`); theme.css draws every plate at its scale where it stands, a hair under one
-//     at rest, so what it holds stays on its pixels and only grows smaller and larger about its
-//     middle;
+//     (`data-press-in`) and theme.css draws it at its scale where it stands, never in a layer of its
+//     own; on Windows every plate stands turned by a hair (theme.css), so what it holds stays on its
+//     pixels and only grows smaller and larger about its middle;
 //   - dragged further away than the cancel distance it goes back (`data-held-off`; let go there it
 //     does not click, as nowhere off it); back within it, the press comes back.
 // A press shorter than `PRESS_MS` is held that long, so a quick click shows it whole. A press of the

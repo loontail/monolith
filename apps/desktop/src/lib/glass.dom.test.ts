@@ -1,8 +1,10 @@
 // The glass is always drawn but under forced colours, and nothing else takes it away: not an
-// inactive window, not the system's transparency.
+// inactive window, not the system's transparency. The root says the OS the window runs on, for what
+// the glass draws otherwise on one of them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followGlass, glassLook, type GlassFollow } from './glass';
+import { useOs } from './platform';
 
 /** A media feature that can change. */
 class Feature {
@@ -43,6 +45,7 @@ describe('the glass', () => {
   afterEach(() => {
     followed?.stop();
     vi.useRealTimers();
+    useOs(null);
   });
 
   it('is drawn but under forced colours', () => {
@@ -71,10 +74,21 @@ describe('the glass', () => {
     expect(glass()).toBe(true);
   });
 
+  it('says the OS the window runs on, under forced colours too', () => {
+    follow();
+    expect(root().dataset.os).toBe('windows');
+    followed?.stop();
+    useOs('macos');
+    forced.set(true);
+    follow();
+    expect(root().dataset.os).toBe('macos');
+  });
+
   it('goes when it stops, and stops listening', () => {
     follow().stop();
     followed = null;
     expect(glass()).toBe(false);
+    expect(root().hasAttribute('data-os')).toBe(false);
     forced.set(false);
     expect(glass()).toBe(false);
   });

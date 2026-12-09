@@ -252,21 +252,34 @@ describe('the base rules', () => {
       expect(utilities.find((u) => u.name === name)?.body ?? '', `${name}`).not.toMatch(
         /transition-property:/,
       );
-    // Held, by its size, in its time; back in another; eased by `--press-s` itself, which every
-    // plate is drawn at, never in a layer, and a hair under one at rest, so the engine draws what it
-    // holds on the same pixels pressed or not; colours at once.
+    // Held, by its size, in its time; back in another; eased by `--press-s` itself, its scale on it
+    // from the press till it is back, never in a layer; colours at once.
     const held = rules.find(({ body }) => /--press-s: var\(--press-depth\);/.test(body));
     expect(held?.chain.at(-1)).toBe(
       ':root[data-glass] [data-held][data-press-in]:not([data-held-off], [data-dragging])',
     );
-    expect(body).toMatch(/(^|[;\s])scale: var\(--press-s\);/);
+    expect(rules.find(({ body }) => /(^|[;\s])scale: var\(--press-s\);/.test(body))?.chain.at(-1)).toBe(
+      ':root[data-glass] [data-press-in]',
+    );
     expect(held?.body).toContain('--scale-time: var(--motion-press-in);');
     expect(body).toContain('--scale-time: var(--motion-press-out);');
     expect(rules.filter(({ body }) => /will-change: transform;/.test(body))).toEqual([]);
     expect(theme).toMatch(
-      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 0\.99999;/,
+      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 1;/,
     );
     expect(tokens).toMatch(/--motion-press: 0ms;/);
+    // On Windows every plate always stands turned by a hair, too little to see, so the engine draws
+    // what it holds on the same pixels at rest and pressed; a turn, as a scale other than one would
+    // take ClearType from its words.
+    const turned = rules.filter(({ chain }) => /\[data-os='windows'\]/u.test(chain.at(-1) ?? ''));
+    expect(turned).toHaveLength(1);
+    const where = /^:root\[data-glass\]\[data-os='windows'\]\s*:is\(([^)]*)\)$/u.exec(
+      turned[0]?.chain.at(-1) ?? '',
+    );
+    expect(list(where?.[1] ?? '')).toEqual(pressed);
+    const turn = Number(/(?:^|;)\s*rotate: ([\d.]+)deg;/u.exec(turned[0]?.body ?? '')?.[1]);
+    expect(turn).toBeGreaterThan(0);
+    expect(turn).toBeLessThanOrEqual(0.001);
     // Nothing else moves or scales what is pressed: no transform on a press, no scale elsewhere.
     expect(rules.filter(({ body }) => /(?:^|;)\s*scale:/.test(body))).toHaveLength(1);
   });

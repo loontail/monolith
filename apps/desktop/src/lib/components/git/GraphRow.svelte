@@ -255,6 +255,11 @@
     position: relative;
     /* What it fades, its own veil too, is the press's rule's (theme.css: it is a `row-press`). */
   }
+  /* While its names stand open over the rows after it (GraphRefs), it stands over them (theme.css
+     `z-over`): a plate is a stacking context of its own, which would keep them under those rows. */
+  .row:has(:global([data-git-refs-all])) {
+    z-index: 1;
+  }
   .row:hover {
     --row-veil: var(--hover);
   }

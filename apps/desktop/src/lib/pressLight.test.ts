@@ -1,6 +1,6 @@
 // The arithmetic of a press: how far a plate goes into itself by its size, when the press is let go
-// past the cancel distance, how long it is held and stays a layer of its own, and the light under the
-// pointer: where it stands, how round it is, its spring.
+// past the cancel distance, how long it is held and its press stays under way, and the light under
+// the pointer: where it stands, how round it is, its spring.
 
 import { describe, expect, it } from 'vitest';
 import { PRESS_IN_MS, PRESS_OUT_MS } from './motion';
@@ -65,13 +65,13 @@ describe('how far a plate goes into itself', () => {
   });
 });
 
-describe('how long a press is held, and stays a layer of its own', () => {
+describe('how long a press is held, and stays under way', () => {
   it('is held at least as long as it takes to go in', () => {
     expect(PRESS_MS).toBe(PRESS_IN_MS);
     expect(PRESS_MS).toBe(70);
   });
 
-  it('stays a layer of its own till it is back, and a few frames more', () => {
+  it('stays under way till it is back, and a few frames more', () => {
     expect(BACK_MS).toBeGreaterThanOrEqual(PRESS_OUT_MS + 2 * 16);
     expect(BACK_MS).toBeLessThanOrEqual(PRESS_OUT_MS + 100);
   });

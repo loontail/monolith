@@ -79,6 +79,9 @@
     drop === 'target' && 'ring-1 ring-edge ring-inset',
     drop === 'moving' && 'opacity-50',
     focused && 'focus-cursor',
+    // Named here, it stands over the rows after it, so what the box says under it (NameBox) is seen
+    // and pressed there: a plate is a stacking context of its own (theme.css).
+    edit && 'relative z-over',
     color,
     className,
   )}
