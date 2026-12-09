@@ -169,7 +169,7 @@
                 {:else if row.kind === 'label'}
                   <!-- Its words 6 px over its first row, where the side bar's icons stand. -->
                   <div
-                    class="flex h-row-label items-end px-row-x pb-1 text-caption text-faint"
+                    class="flex h-row-label items-end px-row-x pb-1 text-caption text-muted"
                     data-side-label={row.label}
                   >
                     {t(LABELS[row.label])}
