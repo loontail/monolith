@@ -157,7 +157,7 @@
     <SearchField
       bind:ref={field}
       bind:value={filter}
-      placeholder={t('git.ref.filterNames')}
+      placeholder={t('git.ref.filter')}
       size="pop"
       class="min-w-0 flex-1"
       onkeydown={(event) => refs?.fieldKey(event)}

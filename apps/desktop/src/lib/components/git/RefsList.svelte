@@ -19,16 +19,17 @@
   // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
   // holds, a menu's line between two, scrolling in the popover (`sections`: one scroller, each group
   // showing its first five rows and Show more while nothing is typed, its heading saying how many of
-  // it are in Solo or hidden); or (`only`) one group's rows alone, with no heading. The filter and + may be the popover's own (`head={false}`: typing goes to
-  // `typeInto`, and `filter` is bound to it). A click selects, the graph goes there and the right
-  // column shows it (the arrows only select), and the popover stays; a double click or Enter does
-  // what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find) closes it
-  // (`ondone`). A branch's row has its Solo and Hide switches; Space and Shift+Space are theirs for
-  // the row the keys are at. A group is so high at most and scrolls on its own (but in `sections` and
-  // `only`); it draws its first rows, and more as its end comes into sight or the keys go there. A
-  // filter no name matches offers to search the commits for it (Find). Esc clears the filter, then
-  // closes the popover. ← and → are the popover's (`onback`, `onturn`).
-  import { tick, type Snippet } from 'svelte';
+  // it are in Solo or hidden); or (`only`) one group's rows alone, with no heading. The filter and +
+  // may be the popover's own (`head={false}`: typing goes to `typeInto`, and `filter` is bound to
+  // it). A click selects, the graph goes there and the right column shows it (the arrows only
+  // select), and the popover stays; a double click or Enter does what the row is for, and what goes
+  // on elsewhere (a checkout, a page, a dialog, Find) closes it (`ondone`). A branch's row has its
+  // Solo and Hide switches; Space and Shift+Space are theirs for the row the keys are at. A group is
+  // so high at most and scrolls on its own (but in `sections` and `only`); it draws its first rows,
+  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
+  // search the commits for it (Find). Esc clears the filter, then closes the popover. ← and → are the
+  // popover's (`onback`, `onturn`).
+  import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import {
     ContextMenu,
@@ -65,7 +66,10 @@
     ondone?: () => void;
     /** That group's rows alone, no heading: they scroll with the popover. */
     only?: GroupId;
-    /** Its headings stay at the top of the one scroller while their rows pass under them. */
+    /**
+     * Every group in one scroller, each its first rows and Show more while nothing is typed, its
+     * heading saying how many of it are in Solo or hidden.
+     */
     sections?: boolean;
     /** The arrow back (←) from the list, or from the start of its filter: where it opened from. */
     onback?: () => void;
@@ -79,8 +83,6 @@
     filter?: string;
     /** The list box, for the popover to give it the focus. */
     listbox?: HTMLElement | null;
-    /** Between its head and its rows (the popover's tabs). */
-    bar?: Snippet;
   }
 
   let {
@@ -95,7 +97,6 @@
     typeInto = null,
     filter = $bindable(''),
     listbox = $bindable(null),
-    bar,
   }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
@@ -413,7 +414,7 @@
       <SearchField
         bind:ref={own}
         bind:value={filter}
-        placeholder={t('git.ref.filterNames')}
+        placeholder={t('git.ref.filter')}
         size="pop"
         lead={14}
         gap={8}
@@ -423,7 +424,6 @@
       <RefsCreate {projectId} {repo} />
     </div>
   {/if}
-  {@render bar?.()}
   <Menu.Scroll>
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />

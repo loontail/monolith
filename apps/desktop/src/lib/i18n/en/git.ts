@@ -217,8 +217,7 @@ export const git = area(['git.'], {
   'git.undo.other': '“{label}”',
 
   // The refs.
-  'git.ref.filter': 'Filter',
-  'git.ref.filterNames': 'Filter by name',
+  'git.ref.filter': 'Filter by name',
   'git.ref.nothing': 'Nothing matches',
   'git.ref.more': 'and {count} more',
   'git.ref.local': 'Local',

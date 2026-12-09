@@ -84,8 +84,11 @@
   /** Their keys in the list, as their tooltips say them. */
   const SOLO_KEYS = capsOf({ ctrl: false, alt: false, shift: false, code: 'Space' });
   const HIDE_KEYS = capsOf({ ctrl: false, alt: false, shift: true, code: 'Space' });
-  /** Two 24 px switches 2 apart, 4 from the row's end: how far they reach over it, px. */
-  const OVER = 4 + 24 + 2 + 24;
+  /**
+   * How far the switches reach over its words and marks, px: two of 24, 2 apart, 4 from the row's
+   * end, over what ends 8 before it (`px-2`).
+   */
+  const OVER = 4 + 24 + 2 + 24 - 8;
   /** Whether its words end before the switches' fade, as the pointer or the keys come (`fadeUnder`). */
   const fades = fadeUnder((el) => {
     const body = el.querySelector<HTMLElement>('[data-ref-body]');
