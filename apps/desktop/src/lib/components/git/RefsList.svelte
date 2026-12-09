@@ -340,11 +340,14 @@
     ondone?.();
   }
 
-  /** The keys go into the list: to the row it is at, else its first. */
+  /**
+   * The keys go into the list: to the row it is at, else to its first, which they are at without
+   * selecting it (the graph stays where it is until they move).
+   */
   export function enter() {
     keysMoveFocus();
     list?.focus();
-    if (at < 0) void go(0);
+    if (at < 0 && rows[0]) cursor = rows[0].key;
   }
 
   /** The keys of the filter, its own or the popover's (`typeInto`). */

@@ -59,6 +59,14 @@ async function filters(page, { shot }, v) {
   await pause(page, 400);
   same('the foot says Hidden', await pop.locator('[data-git-refs-focus="hide"]').count(), 1);
   await shot(`gl-filters-${v}-keys`);
+  // The keys to the next group: the rail's arrows ('a'), → in the list ('c').
+  if (v === 'a') {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+  } else if (v === 'c') await page.keyboard.press('ArrowRight');
+  await pause(page, 300);
+  if (v !== 'b') same('the next group', await pop.locator('[data-git-refs-side="remote"]').count(), 1);
+  await shot(`gl-filters-${v}-next`);
   // Typed: what matches, in every group.
   await pop.locator('input').first().fill('usage');
   await page.mouse.move(5, 880);

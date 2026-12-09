@@ -555,6 +555,66 @@ describe('the graph pane’s head', () => {
   });
 });
 
+describe('the lab’s other designs of Filters', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-lab-gitfilters');
+    gitUi.refs = null;
+  });
+
+  it('b: one list, each group its first rows and Show more till the keys or a press unfold it', async () => {
+    document.documentElement.setAttribute('data-lab-gitfilters', 'b');
+    await installDevMocks('ref,git-refs-many');
+    await git.ensure(ATLAS);
+    await repo.refresh(true);
+    await repo.needRefs();
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    await click('[data-git-toolbar] [data-git-tool="filters"]');
+    await vi.waitFor(() => expect(all('[data-git-refs-pop] [data-ref-group]').length).toBeGreaterThan(1));
+    const drawn = (id: string) => all(`[data-ref-rows="${id}"] [data-ref-row]`).length;
+    expect([drawn('local'), drawn('tags')]).toEqual([5, 5]);
+    expect(words($('[data-ref-more="tags"]'))).toBe(`Show ${(repo.refs?.tags.length ?? 0) - 5} more`);
+    await click('[data-ref-more="tags"]');
+    expect(drawn('tags')).toBeGreaterThan(5);
+    // The keys walk on past the first rows: the group unfolds under them.
+    const list = $('[data-git-refs-pop] [role="listbox"]');
+    list.focus();
+    await press('Home');
+    for (let i = 0; i < 6; i++) await press('ArrowDown');
+    expect(drawn('local')).toBeGreaterThan(5);
+    expect(document.querySelector('[data-ref-more="local"]')).toBeNull();
+  });
+
+  it('c: the groups as tabs over one list; ← and → in the list go from tab to tab', async () => {
+    document.documentElement.setAttribute('data-lab-gitfilters', 'c');
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    await click('[data-git-toolbar] [data-git-tool="filters"]');
+    const tabs = all('[data-git-refs-pop] [role="tab"]');
+    expect(tabs.map((t) => words(t))).toEqual([
+      'Local 4',
+      'Remote 2',
+      'PRs 2',
+      'Worktrees 2',
+      'Stashes 1',
+      'Tags 1',
+    ]);
+    const shown = () => $('[data-git-refs-side]').dataset.gitRefsSide;
+    expect(shown()).toBe('local');
+    const list = $('[data-git-refs-pop] [role="listbox"]');
+    list.focus();
+    await press('ArrowRight');
+    expect([shown(), document.activeElement]).toEqual(['remote', list]);
+    // The keys at its first row, nothing selected for it.
+    expect(document.getElementById(list.getAttribute('aria-activedescendant') ?? '')?.dataset.refRow).toBe(
+      'remote origin/main',
+    );
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(shown()).toBe('tags');
+  });
+});
+
 describe('Solo and Hide in Filters', () => {
   afterEach(() => {
     repo.focus = null;

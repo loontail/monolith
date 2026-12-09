@@ -139,13 +139,13 @@
     tabOf(id)?.focus();
   }
 
-  /** ← and → in the list: the tab before or after, the focus staying in the list. */
+  /** ← and → in the list: the tab before or after, the keys at its first row. */
   async function fromList(by: -1 | 1) {
     const id = turn(by);
     if (id === undefined) return;
     choose(id);
     await tick();
-    tabOf(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    refs?.enter();
   }
 </script>
 
