@@ -41,11 +41,16 @@
    * opens it. Where the focus goes into it, what it hangs from only places it.
    */
   let keep = $derived(kept !== undefined ? kept : stay ? anchor : null);
-  /** What places it: what it hangs from, else the box it opens beside, else its trigger as it stands
-   * without its press. */
+  /** What places it: what it hangs from, else the box it opens beside, else its trigger; what it hangs
+   * from as it stands without its press. */
   let place = $derived(
-    anchor ??
-      (over ? { getBoundingClientRect: over } : popover.trigger ? steadyAnchor(popover.trigger) : null),
+    anchor
+      ? steadyAnchor(anchor)
+      : over
+        ? { getBoundingClientRect: over }
+        : popover.trigger
+          ? steadyAnchor(popover.trigger)
+          : null,
   );
   let box = $derived(
     width === 'anchor' ? 'width: var(--bits-popover-anchor-width)' : width ? `width: ${width}px` : undefined,
