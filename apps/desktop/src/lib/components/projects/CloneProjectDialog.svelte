@@ -25,6 +25,7 @@
     ProgressBar,
     Segmented,
     Select,
+    Spinner,
     Steady,
   } from '$lib/components/ui';
   import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '$lib/components/ui/icons';
@@ -530,9 +531,17 @@
     </div>
   </form>
   {#if progress}
+    <!-- A spinner says it runs; the bar how far, where Git says so (its row kept meanwhile). -->
     <div class="grid gap-2" role="status">
-      <CutText text={phase} class="text-label text-muted" />
-      <ProgressBar value={progress.percent ?? 0} width="full" label={phase} />
+      <span class="flex min-w-0 items-center gap-2">
+        <Spinner />
+        <CutText text={phase} class="text-label text-muted" />
+      </span>
+      {#if progress.percent !== null}
+        <ProgressBar value={progress.percent} width="full" label={phase} />
+      {:else}
+        <span class="h-[5px]" aria-hidden="true"></span>
+      {/if}
     </div>
   {:else if refused}
     <p class="text-error" role="alert">{visibleText(refused)}</p>
