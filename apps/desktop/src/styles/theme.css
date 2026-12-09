@@ -2432,13 +2432,24 @@
   --tw-duration: var(--motion-move);
   transition-duration: var(--motion-move);
 }
-/* A chevron that says whether what it opens is open: right while it is closed, turned down while it
-   is open (`data-open`), turning between the two. An icon with no words, so it may turn in an island. */
+/* A chevron that says whether what it opens is open, turning between the two in a move's time (an
+   icon with no words, so it may turn in an island). A disclosure's (`chevron-turn`) points right
+   while it is closed and down while it is open. A dropdown's, the chevron down of whatever opens a
+   menu, a popover or a select's list (every one: an icon's own `lucide-chevron-down` in a button),
+   flips while it is open. Open is the button's `aria-expanded`, which bits-ui's triggers set as a
+   disclosure does, or a disclosure chevron's own `data-open` where it stands outside its button. */
 @utility chevron-turn {
   transition: rotate var(--motion-move) var(--ease);
-  &[data-open] {
+  &[data-open],
+  :is(button, [role='button'])[aria-expanded='true'] & {
     rotate: 90deg;
   }
+}
+:is(button, [role='button']) .lucide-chevron-down {
+  transition: rotate var(--motion-move) var(--ease);
+}
+:is(button, [role='button'])[aria-expanded='true'] .lucide-chevron-down {
+  rotate: 180deg;
 }
 /* A pane of the right column chosen in place of another: its view comes up from the island's ground,
    briefly, and stands opaque again at once after (its words keep their sharpest rendering). */

@@ -35,7 +35,7 @@
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import CopyButton from './CopyButton.svelte';
-  import { ChevronDown, ChevronRight } from './icons';
+  import { ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import { fullText } from './text';
   import type { StateViewProps } from './types';
@@ -89,7 +89,7 @@
         aria-controls={unfolded ? `${id}-details` : undefined}
         onclick={() => (unfolded = !unfolded)}
       >
-        {#if unfolded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+        <ChevronRight size={14} class="chevron-turn" />
         {t('ui.details')}
       </Pressable>
       {#if unfolded}
