@@ -71,7 +71,7 @@
 </script>
 
 <div
-  class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-[18px] py-10"
+  class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-glyph py-10"
   data-merge-card={read.kind}
 >
   <div class="flex w-full max-w-[460px] flex-col gap-4 rounded-md border border-line surface-card p-5">

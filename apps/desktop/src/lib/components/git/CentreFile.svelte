@@ -216,7 +216,7 @@
 </script>
 
 {#snippet viewFailed()}
-  <div class="px-[18px] py-2.5" data-git-view-failed>
+  <div class="px-glyph py-2.5" data-git-view-failed>
     <ErrorState
       scale="row"
       text={t('git.diff.viewFailed')}

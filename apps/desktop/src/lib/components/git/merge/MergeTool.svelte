@@ -363,7 +363,7 @@
 </script>
 
 {#snippet paneHead(letter: string, name: string, role: string, rebuilt: boolean)}
-  <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
+  <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-glyph text-label">
     <span class="font-semibold">{letter}</span>
     <CutText text={name} tip class="font-semibold" data-merge-name />
     <span class="shrink-0 text-muted">{role}</span>
@@ -505,7 +505,7 @@
       {#if across > 0}
         <ResizeHandle
           axis="x"
-          class="absolute inset-y-0 -ml-[3px]"
+          class="absolute inset-y-0 -translate-x-1/2"
           style="left: {share / 10}%"
           label={t('git.merge.widthA')}
           value={px(share, across)}
@@ -523,7 +523,7 @@
       aria-label={t('git.merge.output')}
       data-merge-pane="out"
     >
-      <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
+      <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-glyph text-label">
         <span class="font-semibold">{t('git.merge.output')}</span>
         <CutText
           text={status}
@@ -537,7 +537,7 @@
       <ResizeHandle
         axis="y"
         reverse
-        class="absolute inset-x-0 -mt-[3px]"
+        class="absolute inset-x-0 -translate-y-1/2"
         style="top: {100 - lower / 10}%"
         label={t('git.merge.heightOut')}
         value={px(lower, down)}
