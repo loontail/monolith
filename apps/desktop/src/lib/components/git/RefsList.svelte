@@ -1,52 +1,35 @@
-<script lang="ts" module>
-  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
-  import type { IconComponent } from '$lib/components/ui';
-  import type { GroupId } from '$lib/git/refs';
-
-  /** Each group's icon, at its heading and its row of the Filters popover. */
-  export const GROUP_ICONS: Readonly<Record<GroupId, IconComponent>> = {
-    local: Branch,
-    remote: Cloud,
-    prs: GitPullRequest,
-    worktrees: FolderGit2,
-    stashes: Stash,
-    tags: Tag,
-  };
-</script>
-
 <script lang="ts">
-  // The refs of a checkout, in the Git head's Filters popover: a filter and its + over groups of
-  // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
-  // holds, a menu's line between two; or (`only`) one group's rows alone, with no heading, scrolling
-  // in the popover. The filter and +
-  // may be the popover's own (`head={false}`: typing goes to `typeInto`, and `filter` is bound to
-  // it). A click selects, the graph goes there and the right column shows it (the arrows only
+  // The refs of a checkout, the list of the Git head's Filters popover: every group's rows under its
+  // heading, how many it holds beside its name, the groups parted by air (what is typed shows the
+  // rows of every group it matches so); or (`only`) one group's rows, its heading for a screen reader
+  // alone, a remote's branches under their remote's name (each its branch's name alone). What the
+  // popover's filter holds (`filter`) is bold where it stands in each name. Its rows scroll in the
+  // popover. A click selects, the graph goes there and the right column shows it (the arrows only
   // select), and the popover stays; a double click or Enter does what the row is for, and what goes
   // on elsewhere (a checkout, a page, a dialog, Find) closes it (`ondone`). A branch's row has its
-  // Solo and Hide switches; Space and Shift+Space are theirs for the row the keys are at. A group is
-  // so high at most and scrolls on its own (but in `only`); it draws its first rows,
-  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
-  // search the commits for it (Find). Esc clears the filter, then closes the popover. ← is the
-  // popover's (`onback`).
+  // Solo and Hide switches; Space and Shift+Space are theirs for the row the keys are at. While
+  // branches are in Solo the others' names are muted: the graph leaves them out. A group draws its
+  // first rows, and more as its end comes into sight or the keys go there. A filter no name matches
+  // offers to search the commits for it (Find). Esc in the filter clears it, then closes the popover.
+  // Typing in the list goes to the popover's filter (`field`); ← from the list or the filter's start
+  // goes back where it came from (`onback`).
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import {
-    ContextMenu,
-    CutText,
-    Divider,
-    ErrorState,
-    LoadingState,
-    Menu,
-    Pressable,
-    scrollFade,
-    SearchField,
-  } from '$lib/components/ui';
+  import { ContextMenu, CutText, ErrorState, LoadingState, Menu, Pressable } from '$lib/components/ui';
   import { Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
-  import { chatsIn, commitOf, heldOf, refGroups, type RefRow as Row } from '$lib/git/refs';
+  import {
+    chatsIn,
+    commitOf,
+    heldOf,
+    hitOf,
+    refGroups,
+    type GroupId,
+    type RefRow as Row,
+  } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf, hideToggled, soloToggled } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -55,7 +38,6 @@
   import { cn } from '$lib/utils';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
-  import RefsCreate from './RefsCreate.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
 
   interface Props {
@@ -63,14 +45,12 @@
     repo: RepoState;
     /** What a row was for goes on elsewhere (a checkout, a page, a dialog, Find): the popover closes. */
     ondone?: () => void;
-    /** That group's rows alone, no heading: they scroll with the popover. */
+    /** That group's rows alone, its heading for a screen reader. */
     only?: GroupId;
-    /** The arrow back (←) from the list, or from the start of its filter: where it opened from. */
+    /** The arrow back (←) from the list, or from the start of the filter: where it came from. */
     onback?: () => void;
-    /** Its own filter and + over it; without them typing goes to `typeInto`. */
-    head?: boolean;
-    /** The popover's own filter, where it has no field of its own. */
-    typeInto?: HTMLInputElement | null;
+    /** The popover's filter: typing in the list goes there. */
+    field?: HTMLInputElement | null;
     /** What the filter holds. */
     filter?: string;
     /** The list box, for the popover to give it the focus. */
@@ -83,22 +63,22 @@
     ondone,
     only,
     onback,
-    head = true,
-    typeInto = null,
+    field = null,
     filter = $bindable(''),
     listbox = $bindable(null),
   }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
 
-  let own = $state<HTMLInputElement | null>(null);
-  let field = $derived(head ? own : typeInto);
+  /** A menu's row: 32 high, 6 round, its words 8 in and 10 after its icon. */
+  const ROW = 'min-h-8 gap-2.5 rounded-sm px-2';
+  /** A menu's words over a group of rows: 28 high, quiet. */
+  const LABEL = 'px-2 pt-1.5 pb-1 text-caption text-muted';
+
   let list = $state<HTMLElement>();
   $effect(() => {
     listbox = list ?? null;
   });
-  /** A group's rows scroll with the popover, not in a box of their own. */
-  let whole = $derived(only !== undefined);
   /** The row the keys are at. */
   let cursor = $state<string | null>(null);
 
@@ -152,7 +132,7 @@
           if (entries.some((e) => e.isIntersecting)) more(id, count);
         },
         {
-          root: whole ? el.closest('[data-menu-scroll]') : el.parentElement,
+          root: el.closest('[data-menu-scroll]'),
           rootMargin: `0px 0px ${NEAR}px 0px`,
         },
       );
@@ -209,6 +189,20 @@
   function focusedOf(row: Row): 'solo' | 'hide' | null {
     const key = focusKeyOf(row);
     return key !== null && repo.focus?.names.includes(key) ? repo.focus.mode : null;
+  }
+
+  /** A branch's row while others are in Solo: the graph leaves it out. */
+  function outOf(row: Row): boolean {
+    const key = focusKeyOf(row);
+    return key !== null && repo.focus?.mode === 'solo' && !repo.focus.names.includes(key);
+  }
+
+  /** A remote's branch that starts its remote's run, under one group's heading: its remote's name. */
+  function remoteOver(shown: readonly Row[], i: number): string | null {
+    const row = shown[i];
+    if (only !== 'remote' || row?.kind !== 'remote') return null;
+    const before = shown[i - 1];
+    return before?.kind === 'remote' && before.remote === row.remote ? null : row.remote;
   }
 
   /** A branch's row: its Solo and Hide switches. */
@@ -328,7 +322,7 @@
     if (at < 0 && rows[0]) cursor = rows[0].key;
   }
 
-  /** The keys of the filter, its own or the popover's (`typeInto`). */
+  /** The keys of the popover's filter. */
   export function fieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     onfilterkey(event);
   }
@@ -382,25 +376,9 @@
   }
 </script>
 
-<!-- Its filter and + at its top, in the popover's padding; the groups scroll under them, the popover's
-     padding taken into the scroller's box, so a line between two runs from its one edge to the other,
-     and its rows stand in the popover's padding as a menu's do. -->
+<!-- Its rows stand in the popover's padding as a menu's do: the scroller takes that padding into its
+     box, its scroll bar at the popover's edge. -->
 <div class="flex min-h-0 flex-1 flex-col" data-git-refs>
-  {#if head}
-    <div class="mb-1.5 flex shrink-0 items-center gap-1.5" data-git-refs-head>
-      <SearchField
-        bind:ref={own}
-        bind:value={filter}
-        placeholder={t('git.ref.filter')}
-        size="pop"
-        lead={14}
-        gap={8}
-        class="min-w-0 flex-1"
-        onkeydown={onfilterkey}
-      />
-      <RefsCreate {projectId} {repo} />
-    </div>
-  {/if}
   <Menu.Scroll>
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />
@@ -425,60 +403,50 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs flex shrink-0 flex-col rounded-sm"
+              class="refs flex shrink-0 flex-col rounded-sm py-1.5"
               {onkeydown}
               {oncontextmenucapture}
             >
-              {#each drawn as { group, count, rows: shown, all }, i (group.id)}
-                {@const Icon = GROUP_ICONS[group.id]}
+              {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const counted = figureOf(group)}
-                <!-- A menu's line: from the popover's one edge to the other (under glass inside its rim). -->
-                {#if i > 0}<Divider
-                    class="-mx-1.5 my-[5px] w-auto glass:-mx-[3px]"
-                    aria-hidden="true"
-                    data-ref-line
-                  />{/if}
-                <!-- A group: its head over its rows, 30 high, its icon over the rows' words, its name 8
-                     after it, how many 8 after that. -->
+                <!-- A group: its heading over its rows, as a menu's words over a group; after the first
+                     a little air before it. -->
                 <div
                   role="group"
                   aria-labelledby="{uid}-{group.id}"
-                  class="flex flex-col"
+                  class="flex flex-col [&+&]:mt-1.5"
                   data-ref-group={group.id}
                 >
                   <div
                     id="{uid}-{group.id}"
-                    class={cn(
-                      'flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold',
-                      only !== undefined && 'sr-only',
-                    )}
+                    class={only !== undefined ? 'sr-only' : cn('flex items-center gap-1.5', LABEL)}
                     data-ref-head={group.id}
                   >
-                    <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
                     {#if counted !== null}
-                      <span class="shrink-0 text-label font-normal text-muted tabular-nums" data-ref-count>
-                        {counted}
-                      </span>
+                      <span class="shrink-0 tabular-nums" data-ref-count>{counted}</span>
                     {/if}
                   </div>
-                  <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
-                       ninth and scrolls on its own, fading out where it has more. -->
-                  <div
-                    class={cn(
-                      'grid grid-cols-[minmax(0,1fr)] gap-0.5',
-                      !whole && 'mt-0.5 max-h-[271px] overflow-y-auto',
-                    )}
-                    data-ref-rows={group.id}
-                    {@attach !whole && scrollFade}
-                  >
-                    {#each shown as row (row.key)}
+                  <!-- Its rows 2 apart. -->
+                  <div class="grid grid-cols-[minmax(0,1fr)] gap-0.5" data-ref-rows={group.id}>
+                    {#each shown as row, i (row.key)}
+                      {@const remote = remoteOver(shown, i)}
+                      {#if remote !== null}
+                        <!-- A remote's name over its branches: what a right click on it opens is the
+                             remotes' menu. -->
+                        <div class={cn(LABEL, i > 0 && 'mt-1.5')} aria-hidden="true" data-ref-remote={remote}>
+                          <CutText text={visibleText(remote)} tip />
+                        </div>
+                      {/if}
                       <RefRow
                         id={idOf(row)}
                         {row}
                         chats={chatsOf(row)}
                         elsewhere={elsewhereOf(row)}
                         focused={focusedOf(row)}
+                        out={outOf(row)}
+                        bare={only === 'remote'}
+                        hit={hitOf(row.label, filter)}
                         selected={repo.ref === row.key}
                         cursor={rows[at]?.key === row.key}
                         merges={repo.prs?.label === 'mergeRequests'}
@@ -492,7 +460,7 @@
                     {#if !all}
                       <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
                     {:else if group.id === 'tags' && repo.refs?.tagsMore}
-                      <div class="flex h-[30px] items-center pl-2 text-label text-muted">
+                      <div class="flex min-h-8 items-center px-2 text-label text-muted">
                         {t('git.ref.onlyTags')}
                       </div>
                     {/if}
@@ -510,22 +478,25 @@
           {/if}
         </ContextMenu.Content>
       </ContextMenu.Root>
-      <!-- Under the list box, which holds options only. -->
+      <!-- Under the list box, which holds options only: nothing matches, and the commits searched for
+           it, a row of the list's look. -->
       {#if groups.length === 0}
-        <p class="px-2 py-1.5 text-row text-muted" role="status">{t('git.ref.nothing')}</p>
+        <p class={cn('flex items-center text-base text-muted', ROW)} role="status">
+          {t('git.ref.nothing')}
+        </p>
         {#if filter.trim() !== ''}
           <Pressable
-            class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+            class={cn('flex w-full items-center text-left text-base hover:bg-hover', ROW, 'row-press')}
             onclick={searchCommits}
             data-find-search-commits
           >
-            <Search size={14} class="shrink-0 text-muted" />
-            <span class="grid min-w-0 flex-1">
+            <Search size={16} class="shrink-0 text-faint" />
+            <span class="flex min-w-0 flex-1 gap-1">
               <CutText text={t('git.find.searchCommits')} />
               <CutText
                 text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
                 tip
-                class="text-label text-muted"
+                class="min-w-0 text-muted"
               />
             </span>
           </Pressable>

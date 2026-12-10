@@ -28,6 +28,7 @@ import { $, all, click, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsList.svelte';
+import PanelOf from './RefsPanel.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import ToolbarOf from './GitToolbar.svelte';
@@ -38,6 +39,7 @@ type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
 const GraphView = GraphOf as unknown as View;
 const RefsList = RefsOf as unknown as View;
+const RefsPanel = PanelOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
@@ -304,11 +306,11 @@ describe('Esc', () => {
 
   it('clears the refs’ filter, then leaves it to the popover, which closes; the arrow down shows the list’s ring', async () => {
     await repo.needRefs();
-    show(RefsList, { projectId: ATLAS, repo });
+    show(RefsPanel, { projectId: ATLAS, repo, ondone: () => {} });
     await settle();
     const root = document.documentElement;
     root.removeAttribute('data-keys');
-    const field = $('[data-git-refs] input') as HTMLInputElement;
+    const field = $('[data-git-refs-head] input') as HTMLInputElement;
     field.value = 'mai';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();

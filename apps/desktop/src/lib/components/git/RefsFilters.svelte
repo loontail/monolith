@@ -36,7 +36,7 @@
   let button = $derived(folded ?? tool);
   let open = $derived(gitUi.refs === repo.id);
   /** Px the popover is wide: its rail and its list. */
-  const width = 560;
+  const width = 440;
   /**
    * Which edge of the popover stands under the button's, read as it opens: its left edge, unless its
    * width would pass the head's end (Filters stands at the head's end), then its right edge.

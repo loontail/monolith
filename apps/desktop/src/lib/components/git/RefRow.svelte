@@ -1,20 +1,42 @@
+<script lang="ts" module>
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
+  import type { IconComponent } from '$lib/components/ui';
+  import type { GroupId } from '$lib/git/refs';
+
+  /** Each group's icon: its tab in the Filters popover's rail, and its rows' when nothing marks them. */
+  export const GROUP_ICONS: Readonly<Record<GroupId, IconComponent>> = {
+    local: Branch,
+    remote: Cloud,
+    prs: GitPullRequest,
+    worktrees: FolderGit2,
+    stashes: Stash,
+    tags: Tag,
+  };
+</script>
+
 <script lang="ts">
-  // One row of the refs: its name (the branch checked out bold, a check after it), and at the right
-  // how many commits there are to push or pull, where it is checked out (the chats that work there,
-  // as beside its pill in the graph), how a pull request stands, or how old a stash is; a branch in
-  // Solo or hidden in the graph has that mark last, a hidden one's name muted. The mouse selects a
-  // ref as its button goes down. A branch's row has its Solo and Hide switches (`onsolo`, `onhide`)
-  // over its end under the pointer and the keys: what stands there gives way unseen and its words
-  // fade before them where they reach that far; at rest they are clipped away whole. They are the
-  // pointer's: the keys have Space and Shift+Space in the list, which their tooltips say.
-  import { CutText, FADE_PX, fadeUnder, pressPick, Spinner, Tip } from '$lib/components/ui';
-  import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
+  // One row of the refs, a menu's row (32 high, its words 8 in, 6 round): a column of 16 at its start,
+  // then its name, then what it says more, quietly. The column says how the row stands: the branch
+  // checked out a check (its name bold, as its pill in the graph), one in Solo its mark, a hidden one
+  // the shut eye; else what kind of ref it is, faint. A hidden branch, and one out of the graph while
+  // others are in Solo (`out`), have their names faint; the row that adds a remote is muted until lit. A remote's branch under its remote's heading
+  // is its name alone (`bare`), elsewhere with its remote's name before it, muted; what is typed is
+  // bold where it stands in the name (`hit`). After the name how many commits there are to push or
+  // pull, where it is checked out (the chats that work there, as beside its pill in the graph), how a
+  // pull request stands, how old a stash is. The mouse selects a ref as its button goes down; the
+  // selected one has the selected ground, flat, as a pick list's. A branch's row has its Solo and
+  // Show/Hide switches over its end under the pointer and the keys: what stands there gives way
+  // unseen and its words fade before them where they reach that far; at rest they are clipped away
+  // whole and take no room. They are the pointer's: the keys have Space and Shift+Space in the list,
+  // which their tooltips say.
+  import { CutParts, CutText, FADE_PX, fadeUnder, pressPick, Spinner, Tip } from '$lib/components/ui';
+  import { Check, Eye, EyeOff, Focus, Lock, Plus } from '$lib/components/ui/icons';
   import { capsOf } from '$lib/keys/chord';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
   import { minute } from '$lib/git/minute.svelte';
-  import { worktreeName, type RefRow } from '$lib/git/refs';
+  import { nameParts, worktreeName, type RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -31,6 +53,12 @@
     elsewhere?: WorktreeRef | null;
     /** Its branch is in Solo, or hidden, in the graph. */
     focused?: 'solo' | 'hide' | null;
+    /** Other branches are in Solo and this one is not: the graph leaves it out. */
+    out?: boolean;
+    /** A remote's branch under its remote's heading: its name without the remote's. */
+    bare?: boolean;
+    /** Where what is typed stands in its label. */
+    hit?: readonly (readonly [number, number])[];
     selected: boolean;
     /** The keys are at it. */
     cursor: boolean;
@@ -50,6 +78,9 @@
     chats = [],
     elsewhere = null,
     focused = null,
+    out = false,
+    bare = false,
+    hit = [],
     selected,
     cursor,
     onclick,
@@ -77,8 +108,40 @@
   let handlers = $derived(ACTS.has(row.kind) ? { onclick } : pressPick(onclick));
   /** It says why the pull requests are not there. */
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
+  /** Faint words: a hidden branch, one the graph leaves out. */
+  let quiet = $derived(focused === 'hide' || (out && focused === null));
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
   const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-muted' };
+
+  /** The group a row is of: the icon at its start where nothing marks it. */
+  const GROUP_OF: Readonly<Record<RefRow['kind'], GroupId>> = {
+    local: 'local',
+    unborn: 'local',
+    remote: 'remote',
+    addRemote: 'remote',
+    prsLoading: 'prs',
+    prsFailed: 'prs',
+    prsSignIn: 'prs',
+    pr: 'prs',
+    worktree: 'worktrees',
+    stash: 'stashes',
+    tag: 'tags',
+  };
+  let Kind = $derived(GROUP_ICONS[GROUP_OF[row.kind]]);
+
+  /**
+   * Its name in parts: a remote's name before its branch's muted (none under its heading), what is
+   * typed bold where it stands.
+   */
+  let parts = $derived.by(() => {
+    const lead = row.kind === 'remote' ? row.remote.length + 1 : 0;
+    return nameParts(row.label, hit, lead, bare ? lead : 0).map((part) => {
+      const look = cn(part.muted && 'text-muted', part.hit && 'font-semibold');
+      return { text: visibleText(part.text), ...(look ? { class: look } : {}) };
+    });
+  });
+  let plain = $derived(parts.length === 1 && parts[0]?.class === undefined ? (parts[0]?.text ?? '') : null);
+
   /** The switches over its end: a branch's row has them. */
   let switches = $derived(onsolo !== undefined && onhide !== undefined);
   /** Their keys in the list, as their tooltips say them. */
@@ -122,44 +185,81 @@
   role="option"
   tabindex="-1"
   aria-selected={selected}
+  aria-label={row.kind === 'remote' && bare ? visibleText(row.label) : undefined}
   class={cn(
-    // As high and round as the side bar's rows, 8 px from the island's edges (2 into its group's
-    // section), its words 8 px in: on the island's 16 px line, its marks ending 16 px from the
-    // island's end. A double click checks out, and selects none of its words. Chosen, the chosen
-    // plate, the one plate in the list; the branch checked out says so in its words, bold and marked,
-    // as its pill in the graph; pressed, a well.
-    'row group/ref relative flex min-h-[30px] min-w-0 items-center rounded-sm px-2 text-row select-none row-press',
-    selected ? 'row-chosen text-fg' : 'row-hover',
+    // A menu's row: 32 high, 6 round in the popover's 10 less its 4, its words 8 in, 10 after the
+    // column at its start. A double click checks out, and selects none of its words. Selected, the
+    // selected ground, flat; under the pointer the hover's; pressed, it goes into itself as every
+    // row of a list does.
+    'row group/ref relative flex min-h-8 min-w-0 items-center gap-2.5 rounded-sm px-2 text-base select-none',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    'row-press',
     current && 'font-semibold',
-    !selected && !current && (warns ? 'text-error' : focused === 'hide' ? 'text-muted' : 'text-fg'),
-    !selected && current && 'text-fg',
-    // Alone in its group, as every spinner of a card stands: in the middle.
-    row.kind === 'prsLoading' && 'justify-center text-faint',
+    warns
+      ? 'text-error'
+      : row.kind === 'addRemote'
+        ? 'text-muted hover:text-fg'
+        : quiet
+          ? 'text-faint'
+          : 'text-fg',
   )}
   {...handlers}
   {ondblclick}
   data-ref-row={row.key}
   data-ref-current={current ? '' : undefined}
+  data-ref-out={out && focused === null ? '' : undefined}
   data-cursor={cursor ? '' : undefined}
   data-measure="git-ref"
   {@attach switches && fades}
 >
+  <!-- How it stands, else what it is. -->
   <span
     class={cn(
-      'flex min-w-0 flex-1 items-center gap-2',
-      switches && FADE,
-      row.kind === 'prsLoading' && 'justify-center',
+      'grid size-4 shrink-0 place-items-center',
+      focused === 'solo' || current
+        ? 'text-fg'
+        : focused === 'hide' || warns || row.kind === 'addRemote' || row.kind === 'prsLoading'
+          ? undefined
+          : 'text-faint',
     )}
+    data-ref-lead={focused ?? (current ? 'current' : row.kind)}
+  >
+    {#if row.kind === 'prsLoading'}
+      <Spinner />
+    {:else if row.kind === 'addRemote'}
+      <Plus size={16} />
+    {:else if focused}
+      {@const words = t(focused === 'solo' ? 'git.ref.soloed' : 'git.ref.hidden')}
+      <Tip text={words}>
+        {#snippet children({ props })}
+          <span
+            {...props}
+            role="img"
+            aria-label={words}
+            class="grid place-items-center"
+            data-ref-focus={focused}
+          >
+            {#if focused === 'solo'}<Focus size={16} />{:else}<EyeOff size={16} />{/if}
+          </span>
+        {/snippet}
+      </Tip>
+    {:else if current}
+      <span role="img" aria-label={t('ui.ref.current')} class="grid place-items-center" data-ref-checked-out>
+        <Check size={16} />
+      </span>
+    {:else}
+      <Kind size={16} />
+    {/if}
+  </span>
+  <span
+    class={cn('flex min-w-0 flex-1 items-center gap-2', switches && FADE)}
     style:--over={switches ? `${OVER}px` : undefined}
     data-ref-body
   >
     {#if row.kind === 'addRemote'}
-      <Plus size={14} class="shrink-0" />
-      <CutText text={t('git.ref.addRemote')} class="flex-1" />
+      <CutText text={t('git.ref.newRemote')} class="flex-1" />
     {:else if row.kind === 'prsLoading'}
-      <!-- Its group's name says what comes. -->
-      <Spinner />
-      <span class="sr-only">{t('git.pr.loading')}</span>
+      <CutText text={t('git.pr.loading')} class="flex-1 text-muted" />
     {:else if row.kind === 'prsSignIn'}
       {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
       {#if row.scope}
@@ -177,15 +277,10 @@
           <CutText {...props} text={t('git.pr.unreadable')} class="flex-1" />
         {/snippet}
       </Tip>
-    {:else if current}
-      <span class="flex min-w-0 flex-1 items-center gap-1.5">
-        <CutText text={visibleText(row.label)} tip class="flex-[0_1_auto]" />
-        <span class="shrink-0" role="img" aria-label={t('ui.ref.current')} data-ref-checked-out>
-          <Check size={12} />
-        </span>
-      </span>
+    {:else if plain !== null}
+      <CutText text={plain} tip class="flex-1" />
     {:else}
-      <CutText text={visibleText(row.label)} tip class="flex-1" />
+      <CutParts {parts} tip class="flex-1" />
     {/if}
     {#if row.kind === 'local'}
       {@const b = row.branch}
@@ -238,29 +333,12 @@
       {/if}
       {#if chats.length > 0}<WorktreeChats {chats} />{/if}
     {/if}
-    {#if focused}
-      {@const words = t(focused === 'solo' ? 'git.ref.soloed' : 'git.ref.hidden')}
-      {@const Mark = focused === 'solo' ? Focus : EyeOff}
-      <Tip text={words}>
-        {#snippet children({ props })}
-          <span
-            {...props}
-            role="img"
-            aria-label={words}
-            class={cn('shrink-0', focused === 'solo' ? 'text-accent-text' : 'text-muted')}
-            data-ref-focus={focused}
-          >
-            <Mark size={14} />
-          </span>
-        {/snippet}
-      </Tip>
-    {/if}
   </span>
   {#if switches}
     <!-- The pointer's: the list's keys are Space and Shift+Space, which their tooltips say. No
          control of their own inside an option, so out of the tree a screen reader reads. -->
     <span
-      class={cn('absolute inset-y-0 right-1 flex items-center gap-0.5', SHOWN)}
+      class={cn('absolute inset-y-0 right-1 flex items-center gap-0.5 font-normal', SHOWN)}
       aria-hidden="true"
       data-ref-switches
     >
@@ -273,7 +351,7 @@
       )}
       {@render toggle(
         'hide',
-        EyeOff,
+        focused === 'hide' ? EyeOff : Eye,
         focused === 'hide' ? 'git.solo.show' : 'git.solo.hide',
         HIDE_KEYS,
         onhide,
@@ -283,7 +361,8 @@
 </div>
 
 <!-- A switch: 24 square, 6 round, its icon muted until the pointer is on it; on, the selected ground
-     and the text's colour; pressed, it goes into itself as every control does (`data-press`). -->
+     and the text's colour (Hide's eye then shut: the branch is hidden); pressed, it goes into itself
+     as every control does (`data-press`). -->
 {#snippet toggle(
   which: 'solo' | 'hide',
   Icon: typeof Focus,
@@ -318,7 +397,7 @@
 {#snippet mark(way: 'push' | 'pull', n: number, label: string)}
   <Tip text={label}>
     {#snippet children({ props })}
-      <SyncCount {...props} {way} {n} role="img" aria-label={label} class="text-label" />
+      <SyncCount {...props} {way} {n} role="img" aria-label={label} class="text-label font-normal" />
     {/snippet}
   </Tip>
 {/snippet}
@@ -326,20 +405,15 @@
 {#snippet note(tip: 'git.ref.goneTip', text: 'git.ref.gone')}
   <Tip text={t(tip)}>
     {#snippet children({ props })}
-      <span {...props} class="shrink-0 text-label text-muted">{t(text)}</span>
+      <span {...props} class="shrink-0 text-label font-normal text-muted">{t(text)}</span>
     {/snippet}
   </Tip>
 {/snippet}
 
 <style>
-  /* The list has the focus of the keys, the row the ring; on the chosen plate it takes the rim's own
-     pixel, one line round it. */
+  /* The list has the focus of the keys, the row the ring. */
   :global(:root[data-keys] [role='listbox']:focus-visible) .row[data-cursor] {
     outline: 1px solid var(--focus);
-    outline-offset: -2px;
-  }
-  :global(:root[data-glass][data-keys] [role='listbox']:focus-visible)
-    .row[data-cursor][aria-selected='true'] {
     outline-offset: -1px;
   }
 </style>

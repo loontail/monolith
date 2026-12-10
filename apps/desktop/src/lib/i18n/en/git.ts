@@ -217,13 +217,11 @@ export const git = area(['git.'], {
   'git.undo.other': '“{label}”',
 
   // The refs.
-  'git.ref.filter': 'Filter by name',
+  'git.ref.filter': 'Find a branch, tag, stash…',
   'git.ref.nothing': 'Nothing matches',
   'git.ref.more': 'and {count} more',
   'git.ref.local': 'Local',
   'git.ref.remote': 'Remote',
-  'git.ref.localBranches': 'Local branches',
-  'git.ref.remoteBranches': 'Remote branches',
   'git.ref.showAll': 'Show all branches',
   'git.ref.worktrees': 'Worktrees',
   'git.ref.stashes': 'Stashes',

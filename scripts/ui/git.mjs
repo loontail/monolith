@@ -77,17 +77,17 @@ const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
   'the head’s first plate': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
-// The refs in the head's Filters: one panel 560 wide and 10 round, 4 px of padding under glass; its
-// filter and + across its top, 34 high and its 10 less 4 round; under them the groups' rail, each
-// group 30 high and 6 round, 4 px in, and beside it the chosen group's list, its rows 6 px from the
-// line between them, 30 high and 6 round.
+// The refs in the head's Filters: one panel 440 wide and 10 round, 4 px of padding under glass; its
+// find line across its top, 40 high, its + 26 square and 6 round; under it the groups' rail 148 wide,
+// each group a menu's row, 32 high and 6 round, 4 px in, and 10 px apart from it the chosen group's
+// list, its rows as high and round.
 const REFS = {
-  'the panel': { at: '[data-git-refs-pop]', w: 560, radius: 10, pad: '4px' },
-  'the filter': { at: '[data-git-refs-head] [data-field-box]', h: 34, radius: 6 },
-  'the +': { at: '[data-git-refs-create]', w: 34, h: 34, radius: 6 },
-  'a group': { at: '[data-git-refs-group="local"]', w: 186, h: 30, radius: 6, of: '[data-git-refs-pop]', x: 4 },
-  'the list': { at: '[data-git-refs-side]', w: 359, pad: '6px 0px 0px 6px' },
-  'git-ref': { w: 353, h: 30, radius: 6 },
+  'the panel': { at: '[data-git-refs-pop]', w: 440, radius: 10, pad: '4px' },
+  'the find line': { at: '[data-git-refs-head]', h: 40 },
+  'the +': { at: '[data-git-refs-create]', w: 26, h: 26, radius: 6 },
+  'a group': { at: '[data-git-refs-group="local"]', w: 148, h: 32, radius: 6, of: '[data-git-refs-pop]', x: 4 },
+  'the list': { at: '[data-git-refs-side]', w: 274, pad: '0px' },
+  'git-ref': { w: 274, h: 32, radius: 6 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -241,9 +241,14 @@ const checkOut = async (page) => {
   await ready(page);
   await openBranches(page);
 };
+/** The remotes' menu: a right click on a remote's name over its branches in Filters' Remote. */
+const remotesMenu = async (page) => {
+  await openRefs(page, 'remote');
+  await menuOf(page, page.locator('[data-ref-remote]').first());
+};
 /** Add a remote from the Remote group's menu, once its lists are there. */
 const addRemote = async (page) => {
-  await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+  await remotesMenu(page);
   await choose(page, 'Add a remote');
   await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
   await pause(page, 300);
@@ -753,8 +758,8 @@ export const scenes = {
     ]),
   ),
   // The refs in the head's Filters: one panel under the tool, its left edge under the tool's, or its
-  // right edge where it would pass the head's end, its filter and + across its top, the groups' rail
-  // beside the local branches' list; in Dusk, in Fog and in the narrowest window, where the list is as
+  // right edge where it would pass the head's end, its find line and + across its top, the groups'
+  // rail beside the local branches' list; in Dusk, in Fog and in the narrowest window, where the list is as
   // high as the window lets it and scrolls in itself.
   'git-refs-open': { ...refsTab(''), sizes: REFS },
   'git-refs-open-light': { ...refsTab('theme:light'), sizes: REFS },
@@ -824,11 +829,11 @@ export const scenes = {
     await shot('git-branches-many-1-more');
   }),
   'git-filter': refsTab('', async (page) => {
-    await page.getByPlaceholder('Filter').fill('usage');
+    await page.getByPlaceholder('Find a branch').fill('usage');
     await pause(page, 300);
   }),
   'git-filter-nothing': refsTab('', async (page) => {
-    await page.getByPlaceholder('Filter').fill('no such ref');
+    await page.getByPlaceholder('Find a branch').fill('no such ref');
     await pause(page, 300);
   }),
   // The edge of the right column moves, its head with it, and is kept.
@@ -1522,12 +1527,12 @@ export const scenes = {
     same('Kim', await chipLabel(page, 'author'), 'Author: Kim');
   }),
   'git-find-refs': refsTab('', async (page) => {
-    await page.locator('[data-git-refs] input').fill('resize');
+    await page.locator('[data-git-refs-head] input').fill('resize');
     await page.locator('[data-find-search-commits]').waitFor();
     await pause(page, 200);
   }),
   'git-find-refs-chosen': refsTab('', async (page) => {
-    await page.locator('[data-git-refs] input').fill('resize');
+    await page.locator('[data-git-refs-head] input').fill('resize');
     await press(page, 'Enter');
     await page.locator('[data-find-window]').waitFor();
     await pause(page, 600);
@@ -2136,10 +2141,11 @@ export const scenes = {
     await pause(page, 400);
     same('HEAD stayed', (await page.locator('[data-git-refs] [data-ref-current]').innerText()).includes('main'), true);
   }),
-  // The one "+" beside the refs' filter: everything that can be made here.
+  // The "+" at the end of the refs' find line makes what the chosen group holds: on Local a branch,
+  // its popover hung from the +.
   'git-refs-create': refsTab('', async (page) => {
-    await page.locator('[data-git-refs-create]').click();
-    await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
+    await page.locator('[data-git-refs-create="local"]').click();
+    await page.locator('[data-git-new-branch]').waitFor();
     await pause(page, 300);
   }),
   // A commit's actions are in its menu: a new branch there opens its popover at the row.
@@ -2335,9 +2341,7 @@ export const scenes = {
     await pause(page, 300);
   }),
   'git-menu-remote': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
-  'git-menu-remotes': refsTab('', (page) =>
-    menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),
-  ),
+  'git-menu-remotes': refsTab('', (page) => remotesMenu(page)),
   'git-menu-pr': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
   'git-menu-worktree': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
   // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
@@ -2500,13 +2504,13 @@ export const scenes = {
     same('it publishes', (await page.locator('[data-remote-submit]').textContent())?.trim(), 'Publish');
   }),
   'git-dialog-address': refsTab('', async (page) => {
-    await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+    await remotesMenu(page);
     await choose(page, 'Edit address');
     await page.locator('[data-git-address]').fill('https://me:secret@github.com/sreed/atlas');
     await pause(page, 200);
   }),
   'git-dialog-remove-remote': refsTab('', async (page) => {
-    await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+    await remotesMenu(page);
     await choose(page, 'Remove…');
   }),
   'git-dialog-rename': refsTab('', async (page) => {
@@ -3058,7 +3062,7 @@ export const scenes = {
     await press(page, 'ArrowRight');
     same('into its list', await page.evaluate(() => document.activeElement?.getAttribute('role')), 'listbox');
     await page.keyboard.type('tag');
-    same('typing filters', await page.getByPlaceholder('Filter').inputValue(), 'tag');
+    same('typing filters', await page.getByPlaceholder('Find a branch').inputValue(), 'tag');
     // Esc clears the filter, then closes Filters; the focus goes back to the graph.
     await press(page, 'Escape', 'Escape');
     same('the refs closed', await page.locator('[data-git-refs-pop]').count(), 0);
