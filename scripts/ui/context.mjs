@@ -23,7 +23,7 @@ const PANEL = {
 const DETAIL = {
   'a detail': {
     at: '[data-panel="context"] [data-detail]',
-    pad: '11px 8px 12px 34px',
+    pad: '12px 8px 12px 34px',
   },
   'a button of a detail': {
     at: '[data-panel="context"] [data-detail] [data-server-action]',
@@ -45,11 +45,11 @@ const USAGE = {
 /** The home with what needs the user: a line of Needs you too. */
 const HOME = {
   ...USAGE,
-  'a line of Needs you': { at: '[data-panel="context"] [data-attention]', h: 38, pad: '0px 8px' },
+  'a line of Needs you': { at: '[data-panel="context"] [data-attention]', h: 36, pad: '0px 8px' },
 };
 const LOG = {
   'the filter': { at: '[data-log-filter] [role="radiogroup"]', h: 22 },
-  'a log row': { at: '[data-log-row]', pad: '7px 8px' },
+  'a log row': { at: '[data-log-row]', pad: '8px 8px' },
   Copy: { at: '[data-log-copy]', h: 26 },
 };
 

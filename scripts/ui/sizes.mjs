@@ -17,9 +17,9 @@ export const PRIMITIVE_SIZES = {
   'button-sm': { h: 26, radius: 8, pad: '0px 10px' },
   'button-strip': { h: 30, radius: 8, pad: '0px 10px' },
   'button-chip': { h: 30, radius: 8 },
-  // A pill that starts with a round mark, 4 px from its edge (under glass it has no border: its
-  // padding takes the pixel).
-  'button-pill': { h: 26, radius: 13, pad: '0px 11px 0px 4px' },
+  // A pill that starts with a round mark, 4 px from its edge; its words end 10 from its other, as a
+  // small button's.
+  'button-pill': { h: 26, radius: 13, pad: '0px 10px 0px 4px' },
   'icon-xs': { w: 20, h: 20, radius: 6 },
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 8 },
@@ -142,14 +142,14 @@ export const DRAWN_SIZES = {
   'drawn-chat-menu': { w: 30, h: 30 },
   'drawn-panel-button': { w: 30, h: 30 },
   'drawn-stop-all': { w: 64.6, h: 26, text: true },
-  'drawn-project': { w: 84, h: 30, text: true },
+  'drawn-project': { w: 86, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
   // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
   // Ultracode, the mode, Bypass.
-  'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
-  'drawn-model-ultracode': { w: 226.5, h: 28, radius: 8, text: true },
-  'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
-  'drawn-bypass': { w: 96.7, h: 28, radius: 8, text: true },
+  'drawn-model': { w: 145.8, h: 28, radius: 8, text: true },
+  'drawn-model-ultracode': { w: 225.5, h: 28, radius: 8, text: true },
+  'drawn-mode': { w: 83.8, h: 28, radius: 8, text: true },
+  'drawn-bypass': { w: 95.7, h: 28, radius: 8, text: true },
   // In the card's corner, 8 px into its 16.
   'drawn-stop': { w: 32, h: 32, radius: 8 },
   'drawn-send': { w: 32, h: 32, radius: 8 },
@@ -170,15 +170,15 @@ export const DRAWN_SIZES = {
   'drawn-switch-on': { w: 34, h: 20 },
   'drawn-select': { w: 87.8, h: 26, text: true },
   'drawn-select-font': { w: 105, h: 26, text: true },
-  'drawn-segmented': { w: 176.2, h: 30, text: true },
-  'drawn-segmented-two': { w: 127.1, h: 30, text: true },
+  'drawn-segmented': { w: 170.2, h: 30, text: true },
+  'drawn-segmented-two': { w: 123.1, h: 30, text: true },
   // A picture tile is 10 px round its picture and name; a tile of words 12 over and under them.
   'drawn-themes': { h: 140, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-tiles': { w: 193, h: 44, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
   // A host's logo and its name, as high as any tile of an icon.
   'drawn-hosts': { w: 233, h: 44, inner: '[role="radio"]', radius: 8, lines: true },
-  'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
+  'drawn-chips': { w: 147, h: 22, text: true, edges: 6 },
   // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
   // its remote. HEAD's branch is in bold, with a check before its name.
   'drawn-ref-head': { w: 76.9, h: 20, text: true },
@@ -202,7 +202,7 @@ export const ROW_SIZES = {
   'a folding card’s label': { at: '[data-measure="fold"] > :first-child', h: 26 },
   // A card's rows: their words 14 px in (under glass the card has no border: the padding takes the
   // pixel), 10 past a mark; a name's line of 20 over a second of 18; one line 36 high.
-  'row-two': { h: 56, lines: true, pad: '9px 14px' },
+  'row-two': { h: 56, lines: true, pad: '8px 14px' },
   'row-one': { h: 36, pad: '8px 14px' },
   'row-compact': { h: 36, pad: '0px 14px' },
   kid: { h: 36, pad: '0px 14px 0px 40px' },
@@ -214,7 +214,7 @@ export const ROW_SIZES = {
   'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 66 },
   // Its corner runs to 3 px before the child's mark (TreeLines).
   'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 18, x: 47 },
-  detail: { pad: '11px 13px 12px' },
+  detail: { pad: '12px 13px' },
   'file-row': { h: 36, pad: '0px 4px 0px 0px' },
   'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 14 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
@@ -227,16 +227,16 @@ export const ROW_SIZES = {
   'kv-row': { h: 36, pad: '0px 13px' },
   'kv-row-settings': { h: 40, pad: '0px 14px' },
   'bar-row': { h: 36, pad: '0px 13px' },
-  'log-row': { pad: '7px 13px' },
-  'state-row': { h: 38, pad: '0px 13px' },
-  // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines, 9 px round
-  // its lines of 20 and 18. Its words 14 in; the last control at its end 8 from its edge, as far as
+  'log-row': { pad: '8px 13px' },
+  'state-row': { h: 36, pad: '0px 13px' },
+  // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines 56 (57),
+  // its lines of 20 and 18 in its middle. Its words 14 in; the last control at its end 8 from its edge, as far as
   // from the row's top and foot, a switch 10.
-  setting: { h: 40, lines: true, pad: '5px 10px 5px 14px' },
-  'setting-select': { h: 41, pad: '5px 8px 5px 14px' },
-  'setting-two': { h: 57, lines: true, pad: '9px 10px 9px 14px' },
-  'setting-icon': { h: 41, pad: '5px 8px 5px 14px' },
-  'add-row': { h: 41, lines: true, pad: '5px 14px' },
+  setting: { h: 40, lines: true, pad: '4px 10px 4px 14px' },
+  'setting-select': { h: 41, pad: '4px 8px 4px 14px' },
+  'setting-two': { h: 57, lines: true, pad: '8px 10px 8px 14px' },
+  'setting-icon': { h: 41, pad: '4px 8px 4px 14px' },
+  'add-row': { h: 41, lines: true, pad: '4px 14px' },
   // What ends it ends 8 px in, where the side bar's marks and counts end.
   nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
@@ -247,7 +247,7 @@ export const ROW_SIZES = {
   'master-menu-add': { w: 244, h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   tree: { h: 28, pad: '0px 8px' },
   // Its last ghost in the pane's corner, 6 px from its end as from its top and foot.
-  header: { h: 44, pad: '0px 6px 0px 22px' },
+  header: { h: 44, pad: '0px 6px 0px 20px' },
   tabs: { h: 41, pad: '0px 6px' },
   // A tab of the window's strip, as the gallery's rows on glass draw it.
   tab: { h: 32, radius: 8 },
@@ -262,9 +262,10 @@ export const ROW_SIZES = {
   notice: { radius: 8, pad: '12px 12px 12px 14px' },
   'notice-narrow': { radius: 8, pad: '12px 12px 12px 14px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
-  // A toast's cross 4 px into its 10.
-  'notice-card': { radius: 10, pad: '9px 4px 9px 14px' },
-  'status-card': { radius: 14, pad: '13px 11px 13px 14px' },
+  // A toast's cross 4 px into its 10; a toast's and a status card's words 12 from their top and foot,
+  // a notice's.
+  'notice-card': { radius: 10, pad: '12px 4px 12px 14px' },
+  'status-card': { radius: 14, pad: '12px 12px 12px 14px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   // Its words 18 px in, on the composer's.
   decision: { radius: 14, pad: '18px' },

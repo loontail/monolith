@@ -72,17 +72,17 @@ const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
   'the head’s first group': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
-// The refs in the head's Filters: one panel 440 wide and 10 round, 4 px of padding under glass; its
-// find line across its top, 40 high, its + 26 square and 6 round; under it the groups' rail 148 wide,
-// each group a menu's row, 32 high and 6 round, 4 px in, and 10 px apart from it the chosen group's
-// list, its rows as high and round.
+// The refs in the head's Filters: one panel 440 wide and 14 round, its rows 8 px in, as every menu's;
+// its find line across its top from rim to rim, 40 high, its + 26 square and 6 round; under it the
+// groups' rail 148 wide, each group a menu's row, 30 high and 6 round, 8 px in, and 10 px apart from
+// it the chosen group's list, its rows as high and round.
 const REFS = {
-  'the panel': { at: '[data-git-refs-pop]', w: 440, radius: 10, pad: '4px' },
-  'the find line': { at: '[data-git-refs-head]', h: 40 },
+  'the panel': { at: '[data-git-refs-pop]', w: 440, radius: 14, pad: '8px' },
+  'the find line': { at: '[data-git-refs-head]', h: 40, of: '[data-git-refs-pop]', x: 1, right: 1 },
   'the +': { at: '[data-git-refs-create]', w: 26, h: 26, radius: 6 },
-  'a group': { at: '[data-git-refs-group="local"]', w: 148, h: 32, radius: 6, of: '[data-git-refs-pop]', x: 4 },
-  'the list': { at: '[data-git-refs-side]', w: 274, pad: '0px' },
-  'git-ref': { w: 274, h: 32, radius: 6 },
+  'a group': { at: '[data-git-refs-group="local"]', w: 148, h: 30, radius: 6, of: '[data-git-refs-pop]', x: 8 },
+  'the list': { at: '[data-git-refs-side]', w: 266, pad: '0px' },
+  'git-ref': { w: 266, h: 30, radius: 6 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
