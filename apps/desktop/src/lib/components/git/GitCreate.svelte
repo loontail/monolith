@@ -43,7 +43,7 @@
 </script>
 
 <div
-  class="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-[60px] text-center"
+  class="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-state-lift text-center"
   role="status"
   data-state-view="empty"
   data-git-state="none"
@@ -52,7 +52,7 @@
   <div class="max-w-full text-dialog wrap-anywhere">
     {t('git.create.title', { project: name })}
   </div>
-  <div class="max-w-[460px] text-muted wrap-anywhere">
+  <div class="max-w-state text-muted wrap-anywhere">
     {before}<span class="font-mono text-label">{path}</span>{after}
   </div>
   <div class="flex flex-wrap items-center justify-center gap-2">
@@ -68,11 +68,11 @@
     <Button onclick={() => gitDialogs.open({ kind: 'clone', projectId })}>{t('git.state.clone')}</Button>
   </div>
   <div
-    class="mt-1.5 grid w-[540px] max-w-full rounded-md border border-line text-left surface-card [--field:var(--ground)]"
+    class="mt-1.5 grid w-state max-w-full rounded-md border border-line text-left surface-card [--field:var(--ground)]"
     data-git-create-how
   >
     <Pressable
-      class="flex h-[38px] items-center gap-2 rounded-md px-3 text-row text-muted over:text-fg"
+      class="flex h-row-card items-center gap-2 rounded-md px-3 text-row text-muted over:text-fg"
       aria-expanded={open}
       aria-controls={open ? `${id}-how` : undefined}
       onclick={() => (open = !open)}
@@ -82,11 +82,13 @@
     </Pressable>
     {#if open}
       <div id="{id}-how" class="flex min-h-11 items-center gap-2.5 border-t border-line px-3 py-1.5 text-row">
-        <label for="{id}-branch" class="w-[150px] shrink-0 text-muted">{t('git.create.firstBranch')}</label>
+        <label for="{id}-branch" class="w-form-label shrink-0 text-muted">
+          {t('git.create.firstBranch')}
+        </label>
         <Input
           id="{id}-branch"
           size="xs"
-          class="w-[120px] shrink-0"
+          class="w-field-sm shrink-0"
           bind:value={() => branch, (text) => ((branch = text), (typed = true))}
           placeholder={first?.name ?? 'main'}
           invalid={wrong}

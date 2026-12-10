@@ -223,7 +223,10 @@
     <CardList label={t('settings.about.problems')} density="settings" data-settings-group="problems">
       {#each wrong as problem (problem.id)}
         <!-- The whole text: the row is there to be read. -->
-        <div class="flex items-center gap-[13px] px-3.5 py-[11px]" data-problem={problem.id}>
+        <div
+          class="flex min-h-row-setting items-center gap-3 px-card py-2.5 [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]"
+          data-problem={problem.id}
+        >
           <span class="min-w-0 flex-1 wrap-anywhere select-text">{t(problem.key, problem.params)}</span>
           <ProblemAction action={problem.action} size="sm" variant="ghost" />
         </div>

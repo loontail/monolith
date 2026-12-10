@@ -12,6 +12,7 @@
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, letterOf } from '$lib/git/changes';
   import { treeLines, type TreeLine } from '$lib/git/fileTree';
+  import { FILE_ROW } from './FileList.svelte';
 
   interface Props {
     label: string;
@@ -36,7 +37,7 @@
   const plates = sectioned();
   const ROW = 28;
   /** It shows at least as much as seven rows of the list (`FileList`), px, or all of it where less. */
-  const LEAST = 7 * 38;
+  const LEAST = 7 * FILE_ROW;
   /** More rows than these are drawn as they are seen. */
   const WHOLE = 200;
   const OVER = 8;
@@ -176,5 +177,5 @@
       {/each}
     </div>
   </div>
-  {#if more}<div class="px-[var(--row-x,13px)] py-2 text-label text-muted">{more}</div>{/if}
+  {#if more}<div class="px-[var(--row-x,var(--space-card-in))] py-2 text-label text-muted">{more}</div>{/if}
 </CardList>

@@ -130,7 +130,7 @@
   {#if tab.state === 'exited'}
     <div
       bind:this={bar}
-      class="flex h-[34px] shrink-0 items-center border-t border-line px-4"
+      class="flex h-row-card shrink-0 items-center border-t border-line px-4"
       data-terminal-end
     >
       <EmptyState
@@ -148,7 +148,7 @@
   {:else if tab.state === 'failed'}
     <div
       bind:this={bar}
-      class="flex h-[34px] shrink-0 items-center border-t border-line px-4"
+      class="flex h-row-card shrink-0 items-center border-t border-line px-4"
       data-terminal-end
     >
       <ErrorState

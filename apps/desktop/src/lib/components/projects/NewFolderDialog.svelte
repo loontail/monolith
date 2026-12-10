@@ -82,7 +82,7 @@
   onclose={close}
   data-new-folder
 >
-  <form id={form} class="grid gap-3.5" onsubmit={create}>
+  <form id={form} class="grid gap-stack" onsubmit={create}>
     <Field label={t('project.new.name')} error={problem}>
       {#snippet children({ id, describedby, invalid })}
         <Input

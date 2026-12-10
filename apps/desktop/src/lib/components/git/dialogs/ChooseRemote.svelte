@@ -6,6 +6,7 @@
   import { Cloud } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     open: boolean;
@@ -49,14 +50,14 @@
       }
     }
   >
-    <Popover.Content width={240} {anchor} align="center" label={t('git.dialog.chooseRemote')}>
+    <Popover.Content width={POP_WIDTH.sm} {anchor} align="center" label={t('git.dialog.chooseRemote')}>
       <Popover.Head title={t('git.dialog.chooseRemote')} />
       {@render list()}
     </Popover.Content>
   </Popover.Root>
 {:else}
   <Dialog {open} title={t('git.dialog.chooseRemote')} size="lg" {onclose}>
-    <div class="flex min-h-0 flex-col rounded-md border border-line p-1">{@render list()}</div>
+    <div class="flex min-h-0 flex-col rounded-lg border border-line p-inset">{@render list()}</div>
     {#snippet actions()}
       <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
     {/snippet}

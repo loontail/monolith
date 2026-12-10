@@ -1,6 +1,9 @@
 <script lang="ts" module>
-  /** The message's height, px: it grows with what is typed from the least to the most. */
-  export const MESSAGE = { min: 70, max: 218 } as const;
+  /**
+   * The message's height, px: it grows with what is typed from the least to the most. With 12 over
+   * and under it its box is 92 at the least (`min-h-message`) and 240 at the most.
+   */
+  export const MESSAGE = { min: 68, max: 216 } as const;
 </script>
 
 <script lang="ts">
@@ -164,11 +167,7 @@
      too. -->
 <CardList label={t('git.commit.label')} section={false}>
   <!-- The box's own padding is the text's: a press anywhere in the cell is one in the box. -->
-  <label
-    class="block min-h-[92px] cursor-text px-3.5 py-[11px]"
-    data-measure="git-message"
-    {@attach keepsClear}
-  >
+  <label class="block min-h-message cursor-text px-3.5 py-3" data-measure="git-message" {@attach keepsClear}>
     <span class="sr-only">{t('git.commit.message')}</span>
     {#if given === null}
       <Textarea
@@ -185,7 +184,10 @@
       <Textarea value={given} bare readonly minHeight={MESSAGE.min} maxHeight={most} data-git-message />
     {/if}
   </label>
-  <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
+  <div
+    bind:this={foot}
+    class="flex min-h-[calc(var(--space-row-card)+1px)] items-center gap-1 py-1 pr-card-in pl-1"
+  >
     <span class="flex min-w-0 flex-1"><IdentityPicker {repo} anchor={card} /></span>
   </div>
 </CardList>

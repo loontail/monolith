@@ -30,6 +30,7 @@
   import { plainTitle } from '$lib/layout/title';
   import { projectEditor } from '$lib/projects/editor';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
+  import { POP_WIDTH } from '$lib/sizes';
   import { accounts, app, browser, projectMeta, projects, sessions } from '$lib/stores';
   import AccountMark from '../accounts/AccountMark.svelte';
   import AccountMenu from '../accounts/AccountMenu.svelte';
@@ -113,7 +114,7 @@
 
 {#snippet accountChip(props: Record<string, unknown>)}
   {#if account}
-    <Button {...props} variant="select" size="sm" chevron class="max-w-[220px] shrink-0" data-added-account>
+    <Button {...props} variant="select" size="sm" chevron class="max-w-pick shrink-0" data-added-account>
       <span class="flex min-w-0 items-center gap-2">
         <AccountMark {account} size={18} />
         <CutText text={visibleText(account.profile.label)} />
@@ -132,7 +133,7 @@
   data-added-project
 >
   {#if project && look}
-    <form id={form} class="grid gap-3.5" onsubmit={done}>
+    <form id={form} class="grid gap-stack" onsubmit={done}>
       <div class="flex min-w-0 items-end gap-3">
         <MarkEdit
           label={t('project.look.changeOf', { name: plainTitle(project.name) })}
@@ -200,7 +201,7 @@
                     variant="select"
                     size="sm"
                     chevron
-                    class="max-w-[220px] shrink-0"
+                    class="max-w-pick shrink-0"
                     data-added-browser={currentBrowser?.id ?? LAST}
                   >
                     <span class="flex min-w-0 items-center gap-2">
@@ -219,7 +220,7 @@
                   </Button>
                 {/snippet}
               </Menu.Trigger>
-              <Menu.Content width={230} align="end" label={t('project.added.browser')}>
+              <Menu.Content width={POP_WIDTH.sm} align="end" label={t('project.added.browser')}>
                 <Menu.Picks value={currentBrowser?.id ?? LAST} label={t('project.added.browser')}>
                   <Menu.Pick value={LAST} onselect={() => void pickBrowser(null)}>
                     {t('settings.projects.browser.lastUsed')}

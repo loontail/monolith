@@ -20,7 +20,7 @@ describe('a group of rows in a body of sections', () => {
     const [head, card] = [...section.children];
     expect(head?.textContent).toContain('Not staged');
     expect(head?.querySelector('[data-head-action]')).not.toBeNull();
-    expect(head?.className).toContain('h-[30px]');
+    expect(head?.className).toContain('h-row');
     expect(card?.hasAttribute('data-card')).toBe(true);
     expect(card?.className).toContain('mt-0.5');
     expect(card?.className.split(' ')).not.toContain('border');

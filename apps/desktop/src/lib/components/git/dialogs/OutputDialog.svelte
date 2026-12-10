@@ -48,7 +48,7 @@
     <p class="text-muted">{t('git.dialog.outputGone')}</p>
   {:else}
     <pre
-      class="max-h-[60vh] overflow-auto rounded-md border border-line surface-ground px-[13px] py-2.5 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text"
+      class="max-h-[60vh] overflow-auto rounded-md border border-line surface-ground px-card-in py-2.5 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text"
       data-git-output><VisibleText {text} /></pre>
   {/if}
   {#snippet aside()}

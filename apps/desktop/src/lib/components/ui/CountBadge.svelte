@@ -13,7 +13,7 @@
     aria-label={label}
     {...rest}
     class={cn(
-      'count inline-block h-[18px] min-w-5 shrink-0 bg-attention-fill px-1.5 text-center text-caption leading-[18px] font-semibold text-on-attention tabular-nums glass-bead',
+      'count inline-block h-[18px] min-w-5 shrink-0 bg-attention-fill px-1.5 text-center text-caption leading-line font-semibold text-on-attention tabular-nums glass-bead',
       className,
     )}
   >

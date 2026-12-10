@@ -32,7 +32,7 @@
       {#if docs.length > 1}
         <CardList>
           {#each docs as doc (doc.key)}
-            <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
+            <div class="flex min-h-row-card min-w-0 items-center gap-icon px-3 py-1.5 text-row">
               <FileTypeIcon name={doc.name} />
               <span class="min-w-0 flex-1 wrap-anywhere">{plainTitle(doc.name)}</span>
             </div>

@@ -358,13 +358,13 @@
   >
     <div class="mb-1.5 flex gap-1.5" aria-hidden="true">
       {#each ['github', 'gitlab'] as const as host (host)}
-        <span class="grid size-[26px] place-items-center rounded-sm bg-selected">
+        <span class="grid size-control-sm place-items-center rounded-sm bg-selected">
           <HostLogo kind={host} size={16} />
         </span>
       {/each}
     </div>
     <p class="font-semibold">{t(`project.clone.${kind}.title`, { profile: label })}</p>
-    <p class="max-w-[400px] text-row text-muted">{t(`project.clone.${kind}.text`, { profile: label })}</p>
+    <p class="max-w-state text-row text-muted">{t(`project.clone.${kind}.text`, { profile: label })}</p>
     <div class="mt-2 flex flex-wrap justify-center gap-2.5">
       <Button
         variant="outline"
@@ -391,7 +391,7 @@
   onclose={() => void cancel()}
   data-clone-project
 >
-  <form bind:this={formEl} id={form} class="grid gap-3.5" onsubmit={clone}>
+  <form bind:this={formEl} id={form} class="grid gap-stack" onsubmit={clone}>
     <div class="flex min-w-0 items-center gap-2.5" data-clone-head>
       <Segmented
         value={tab}
@@ -414,7 +414,7 @@
     </div>
 
     {#if tab === 'list'}
-      <div class="flex h-[290px] min-w-0 flex-col gap-2.5" inert={locked} data-clone-list>
+      <div class="flex h-pane min-w-0 flex-col gap-2.5" inert={locked} data-clone-list>
         {#if nothing}
           {@render empty(nothing)}
         {:else}
@@ -517,7 +517,7 @@
         {:else if folder !== '' && nameProblem !== null}
           <p class="text-label text-error">{nameProblem}</p>
         {:else if into}
-          <p class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-clone-into>
+          <p class="flex min-w-0 items-center gap-1 text-caption text-faint" data-clone-into>
             <CornerDownRight size={12} class="shrink-0" />
             <!-- A path keeps its end, where the folder's name is. -->
             {#if there && 'kind' in there && there.kind === 'empty'}
@@ -540,7 +540,7 @@
       {#if progress.percent !== null}
         <ProgressBar value={progress.percent} width="full" label={phase} />
       {:else}
-        <span class="h-[5px]" aria-hidden="true"></span>
+        <span class="h-meter" aria-hidden="true"></span>
       {/if}
     </div>
   {:else if refused}

@@ -685,12 +685,12 @@ describe('what floats over a scroller', () => {
     // A pane whose own head stands over its scroller gives the scroller its height (`--head-room`);
     // a pane inside it (the Files panel's) measures its own.
     expect(theme).toMatch(
-      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: 44px;/u,
+      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: var\(--space-bar\);/u,
     );
     // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
     // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.
     const body = file('ui/PanelBody.svelte');
-    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+14px\)\]/u);
+    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+--spacing\(3\.5\)\)\]/u);
     expect(body).toMatch(/scroll-pt-\(--head-room\)/u);
     const registry = readFileSync(join(src, 'lib', 'components', 'shell', 'registry.ts'), 'utf8');
     for (const id of ['agents', 'context']) {
@@ -711,8 +711,8 @@ describe('what floats over a scroller', () => {
       /absolute inset-x-0 bottom-0 z-sticky"\s+bind:offsetHeight=\{dockHeight\}/u,
     );
     const transcript = file('chat/Transcript.svelte');
-    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
-    expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+var\(--space-panel\)\)\]/u);
+    expect(transcript).toMatch(/ pb-\[calc\(var\(--dock-room,0px\)\+var\(--space-panel\)\)\]/u);
     expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
     // Git's tools are the graph's head in its island's flow: nothing floats over the graph's rows,
     // which keep nothing free over the first one.

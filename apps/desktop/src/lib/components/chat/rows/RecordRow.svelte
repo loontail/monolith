@@ -26,7 +26,7 @@
 {#snippet answers(rows: readonly { question: string; answer: string | null }[])}
   <CardList>
     {#each rows as row, i (i)}
-      <div class="grid gap-0.5 px-[13px] py-[9px] select-text" data-record-answer>
+      <div class="grid gap-0.5 px-card-in py-card-y select-text" data-record-answer>
         <span class="text-label wrap-anywhere text-muted"><VisibleText text={row.question} /></span>
         {#if row.answer === null}
           <span class="text-muted">{t('record.skipped')}</span>
@@ -39,7 +39,7 @@
 {/snippet}
 
 {#snippet line(Icon: typeof Check, text: string, title = '')}
-  <p class="flex min-h-[26px] items-center gap-[9px] text-muted">
+  <p class="flex min-h-control-sm items-center gap-icon text-muted">
     <Icon size={16} class="shrink-0" />
     <span class="shrink-0">{text}</span>
     {#if title}<VisibleCut text={title} class="text-faint" />{/if}
@@ -52,7 +52,7 @@
   {:else if record.kind === 'plan'}
     {#if record.approved}
       <Pressable
-        class="flex min-h-[26px] w-full items-center gap-[9px] rounded-sm text-left text-muted over:text-fg"
+        class="flex min-h-control-sm w-full items-center gap-icon rounded-sm text-left text-muted over:text-fg"
         onclick={openPlan}
       >
         <ClipboardList size={16} class="shrink-0" />
@@ -68,7 +68,7 @@
       {/if}
     {/if}
   {:else if record.kind === 'elicitation' && record.outcome === 'waiting'}
-    <p class="flex min-h-[26px] items-center gap-[9px] text-muted" data-record-waiting>
+    <p class="flex min-h-control-sm items-center gap-icon text-muted" data-record-waiting>
       <span class="grid w-4 shrink-0 place-items-center"><Spinner /></span>
       <span>{t('record.elicitation.waiting', { server: record.server })}</span>
     </p>

@@ -349,7 +349,7 @@
   <!-- It fades in as a whole; another state is another card, so that a failure is told. -->
   <div
     class={cn(
-      'absolute right-3.5 bottom-3.5 z-float w-80 max-w-[calc(100%-28px)] animate-in fade-in-0',
+      'absolute right-3.5 bottom-3.5 z-float w-notice max-w-[calc(100%-2*--spacing(3.5))] animate-in fade-in-0',
       leaving && 'animate-out fade-out-0 fill-mode-forwards',
       className,
     )}

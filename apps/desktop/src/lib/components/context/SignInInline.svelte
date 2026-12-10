@@ -60,7 +60,7 @@
 </script>
 
 {#if signIn && (signIn.phase === 'starting' || signIn.phase === 'browser')}
-  <div class="flex min-h-[26px] items-center gap-2" role="status" data-sign-in={signIn.phase}>
+  <div class="flex min-h-control-sm items-center gap-2" role="status" data-sign-in={signIn.phase}>
     {#if signIn.phase === 'starting'}
       <Spinner />
       <span class="text-muted">{t('ctx.signIn.opening')}</span>
@@ -102,7 +102,7 @@
   data-sign-in-dialog
 >
   {#if source}
-    <div class="flex h-[360px] min-h-0 flex-col">
+    <div class="flex h-console min-h-0 flex-col">
       {#await loadTerminal() then { default: Terminal }}
         <Terminal
           {source}

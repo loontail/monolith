@@ -157,7 +157,6 @@
       placeholder={t('find.placeholder')}
       lead={14}
       inset={10}
-      gap={9}
       invalid={error?.kind === 'pattern' || error?.kind === 'multiline'}
       aria-describedby={error?.kind === 'pattern' || error?.kind === 'multiline' ? `${id}-error` : undefined}
       toggles={open ? toggles : undefined}
@@ -177,7 +176,7 @@
   {/if}
 
   {#if open}
-    <div class="flex h-[30px] items-center gap-1.5" data-find-chips>
+    <div class="flex h-row items-center gap-1.5" data-find-chips>
       <ChipToggle
         label={t('find.replace')}
         pressed={s.showReplace}
@@ -278,7 +277,7 @@
       {#if error?.kind === 'exclude'}
         <p class="px-1 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
       {/if}
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
+      <div class="flex min-h-row items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
         <span id="{id}-ignored">{t('find.ignored')}</span>
         <Switch
           labelledby="{id}-ignored"
@@ -289,7 +288,7 @@
           }}
         />
       </div>
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
+      <div class="flex min-h-row items-center justify-between gap-3 pr-1 pl-1.5 text-row text-fg">
         <span id="{id}-open">{t('find.openOnly')}</span>
         <Switch
           labelledby="{id}-open"

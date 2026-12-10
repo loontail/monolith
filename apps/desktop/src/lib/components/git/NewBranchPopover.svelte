@@ -15,6 +15,7 @@
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import NewBranchStart, { type BranchStart } from './NewBranchStart.svelte';
 
@@ -111,7 +112,7 @@
 
 <Popover.Root bind:open>
   <Popover.Content
-    width={320}
+    width={POP_WIDTH.md}
     pad="info"
     {anchor}
     {align}
@@ -137,7 +138,7 @@
         {/if}
       </div>
       <div class="flex items-center gap-2.5">
-        <span class="w-[34px] shrink-0 text-label text-muted" aria-hidden="true">
+        <span class="w-9 shrink-0 text-label text-muted" aria-hidden="true">
           {t('git.newBranch.from')}
         </span>
         <Button

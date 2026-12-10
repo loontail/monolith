@@ -93,7 +93,7 @@
       <span class="text-muted">
         {dialog.host ? t('browser.dialog.says', { host: dialog.host }) : t('browser.dialog.fileSays')}
       </span>
-      <span class="max-h-[120px] min-w-0 overflow-y-auto whitespace-pre-wrap select-text" data-page-words>
+      <span class="max-h-ask min-w-0 overflow-y-auto whitespace-pre-wrap select-text" data-page-words>
         {dialog.message}
       </span>
     {/if}
@@ -102,7 +102,7 @@
         <Input
           bind:value={reply}
           size="sm"
-          class="max-w-[360px] min-w-[160px] flex-1"
+          class="max-w-field min-w-field-sm flex-1"
           aria-label={t('browser.dialog.input')}
           onkeydown={(e) => {
             if (e.key === 'Enter') yes(gate, e, reply);

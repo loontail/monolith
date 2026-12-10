@@ -3,11 +3,11 @@
 // the strip a texture, each sign an instance), else with the canvas's 2D drawing, one stamp a sign.
 // A lost GPU context draws nothing until it is restored, then everything is made again.
 
+import { fontOf } from '$lib/typography';
 import { CELL, SIGNS, type Field } from './glyphs';
 
-const FONT_PX = 12.5;
-export const FAMILY = '"Geist Mono Variable", ui-monospace, monospace';
-export const FONT = `${FONT_PX}px ${FAMILY}`;
+/** The signs' font: code's, at the text size on screen, `dpr` times larger. */
+export const signsFont = (dpr = 1): string => fontOf('code', { scale: dpr });
 
 export interface Painter {
   /** The canvas's size, device px, and the density the signs are cut at. */
@@ -45,7 +45,7 @@ function cut(dpr: number, colour: string): { strip: HTMLCanvasElement; w: number
   strip.height = h;
   const g = strip.getContext('2d');
   if (!g) return null;
-  g.font = `${FONT_PX * dpr}px ${FAMILY}`;
+  g.font = signsFont(dpr);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = colour;

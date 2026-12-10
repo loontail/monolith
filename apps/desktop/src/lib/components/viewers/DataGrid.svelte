@@ -118,7 +118,7 @@
         {#if c < widths.length}
           <ResizeHandle
             axis="x"
-            class="absolute inset-y-0 -right-[3px]"
+            class="absolute inset-y-0 right-0 translate-x-1/2"
             value={shownWidths[c] ?? 0}
             min={NARROWEST}
             max={WIDEST}

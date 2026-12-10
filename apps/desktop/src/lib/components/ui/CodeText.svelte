@@ -18,7 +18,7 @@
 
 <style>
   .code {
-    font-size: max(12px, 0.9em);
+    font-size: var(--fs-code-span);
   }
   @media (forced-colors: active) {
     .code {

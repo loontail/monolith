@@ -192,7 +192,10 @@
       <!-- The islands' place: a problem's strip over the row, then the view's islands and the right
            panel's. -->
       <div
-        class={cn('content flex min-h-0 min-w-0 flex-1 flex-col mr-2 mb-2', !layout.sideBar && 'ml-2')}
+        class={cn(
+          'content flex min-h-0 min-w-0 flex-1 flex-col mr-frame-gap mb-frame-gap',
+          !layout.sideBar && 'ml-frame-gap',
+        )}
         bind:clientWidth={contentWidth}
         data-measure="content"
       >

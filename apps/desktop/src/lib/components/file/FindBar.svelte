@@ -138,7 +138,7 @@
      and buttons end where Find's field and arrows do. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
 <div
-  class="absolute top-2 right-2 z-sticky grid w-[360px] max-w-[calc(100%-16px)] grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+  class="absolute top-2 right-2 z-sticky grid w-find-bar max-w-[calc(100%-var(--spacing)*4)] grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
   role="search"
   aria-label={t('file.find.label')}
   {onkeydown}
@@ -179,7 +179,7 @@
   </Input>
   <div class="flex min-w-0 items-center gap-0.5">
     <span
-      class="min-w-[44px] grow text-center text-label whitespace-nowrap text-muted tabular-nums"
+      class="min-w-[6ch] grow text-center text-label whitespace-nowrap text-muted tabular-nums"
       role="status"
       data-find-count
     >

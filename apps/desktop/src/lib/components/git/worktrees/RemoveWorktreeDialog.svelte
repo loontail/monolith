@@ -53,7 +53,7 @@
       <CardList>
         {#each rows as row (row.id)}
           <div
-            class={['grid gap-1 px-[13px] py-[9px] text-row', row.state === 'ok' && 'text-muted']}
+            class={['grid gap-1 px-card-in py-card-y text-row', row.state === 'ok' && 'text-muted']}
             data-worktree-check={row.id}
             data-state={row.state}
           >

@@ -23,7 +23,8 @@
   }: NoticeCardProps = $props();
 
   const t = i18n.t;
-  // Over the page, as a menu: its cross stands 4 px into its 10 (under glass, with no border).
+  // Over the page, as a menu: its cross stands 4 px into its 10 (under forced colours past the border's
+  // pixel).
   const RADIUS = 10;
 
   let failed = $derived(tone === 'error');
@@ -33,7 +34,7 @@
   role={failed ? 'alert' : 'status'}
   data-overlay="notice"
   class={cn(
-    'flex min-w-0 items-baseline gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row shadow-float frost glass:pr-1',
+    'flex min-w-0 items-baseline gap-icon rounded-pop border py-box ps-pop pe-1 text-row shadow-float frost',
     ground ? 'surface-ground glass:[--frost:var(--frost-ground)]' : 'surface-card',
     failed ? 'border-line-strong' : 'border-line',
     className,
@@ -47,12 +48,12 @@
   <span class="shrink-0" data-notice-sign>
     <Icon size={16} class={cn('inline', toneText[tone])} />
   </span>
-  <!-- The action's label stands 18 px beside the words while they keep 8rem, else under them in line
+  <!-- The action's label stands 18 px beside the words while they keep 10em, else under them in line
        with theirs (a ghost hung by its padding); words break between themselves, a word only where it
        is longer than the line. -->
-  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[18px]">
+  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4.5">
     <span
-      class="line-clamp-4 min-w-[min(100%,8rem)] flex-[1_1_0] wrap-break-word select-text"
+      class="line-clamp-4 min-w-[min(100%,10em)] flex-[1_1_0] wrap-break-word select-text"
       use:fullText
       data-notice-text
     >
@@ -70,7 +71,7 @@
     icon={X}
     size="sm"
     tip={false}
-    class="-my-[5px] self-start"
+    class="-my-2 self-start"
     onclick={onclose}
   />
 </div>

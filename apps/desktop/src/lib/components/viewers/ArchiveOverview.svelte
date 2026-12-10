@@ -77,7 +77,7 @@
 </script>
 
 <div class="min-h-0 flex-1 overflow-auto focus-inset" {@attach scrollStop} data-archive-overview>
-  <div class="mx-auto grid max-w-[600px] gap-5 px-8 py-8">
+  <div class="mx-auto grid max-w-overview gap-5 px-8 py-8">
     <div class="flex items-center gap-3">
       <FileTypeIcon {name} class="size-6" />
       <div class="grid min-w-0">
@@ -138,7 +138,7 @@
     {#if shownReadme.value}
       {@const shown = shownReadme.value}
       <div class="overflow-hidden rounded-lg border border-line" data-archive-readme>
-        <div class="flex items-center gap-2 border-b border-line px-4 py-2 text-label text-muted">
+        <div class="flex items-center gap-icon border-b border-line px-4 py-2 text-label text-muted">
           <FileTypeIcon name={shown.path} />
           <CutText text={shown.path} at="start" tip />
         </div>

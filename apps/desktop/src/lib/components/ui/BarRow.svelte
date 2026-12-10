@@ -27,7 +27,7 @@
 {#snippet content()}
   <!-- Where it comes from gives way before its name; the row's own tooltip, where it has one, is the
        only one. -->
-  <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
+  <span class="flex min-w-0 flex-1 items-baseline gap-source">
     <CutText text={name} tip={!title} />
     {#if source}<CutText text={source} tip={!title} class="shrink-[999] text-label text-muted" />{/if}
   </span>
@@ -39,7 +39,7 @@
   <Pressable
     inset
     class={cn(
-      'flex min-h-9 w-full min-w-0 items-center gap-3 px-[13px] text-left text-row row-press',
+      'flex min-h-row-card w-full min-w-0 items-center gap-3 px-card-in text-left text-row row-press',
       expanded ? 'band-chosen' : 'row-hover',
       className,
     )}
@@ -53,7 +53,7 @@
   </Pressable>
 {:else}
   <div
-    class={cn('flex min-h-9 min-w-0 items-center gap-3 px-[13px] text-row', className)}
+    class={cn('flex min-h-row-card min-w-0 items-center gap-3 px-card-in text-row', className)}
     {...tipProps({ text: title })}
     {...rest}
   >

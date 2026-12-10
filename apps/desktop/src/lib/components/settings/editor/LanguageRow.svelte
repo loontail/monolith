@@ -73,7 +73,7 @@
   data-measure="language-row"
 >
   {#if progress}
-    <span class="flex items-center gap-[9px]">
+    <span class="flex items-center gap-trail">
       <ProgressBar value={progress.percent} tone="muted" width={120} label={progress.text} />
       <span class="text-label text-muted tabular-nums" role="status">{progress.text}</span>
     </span>

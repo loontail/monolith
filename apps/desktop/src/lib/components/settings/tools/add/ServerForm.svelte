@@ -54,7 +54,7 @@
   <div class="flex min-w-0 items-center gap-2" data-tools-field={row.name}>
     <Input
       size="sm"
-      class="w-[150px]"
+      class="w-field-sm"
       mono
       value={row.name}
       aria-label={t('tools.server.fieldName')}
@@ -160,7 +160,7 @@
     <SettingRow label={t('tools.server.name')}>
       <Input
         size="sm"
-        class="w-[250px]"
+        class="w-field"
         mono
         value={flow.name}
         disabled={editing}
@@ -191,7 +191,7 @@
         <SettingRow label={visibleLine(input.label)} detail={input.description ?? undefined}>
           <Input
             size="sm"
-            class="w-[250px]"
+            class="w-field"
             type={input.secret ? 'password' : 'text'}
             autocomplete={input.secret ? 'new-password' : 'off'}
             spellcheck="false"
@@ -217,7 +217,7 @@
         <SettingRow label={t('tools.server.command')}>
           <Input
             size="sm"
-            class="w-[250px]"
+            class="w-field"
             mono
             spellcheck="false"
             value={flow.form.command}
@@ -235,7 +235,7 @@
           label={t('tools.server.args')}
           detail={flow.form.again.args ? t('tools.server.again') : undefined}
         >
-          <div class="grid w-[250px] gap-1.5">
+          <div class="grid w-field gap-1.5">
             <!-- One empty row more to type the next into. -->
             {#each flow.form.args.at(-1) === '' ? flow.form.args : [...flow.form.args, ''] as arg, i (i)}
               <Input
@@ -256,7 +256,7 @@
         >
           <Input
             size="sm"
-            class="w-[250px]"
+            class="w-field"
             mono
             spellcheck="false"
             value={flow.form.url}

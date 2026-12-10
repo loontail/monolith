@@ -189,14 +189,14 @@
         <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
           <Bar inset="panel" title={t('preview.epub.contents')} />
           <nav
-            class="min-h-0 flex-1 overflow-auto px-2 pb-[72px]"
+            class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
             aria-label={t('preview.epub.contents')}
             {@attach keepsLine}
           >
             {#each book.chapters as item, i (i)}
               <Pressable
                 class={cn(
-                  'flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset row-press',
+                  'flex min-h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset row-press',
                   i === chapter ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
                 )}
                 style="padding-left: {8 + item.depth * 15}px"

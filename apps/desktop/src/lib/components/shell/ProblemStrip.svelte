@@ -22,7 +22,7 @@
   <!-- An island of its own over the row of islands, as wide as the row, 8 px of the frame under it:
        on the islands' tone (in Dusk the card's is too near the frame's to tell its edge); a line
        between two problems. -->
-  <Island class="mb-2 shrink-0" data-problems>
+  <Island class="mb-frame-gap shrink-0" data-problems>
     {#each shown as problem (problem.id)}
       <Strip
         icon={TriangleAlert}

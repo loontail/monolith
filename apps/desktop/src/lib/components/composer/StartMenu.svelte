@@ -15,6 +15,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { pathKey } from '$lib/git/marks';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
@@ -176,7 +177,7 @@
             bind:ref={plate}
             bind:cut
             chevron
-            class="max-w-[240px] min-w-[68px] shrink-[4]"
+            class="max-w-pick min-w-stub shrink-[4]"
             aria-label={says}
             data-chip="start"
             data-measure="start-plate"
@@ -189,7 +190,7 @@
   </Popover.Trigger>
   <!-- Over the composer, as the model's and the mode's menus are, its left at the card's. -->
   <Popover.Content
-    width={320}
+    width={POP_WIDTH.md}
     over={() => pickerBox(plate)}
     side="top"
     align="start"

@@ -44,7 +44,7 @@
     data-tools-sign-in={flow.phase}
   >
     {#if flow.console && flow.phase !== 'ended' && flow.phase !== 'done'}
-      <div class="flex h-[360px] min-h-0 flex-col">
+      <div class="flex h-console min-h-0 flex-col">
         {#await loadTerminal() then { default: Terminal }}
           <Terminal
             source={flow.console}

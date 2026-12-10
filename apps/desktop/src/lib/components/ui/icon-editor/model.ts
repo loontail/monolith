@@ -3,6 +3,7 @@
 
 import type { EmojiTone } from '$lib/emoji';
 import type { MarkGlyph } from '$lib/identity';
+import { SIGN } from '$lib/sizes';
 
 /** A tile of the grid: a sign, or an emoji (its id in the tone shown). */
 export type Tile =
@@ -36,7 +37,7 @@ export type Row =
 
 /** The grid's measures, px: a tile and the gap after it, a head. */
 export const COLUMNS = 9;
-export const TILE = 38;
+export const TILE = SIGN;
 export const GAP = 2;
 export const HEAD = 28;
 

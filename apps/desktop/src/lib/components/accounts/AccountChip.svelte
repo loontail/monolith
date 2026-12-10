@@ -127,7 +127,7 @@
         variant="words"
         chevron={!narrow}
         pill
-        class={['max-w-[280px] shrink', !narrow && 'min-w-0']}
+        class={['max-w-pick-lg shrink', !narrow && 'min-w-0']}
         aria-label={name}
         data-account-chip={draft ? undefined : chat?.session.profileId}
         data-draft-account={draft ? view?.profile.id : undefined}

@@ -457,15 +457,11 @@
     <div class="relative">
       <div
         class={[
-          'grid min-w-0 gap-2.5 px-[17px] glass:px-[18px]',
+          'grid min-w-0 gap-2.5 px-glyph',
           tall ? 'pb-2' : 'pb-1.5',
           // Its files over the text are plates in the card's top corner: as far from its top as
           // from its side, not a line's 13.
-          files.length > 0
-            ? 'pt-[17px] glass:pt-[18px]'
-            : tall
-              ? 'pt-3.5 glass:pt-[15px]'
-              : 'pt-3 glass:pt-[13px]',
+          files.length > 0 ? 'pt-(--space-glyph)' : tall ? 'pt-composer-top-tall' : 'pt-composer-top',
           dragging && 'opacity-0',
         ]}
       >
@@ -473,7 +469,7 @@
       </div>
       {#if dragging}{@render drop()}{/if}
     </div>
-    <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px] nested-2 glass:pl-2" data-composer-row>
+    <div class="flex min-w-0 items-center gap-1 px-2 pb-2 nested-2" data-composer-row>
       <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
         {#snippet children({ open })}
           <IconButton
@@ -495,11 +491,7 @@
   {#if chips || aside}
     <!-- The rail, 6 px under the card: the plates from 8 px in, so their words start on the text's
          line, the context figure ending under Send. It never wraps: the plates give way (width.ts). -->
-    <div
-      class="flex h-7 min-w-0 items-center gap-1 pr-[9px] pl-2 glass:pr-2"
-      data-composer-rail
-      data-measure="composer-rail"
-    >
+    <div class="flex h-7 min-w-0 items-center gap-1 px-2" data-composer-rail data-measure="composer-rail">
       {@render chips?.()}
       <span class="min-w-2 flex-1"></span>
       {@render aside?.()}

@@ -5,23 +5,24 @@
   // `ground`. Its edge is calm (`--edge`); the focus is the border, without an outline: a little
   // brighter where the pointer put it (`--edge-focus`), the ring's colour where the keys did. Under
   // glass it is a plate that lies on its surface, its edge a ring inside it that is its focus as
-  // well (theme.css `glass-field`); its border goes and the padding takes the pixel.
+  // well (theme.css `glass-field`); its border goes. What leads it stands as far from its words as an
+  // icon from a row's.
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. A name renamed in place is an `InlineInput`.
   const look = tv({
     base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-edge-focus keys:has-[input:focus]:border-focus has-[input:disabled]:border-line-strong has-[input:disabled]:disabled-ink',
     variants: {
       size: {
-        md: 'h-8 gap-[9px] rounded-md px-[11px] text-base glass:px-3',
-        sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base glass:px-3 has-data-field-toggle:pr-[3px] glass:has-data-field-toggle:pr-1',
-        xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row glass:px-[9px] has-data-field-toggle:pr-px glass:has-data-field-toggle:pr-0.5',
-        row: 'h-6 gap-1.5 rounded-sm px-2 text-row glass:px-[9px] has-data-field-toggle:pr-px glass:has-data-field-toggle:pr-0.5',
+        md: 'h-control-md gap-icon rounded-md px-3 text-base',
+        sm: 'h-control gap-icon rounded-md px-3 text-base has-data-field-toggle:pr-1',
+        xs: 'h-control-sm gap-1.5 rounded-sm px-2.5 text-row has-data-field-toggle:pr-0.5',
+        row: 'h-6 gap-1.5 rounded-sm px-2.5 text-row has-data-field-toggle:pr-0.5',
       },
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {
         false: 'glass-field',
-        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent forced-colors:border-[Canvas] glass:px-0',
-        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent has-[input:focus]:border-b-edge-focus keys:has-[input:focus]:border-b-focus forced-colors:border-[Canvas] glass:px-0',
+        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
+        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent has-[input:focus]:border-b-edge-focus keys:has-[input:focus]:border-b-focus forced-colors:border-[Canvas]',
       },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {

@@ -44,8 +44,8 @@ describe('a pick list with its own field', () => {
 
   it('draws the line over the row that adds from the panel’s one edge to the other', () => {
     // The row stands under what scrolls, not in it, so its line runs through the panel's padding and
-    // widens nothing that scrolls: it meets the panel's border as a menu's line does (under glass the
-    // inner side of the rim, in the rim's tone).
+    // widens nothing that scrolls: it ends a pixel from the panel's edges as a menu's line does (under
+    // glass the inner side of the rim, in the rim's tone).
     const add = $('[data-pick-add]');
     expect([add.parentElement?.getAttribute('role'), add.closest('[data-pick-scroll]')]).toEqual([
       'listbox',
@@ -53,10 +53,9 @@ describe('a pick list with its own field', () => {
     ]);
     expect([...add.classList]).toEqual(
       expect.arrayContaining([
-        'before:-inset-x-1.5',
+        'before:-inset-x-[calc(var(--space-inset)-1px)]',
         'before:h-px',
         'before:bg-line',
-        'glass:before:-inset-x-[3px]',
         'glass:before:bg-rim',
       ]),
     );

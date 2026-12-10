@@ -86,7 +86,7 @@
           role="listitem"
           aria-level={item.level + 1}
         >
-          <span class="shrink-0 text-faint tabular-nums" style:min-width="16px">{item.marker || '•'}</span>
+          <span class="min-w-4 shrink-0 text-faint tabular-nums">{item.marker || '•'}</span>
           <span class="min-w-0">{@render runs(item.runs)}</span>
         </div>
       {/each}

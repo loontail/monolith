@@ -135,19 +135,19 @@
       <!-- Not a tab stop: the focus comes here only from "Show all", to the first row it showed. -->
       <div
         tabindex="-1"
-        class="flex min-h-7 min-w-0 items-center gap-2.5 border-b border-line focus-inset"
+        class="flex min-h-row-tree min-w-0 items-center gap-2.5 border-b border-line focus-inset"
         data-tool={tool.name}
       >
         <CutText text={tool.name} tip class="mono flex-1" />
         <span class={tool.writes ? 'text-attention' : 'text-muted'}>
           {tool.writes ? t('ctx.tool.writes') : t('ctx.tool.reads')}
         </span>
-        <span class="w-16 shrink-0 text-right text-muted tabular-nums">{tool.calls}</span>
+        <span class="w-[8ch] shrink-0 text-right text-muted tabular-nums">{tool.calls}</span>
       </div>
     {/each}
     {#if tools.length > TOOLS_SHOWN && !allTools}
       <Pressable
-        class="flex min-h-7 w-full items-center border-b border-line text-left text-muted focus-inset hover:text-fg"
+        class="flex min-h-row-tree w-full items-center border-b border-line text-left text-muted focus-inset hover:text-fg"
         onclick={showAllTools}
       >
         {t('ctx.showAll')}

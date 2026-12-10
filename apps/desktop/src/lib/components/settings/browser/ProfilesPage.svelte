@@ -266,7 +266,7 @@
   {@const wrong = failed[profile.id]}
   <div
     class={cn(
-      'group relative flex min-w-0 items-center gap-[13px] px-3.5 py-[11px]',
+      'group relative flex min-h-row-setting min-w-0 items-center gap-3 px-card py-2.5',
       dragged === profile.id && 'bg-hover',
     )}
     aria-busy={going}

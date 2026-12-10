@@ -204,14 +204,14 @@
         <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
           <Bar inset="panel" title={t('viewer.bar.contents')} />
           <nav
-            class="min-h-0 flex-1 overflow-auto px-2 pb-[72px]"
+            class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
             aria-label={t('viewer.bar.contents')}
             data-document-contents
             {@attach keepsLine}
           >
             {#each headings as heading (heading.id)}
               <Pressable
-                class="flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-fg over:bg-hover focus-inset"
+                class="flex min-h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-fg over:bg-hover focus-inset"
                 style="padding-left: {8 + 15 * heading.depth}px"
                 onclick={() => void go(heading)}
               >
@@ -230,7 +230,7 @@
       {:else}
         <div class="min-h-0 min-w-0 flex-1 overflow-auto" bind:this={page}>
           <div
-            class="mx-auto max-w-[860px] px-8 pt-6 pb-[72px] text-base leading-relaxed text-fg select-text"
+            class="mx-auto max-w-doc px-8 pt-6 pb-float-room text-base leading-relaxed text-fg select-text"
           >
             {#each shown as part (part.index)}
               {@const section = doc.sections[part.index]}

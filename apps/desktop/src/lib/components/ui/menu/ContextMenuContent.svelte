@@ -12,7 +12,7 @@
 
   /**
    * `long`: a menu whose rows name two branches, and that can be long: as wide as its longest row
-   * (230 to 400 px) and as tall as 640 px where the window has the room.
+   * (230 to 420 px) and as tall as 640 px where the window has the room.
    */
   let { label, long = false, children }: { label?: string; long?: boolean; children: Snippet } = $props();
 
@@ -33,9 +33,9 @@
       // 60 % of the window, and in a window under 900 px high as much as 540 px where it has the
       // room: the longest menu of a right click (a branch's) stays whole in the smallest window,
       // moved up to fit, instead of hiding its last rows below an edge that does not say so.
-      'max-h-[min(max(60vh,540px),var(--bits-context-menu-content-available-height))] w-[230px] origin-(--bits-context-menu-content-transform-origin)',
+      'max-h-[min(var(--space-menu-tall),var(--bits-context-menu-content-available-height))] w-context origin-(--bits-context-menu-content-transform-origin)',
       long &&
-        'max-h-[min(max(60vh,640px),var(--bits-context-menu-content-available-height))] w-max min-w-[230px] max-w-[400px]',
+        'max-h-[min(var(--space-menu-tallest),var(--bits-context-menu-content-available-height))] w-max min-w-context max-w-menu-lg',
     )}
     data-overlay="menu"
     data-own-esc

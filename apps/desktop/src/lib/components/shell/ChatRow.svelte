@@ -53,18 +53,18 @@
   const MAX_DEPTH = 2;
 
   /**
-   * The title's end under the menu's button and the account (from 50 px before the tile's end, the
-   * button's 20 px 30 px in), never cut again: it fades out over 16 px before them, 4 px clear of the
+   * The title's end under the menu's button and the account (from 52 px before the tile's end, the
+   * button's 20 px 32 px in), never cut again: it fades out over 16 px before them, 4 px clear of the
    * button. The title ends 16 px before the tile's end, or 32 before a status (its 16 px and gaps).
    * A title that ends before the fade starts (`data-over-clear`) stays as sharp as at rest.
    */
   const FADE =
-    'not-data-over-clear:mask-r-from-[calc(100%-54px)] not-data-over-clear:mask-r-to-[calc(100%-38px)]';
+    'not-data-over-clear:mask-r-from-[calc(100%-56px)] not-data-over-clear:mask-r-to-[calc(100%-40px)]';
   const FADE_BEFORE_STATUS =
-    'not-data-over-clear:mask-r-from-[calc(100%-38px)] not-data-over-clear:mask-r-to-[calc(100%-22px)]';
-  /** How far before the title's end the menu's button stands, px: 34, or 18 before a status. */
-  const MENU_PX = 34;
-  const MENU_BEFORE_STATUS_PX = 18;
+    'not-data-over-clear:mask-r-from-[calc(100%-40px)] not-data-over-clear:mask-r-to-[calc(100%-24px)]';
+  /** How far before the title's end the menu's button stands, px: 36, or 20 before a status. */
+  const MENU_PX = 36;
+  const MENU_BEFORE_STATUS_PX = 20;
 
   /**
    * `stop`: the list's one tab stop. `held`: its chat's menu is open (the list's right click).
@@ -125,7 +125,7 @@
    * The tile's room, as a button and while it is renamed: the title where the name of its group starts
    * (18 px into the side bar); 8 px into the pane, its corners the pane's less those 8.
    */
-  const box = 'flex h-[30px] w-full min-w-0 items-center rounded-nested pr-2 pl-2.5 text-left';
+  const box = 'flex h-row w-full min-w-0 items-center rounded-nested ps-row-x pe-row-end text-left';
 
   let menuOpen = $state(false);
   let hover = $state(false);
@@ -278,7 +278,7 @@
              read out at rest too. At rest it is clipped away, not made clear: a clear letter over a
              working chat's spinner would be drawn in a layer of its own, the tiles under it too. -->
         <span
-          class={cn('absolute top-[7px] right-2 flex', !acting && '[clip-path:inset(50%)]')}
+          class={cn('absolute inset-y-0 right-2 flex items-center', !acting && '[clip-path:inset(50%)]')}
           data-chat-account
         >
           <AccountAvatar
@@ -339,7 +339,7 @@
        of the button or its click (the list's right click opens the list's own): a pointer passing
        down a list of many tiles makes none. -->
   {#if acting}
-    <span class="absolute top-[5px] right-[30px] flex" data-chat-actions>
+    <span class="absolute top-1/2 right-8 flex -translate-y-1/2" data-chat-actions>
       {#if armed}
         <Menu.Root kind="action" bind:open={menuOpen}>
           <Menu.Trigger>
@@ -355,7 +355,7 @@
               />
             {/snippet}
           </Menu.Trigger>
-          <Menu.Content align="start" side="right" width={200} label={t('shell.chat.menu')}>
+          <Menu.Content align="start" side="right" label={t('shell.chat.menu')}>
             <ChatItems
               chat={item}
               pinned={row.pinned}

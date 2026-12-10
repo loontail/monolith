@@ -63,7 +63,7 @@
 >
   {#if link}
     <div
-      class="mono max-h-36 min-h-9 overflow-y-auto rounded-md border border-line-strong px-[11px] py-2 wrap-anywhere text-fg select-text"
+      class="mono max-h-details min-h-9 overflow-y-auto rounded-md border border-line-strong px-3 py-2 wrap-anywhere text-fg select-text"
       data-link-address
     >
       {#if plain}<span class="text-attention">http://</span>{link.url.slice(

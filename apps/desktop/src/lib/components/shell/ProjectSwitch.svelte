@@ -32,6 +32,7 @@
   import { plainTitle } from '$lib/layout/title';
   import { oneRepository, whereItLies } from '$lib/projects/folder';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
+  import { POP_WIDTH } from '$lib/sizes';
   import { app, projectMeta, projects } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ProjectItems from './ProjectItems.svelte';
@@ -197,7 +198,7 @@
       <CutText text={problem} tip class="text-caption text-error" />
     </span>
   {:else if branch}
-    <span class="flex min-w-0 items-center gap-[5px] text-caption text-muted" data-project-branch>
+    <span class="flex min-w-0 items-center gap-1 text-caption text-muted" data-project-branch>
       <Branch size={12} class="shrink-0" />
       <CutText text={branch} tip />
     </span>
@@ -210,7 +211,7 @@
 {/snippet}
 {#snippet end()}
   <!-- Trailing items stand 8 apart, closer than the mark's 10 to the lines. -->
-  <span class="flex shrink-0 items-center gap-2">
+  <span class="flex shrink-0 items-center gap-trail">
     <CountBadge value={others} label={othersLabel} data-switch-others />
     <span class="flex shrink-0 text-muted" data-switch-sign>
       <ChevronsUpDown size={16} />
@@ -231,7 +232,7 @@
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
                        field's place. -->
                   <div
-                    class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-nested pr-2 pl-1.5"
+                    class="flex h-10 w-full min-w-0 items-center gap-icon rounded-nested pe-row-end ps-1.5"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
@@ -268,7 +269,7 @@
                         {...tipped}
                         {...props}
                         aria-label={spoken}
-                        class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-nested pr-2 pl-1.5 text-left over:bg-hover row-press row-latched"
+                        class="flex h-10 w-full min-w-0 items-center gap-icon rounded-nested pe-row-end ps-1.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}
@@ -297,7 +298,7 @@
                 {/if}
               {/snippet}
             </Popover.Trigger>
-            <Popover.Content width={300} label={t('shell.side.projects')} data-project-switch>
+            <Popover.Content width={POP_WIDTH.md} label={t('shell.side.projects')} data-project-switch>
               <SwitchList shown={project.id} {onpick} close={() => (open = false)} />
             </Popover.Content>
           </Popover.Root>
@@ -312,7 +313,7 @@
 
 <style>
   .switch-name {
-    letter-spacing: -0.01em;
-    line-height: 1.3;
+    letter-spacing: var(--ls-title);
+    line-height: var(--lh-title);
   }
 </style>

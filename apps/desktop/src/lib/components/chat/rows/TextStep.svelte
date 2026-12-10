@@ -26,7 +26,11 @@
 </script>
 
 <StepLine {first} {last}>
-  <div class="group/message flex gap-2.5 pt-[5px]" data-message-group data-text-step>
+  <div
+    class="group/message flex gap-icon pt-[calc((var(--space-row)-1lh)/2)]"
+    data-message-group
+    data-text-step
+  >
     <span class="mt-0.5 grid size-4 shrink-0 place-items-center text-faint" data-step-sign>
       <MessageSquareText size={16} />
     </span>

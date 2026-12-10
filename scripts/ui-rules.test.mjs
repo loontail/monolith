@@ -609,3 +609,175 @@ test("a value is bound or has a listener", () => {
     [],
   );
 });
+
+// ---- Space, sizes and type by name ----
+
+const space = await import(
+  pathToFileURL(join(app, "eslint-rules", "space.js")).href
+);
+const spaceConfig = [
+  ...svelte.configs.base,
+  { files: ["**/*.ts"], languageOptions: { parser: ts.parser } },
+  {
+    files: ["**/*.svelte"],
+    languageOptions: { parserOptions: { parser: ts.parser } },
+  },
+  { files: ["**/*.css"], languageOptions: { parser: cssParser } },
+  {
+    files: ["**/*.svelte", "**/*.ts", "**/*.css"],
+    plugins: { monolith: rules },
+    rules: { "monolith/ui-space": "warn" },
+  },
+];
+/** What `monolith/ui-space` says about a source: the message ids, in order. */
+function spaced(source, filename = "src/lib/components/x/X.svelte") {
+  const messages = linter.verify(source, spaceConfig, { filename });
+  for (const m of messages)
+    assert.ok(m.ruleId === "monolith/ui-space", `${filename}: ${m.message}`);
+  return messages.map((m) => m.messageId);
+}
+const spacedClass = (classes) => spaced(`<p class="${classes}">x</p>`);
+
+test("every space of the theme has a role, and every drawing it frees is there", async () => {
+  const { existsSync } = await import("node:fs");
+  assert.ok(space.SPACES.size > 20);
+  for (const name of space.SPACES)
+    assert.ok(space.ROLES[name], `--spacing-${name} has no role in space.js`);
+  for (const name of Object.keys(space.ROLES))
+    assert.ok(space.SPACES.has(name), `${name} is no space of theme.css`);
+  for (const name of space.WIDTHS)
+    assert.ok(!space.SPACES.has(name), `${name} is a width and a space`);
+  for (const path of [...space.DRAWN, ...space.TYPE_FREE]) {
+    const under = path.startsWith("components/") ? ["src", "lib"] : ["src"];
+    assert.ok(existsSync(join(app, ...under, path)), path);
+  }
+});
+
+test("space and sizes by name pass", () => {
+  assert.deepEqual(
+    spacedClass(
+      "min-h-row h-row-label ps-row-x pe-row-end gap-icon p-inset -mx-inset nested-inset rounded-sm " +
+        "[&+&]:mt-rows mt-groups px-card px-card-in px-panel gap-section gap-stack pb-float-room " +
+        "size-control h-control-sm w-pop-md max-w-chat min-w-menu w-dialog-sm h-bar top-bar " +
+        "p-0 p-px p-0.5 p-1.5 p-2.5 p-4.5 gap-12 h-full w-1/2 -translate-y-1/2 inset-0 mx-auto " +
+        "max-h-[50%] w-[60ch] h-[1lh] top-[calc(100%-1px)] px-(--row-side) top-[calc(100%+--spacing(1))] " +
+        "w-[calc(100%-var(--end))] leading-row leading-line leading-none font-semibold font-mono text-heading " +
+        "text-[HighlightText] tracking-(--ls-title) leading-(--lh-code) " +
+        "gap-source ms-source py-card-y py-box pe-box max-h-list h-console size-thumb w-switch " +
+        "-right-pen-out -left-handle-out pl-title-x max-w-pick min-w-stub w-field-sm max-w-state w-context",
+    ),
+    [],
+  );
+  // Outside a list of classes for certain, a word that builds nothing may be a word.
+  assert.deepEqual(spaced(`export const corner = 'top-left';`, "src/lib/x.ts"), []);
+});
+
+test("a length of its own does not pass: a space, a size, a step off the scale", () => {
+  for (const name of [
+    "p-[7px]",
+    "px-[var(--row-x,13px)]",
+    "gap-[0.5rem]",
+    "-mt-[3px]",
+    "nested-[3px]",
+    "top-[calc(100%+4px)]",
+    "[--row-side:var(--row-x,13px)]",
+    "[padding:3px]",
+  ])
+    assert.deepEqual(spacedClass(name), ["arbitrary"], name);
+  for (const name of ["h-[30px]", "w-[250px]", "max-w-[min(560px,100%)]", "min-h-[38px]", "size-[26px]"])
+    assert.deepEqual(spacedClass(name), ["dimension"], name);
+  for (const name of ["p-1.25", "p-0.75", "h-13", "pt-24", "max-w-80", "gap-5.5"])
+    assert.deepEqual(spacedClass(name), ["step"], name);
+});
+
+test("a space keeps to its role, and a glass twin does not pass", () => {
+  for (const name of ["gap-row", "h-inset", "w-card", "leading-inset", "w-row", "h-side", "p-icon", "gap-card-y", "w-list", "h-pick"])
+    assert.deepEqual(spacedClass(name), ["role"], name);
+  for (const name of ["glass:p-1", "glass:-mx-[3px]", "glass:h-8"])
+    assert.deepEqual(spacedClass(name), ["twin"], name);
+  assert.deepEqual(spacedClass("h-rwo max-w-md"), ["unknown", "unknown"]);
+  assert.deepEqual(
+    spaced(`<script>const box = 'p-[7px] h-[30px]';</script><p class:pt-24={true}>x</p>`),
+    ["arbitrary", "dimension", "step"],
+  );
+});
+
+test("type comes from the tokens: sizes, line heights, tracking, weights, families", () => {
+  for (const name of ["text-[calc(var(--fs-base)+1px)]", "text-[length:var(--x)]", "text-[13px]", "[font-size:13px]"])
+    assert.deepEqual(spacedClass(name), ["type"], name);
+  for (const name of ["leading-[18px]", "leading-[1.35]", "leading-5", "leading-loose"])
+    assert.deepEqual(spacedClass(name), ["leading"], name);
+  for (const name of ["tracking-[-0.01em]", "tracking-tight", "-tracking-[0.02em]"])
+    assert.deepEqual(spacedClass(name), ["tracking"], name);
+  for (const name of ["font-bold", "font-light", "font-[650]", "font-700"])
+    assert.deepEqual(spacedClass(name), ["weight"], name);
+  for (const name of ["font-serif", "font-['Inter']"])
+    assert.deepEqual(spacedClass(name), ["family"], name);
+});
+
+test("a stylesheet and a style name tokens too; the tokens and drawings are free", () => {
+  assert.deepEqual(
+    spaced(
+      `a { padding: 6px 10px; margin-top: 2px; width: 220px; --row-x: 13px; }\n` +
+        `b { font-size: 12.5px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; font-family: system-ui; }\n` +
+        `c { font: 12px/1.4 system-ui, sans-serif; }`,
+      "src/styles/x.css",
+    ),
+    ["stylePx", "stylePx", "stylePx", "stylePx", "type", "type", "type", "type", "type", "type"],
+  );
+  assert.deepEqual(
+    spaced(
+      `/* 12px */ a { padding: calc(var(--spacing) * 2) var(--space-pop); margin: 0 1px; width: 100%; ` +
+        `box-shadow: 0 1px 3px var(--line); outline-offset: 2px; --press-r: 60px; ` +
+        `font: var(--weight-normal) var(--fs-base) / var(--lh-normal) var(--ui-font); ` +
+        `font-size: var(--fs-code-span); letter-spacing: inherit; font-weight: var(--weight-semibold); }\n` +
+        `@media (max-width: 600px) { b { color: red; } }\n` +
+        `@theme inline { --leading-x: 18px; --spacing-y: 30px; }`,
+      "src/styles/theme.css",
+    ),
+    [],
+  );
+  assert.deepEqual(spaced(`a { --row: 30px; font-size: 12px; }`, "src/styles/tokens.css"), []);
+  // A drawing's geometry is its own; its type is still the tokens'.
+  assert.deepEqual(
+    spaced(`<i></i><style>i { width: 6px; top: 3px; line-height: 18px; }</style>`, "src/lib/components/ui/Keys.svelte"),
+    ["type"],
+  );
+  assert.deepEqual(
+    spaced(`<i></i><style>i { width: 6px; top: 3px; line-height: 18px; }</style>`),
+    ["stylePx", "stylePx", "type"],
+  );
+  // Its classes too: a pill's padding, a tile's size, a step off the scale; a glass twin is still one.
+  const drawnClasses = '<i class="pl-[5px] gap-[3px] size-[42px] w-16 glass:p-1"></i>';
+  assert.deepEqual(spaced(drawnClasses, "src/lib/components/ui/RefPill.svelte"), ["twin"]);
+  assert.deepEqual(spaced(drawnClasses), ["arbitrary", "arbitrary", "dimension", "step", "twin"]);
+  assert.deepEqual(
+    spaced(
+      `<p style="padding: 4px; font-size: 13px" style:width="12px" style:font-weight="600" style:height="{h}px" style:font-size="{px}px">x</p>` +
+        `<svg><text font-size="19">x</text></svg>`,
+    ),
+    ["inlinePx", "type", "inlinePx", "type", "type"],
+  );
+});
+
+test("a canvas and a theme object take their fonts from lib/typography and the tokens", () => {
+  assert.deepEqual(
+    spaced(
+      "const c = document.createElement('canvas').getContext('2d'); c.font = `${size}px ${family}`; c.font = '12px sans-serif'; c.font = fontOf('code');",
+      "src/lib/x.ts",
+    ),
+    ["canvas", "canvas"],
+  );
+  assert.deepEqual(
+    spaced(
+      `export const theme = { '.a': { fontSize: '16px', lineHeight: '1', fontWeight: '600', fontFamily: 'var(--font-sans)' }, b: { fontSize: 'var(--fs-code)', lineHeight: 'var(--lh-code)' } }; export const t = { lineHeight: 1.2 }; term.options.fontFamily = 'monospace';`,
+      "src/lib/x.ts",
+    ),
+    ["type", "type", "type", "type", "type"],
+  );
+  // The mirrors of the tokens hold their numbers.
+  assert.deepEqual(
+    spaced(`export const m = { fontSize: 12.5, lineHeight: 21 };`, "src/lib/palette.ts"),
+    [],
+  );
+});

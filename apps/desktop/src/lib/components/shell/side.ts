@@ -6,6 +6,7 @@ import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
+import { GROUP_GAP as GROUPS_APART, ROW, ROW_GAP as ROWS_APART, ROW_LABEL } from '$lib/sizes';
 
 // ---- The projects ----
 
@@ -226,15 +227,15 @@ export const TILE_STATUS: Readonly<Record<ChatMark, 'working' | 'needsYou' | 'fa
 // ---- Heights ----
 
 /** The gap between rows of a group, px. */
-export const ROW_GAP = 2;
+export const ROW_GAP = ROWS_APART;
 /** The room over a group's name after another group: more than inside a group, so groups read. */
-export const GROUP_GAP = 12;
+export const GROUP_GAP = GROUPS_APART;
 /** The room over "Archived N". */
 export const ARCHIVED_GAP = 8;
 /** A row, of one line whatever it says, px. */
-export const ROW_PX = 30;
+export const ROW_PX = ROW;
 /** A group's name, px: its words at its foot, 4 px over the gap to its first row. */
-export const LABEL_PX = 22;
+export const LABEL_PX = ROW_LABEL;
 
 /** A row's height, without the gap after it. */
 export function rowHeight(row: SideRow): number {

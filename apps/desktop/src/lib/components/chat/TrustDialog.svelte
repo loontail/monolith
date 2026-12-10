@@ -144,7 +144,7 @@
           <CardList label={t(HEADING[group.kind])} data-trust-group={group.kind}>
             {#each group.items as item, i (i)}
               {@const chips = trustChips(item)}
-              <div class="grid gap-1 px-[13px] py-[9px]" data-trust-item>
+              <div class="grid gap-1 px-card-in py-card-y" data-trust-item>
                 <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <MonoText text={visibleText(item.name)} class="min-w-0" />
                   {#if item.blocking}

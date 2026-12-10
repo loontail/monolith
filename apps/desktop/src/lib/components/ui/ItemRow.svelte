@@ -1,9 +1,9 @@
 <script lang="ts" module>
   import { tv } from './tv';
 
-  // Its sides (`--row-side`): a card's 14 to the words, its border's pixel in (none under glass), or
-  // the 8 of a card that is no card (a panel's, `--row-x`), whose rows reach 8 px from its edges.
-  const SIDES = '[--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)] px-(--row-side)';
+  // Its sides (`--row-side`): a card's 14 to the words, or the 8 of a card that is no card (a
+  // panel's, `--row-x`), whose rows reach 8 px from its edges.
+  const SIDES = '[--row-side:var(--row-x,var(--space-card))] px-(--row-side)';
 
   const look = tv({
     slots: {
@@ -14,12 +14,16 @@
     },
     variants: {
       size: {
-        // 56: its name's line of 20 over a second of 18, 9 over and under them.
-        two: { root: `gap-2.5 py-[9px] ${SIDES}`, text: 'leading-5', value: 'text-row' },
-        one: { root: `min-h-9 gap-2.5 py-2 ${SIDES}`, text: 'leading-5', value: 'text-row' },
-        compact: { root: `h-9 gap-2.5 ${SIDES}`, value: 'text-label' },
-        /** A row of a list in a popover (webi, webn): as compact, 13 px, its words as drawn. */
-        popover: { root: 'h-[38px] gap-2.5 px-3 text-row', value: 'text-label' },
+        // 56: its name's line of 20 over a second of 18, in its middle.
+        two: {
+          root: `min-h-row-card-2 gap-icon py-card-y ${SIDES}`,
+          text: 'leading-name',
+          value: 'text-row',
+        },
+        one: { root: `min-h-row-card gap-icon py-card-y ${SIDES}`, text: 'leading-name', value: 'text-row' },
+        compact: { root: `min-h-row-card gap-icon ${SIDES}`, value: 'text-label' },
+        /** A row of a list in a popover (webi, webn): a menu's row, its words as the popover's. */
+        popover: { root: 'min-h-row gap-icon ps-row-x pe-row-end text-base', value: 'text-label' },
       },
     },
   });
@@ -113,13 +117,13 @@
   <span class={s.text()} data-item-text>
     {#if typeof title !== 'string'}
       <span class={cn('truncate', mono && 'mono')} use:fullText>
-        {@render title()}{#if source}<span class="ml-[7px] font-sans text-label text-muted">
+        {@render title()}{#if source}<span class="ms-source font-sans text-label text-muted">
             {source}
           </span>{/if}
       </span>
     {:else if source}
       <!-- Where it comes from gives way before its name. -->
-      <span class="flex min-w-0 items-baseline gap-[7px]">
+      <span class="flex min-w-0 items-baseline gap-source">
         <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
         <CutText text={source} {tip} class="shrink-[999] font-sans text-label text-muted" />
       </span>
@@ -127,23 +131,23 @@
       <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
     {/if}
     {#if typeof detail === 'string' && detailLines === 1}
-      <CutText text={detail} {tip} class={cn('text-row leading-[18px]', toneText[detailTone])} />
+      <CutText text={detail} {tip} class={cn('text-row leading-line', toneText[detailTone])} />
     {:else if typeof detail === 'string'}
-      <span class={cn(cut, 'text-row leading-[18px]', toneText[detailTone])} use:fullText>{detail}</span>
+      <span class={cn(cut, 'text-row leading-line', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
-      <span class={cn(cut, 'text-row leading-[18px]', toneText[detailTone])} use:fullText>
+      <span class={cn(cut, 'text-row leading-line', toneText[detailTone])} use:fullText>
         {@render detail()}
       </span>
     {/if}
   </span>
   {#if value !== undefined}
     {#if valueNote && stacked}
-      <span class={cn(s.value(), 'grid justify-items-end leading-5')} data-value>
+      <span class={cn(s.value(), 'grid justify-items-end leading-name')} data-value>
         <CutText text={value} {tip} class="max-w-full" />
         <CutText
           text={valueNote}
           {tip}
-          class="max-w-full text-label leading-[18px] text-faint"
+          class="max-w-full text-label leading-line text-faint"
           data-value-note
         />
       </span>
@@ -168,7 +172,7 @@
     <!-- Where the line to its children starts: 3 px under what its mark draws (a spinner's ring), under
          the middle of its mark. -->
     <span
-      class="absolute top-[calc(50%+9px)] bottom-0 left-[calc(var(--row-side)+7px)] w-0.5 bg-line-strong"
+      class="absolute top-[calc(50%+var(--space-kid-drop))] bottom-0 left-[calc(var(--row-side)+var(--space-kid-x))] w-0.5 bg-line-strong"
       aria-hidden="true"
     ></span>
   {/if}

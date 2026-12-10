@@ -139,7 +139,7 @@
       <!-- The look it is linked in: its mark, changed at its pencil. The pencil stands 5 px past the
            mark's corner; the body's own room under it is for a ring only. 44 px, as every mark with
            that pencil: on a smaller one its 22 hide the mark. -->
-      <div class="grid justify-items-start gap-1.5 pb-[5px]" data-link-look>
+      <div class="grid justify-items-start gap-1.5 pb-pen-out" data-link-look>
         <span class="text-label font-medium text-muted">{t('mark.glyphs')}</span>
         <MarkEdit
           label={t('mark.editor.changeOf', { name: link.label.trim() || t('mark.glyphs') })}

@@ -328,7 +328,7 @@
     { value: 'address' as const, label: t('git.addRemote.tabAddress') },
   ]);
   const row = 'flex min-w-0 items-center gap-2.5';
-  const label = 'w-24 shrink-0 text-row text-muted';
+  const label = 'w-form-label shrink-0 text-row text-muted';
 </script>
 
 {#snippet hostState()}
@@ -396,7 +396,7 @@
     id="{uid}-panel"
     role="tabpanel"
     aria-label={tabs.find((one) => one.value === tab)?.label}
-    class={['flex min-w-0 shrink-0 flex-col', tab === 'list' ? 'h-[316px]' : 'min-h-[316px] gap-2.5']}
+    class={['flex min-w-0 shrink-0 flex-col', tab === 'list' ? 'h-pane' : 'min-h-pane gap-2.5']}
     data-remote-pane={pane}
   >
     {#if tab === 'list'}
@@ -466,7 +466,7 @@
         id="{uid}-name"
         bind:value={() => remoteName, (v) => (edited = v)}
         size="sm"
-        class="w-[170px] shrink-0"
+        class="w-field-sm shrink-0"
         maxlength={255}
         invalid={nameError !== null}
         aria-describedby="{uid}-name-hint"

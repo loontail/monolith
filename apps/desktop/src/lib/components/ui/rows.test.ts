@@ -161,7 +161,7 @@ describe('a row', () => {
       extra: edit,
       onclick: nothing,
     });
-    const end = ['[--end:var(--row-x,13px)]', 'glass:[--end:var(--row-x,14px)]', 'pr-(--end)'];
+    const end = ['[--end:var(--row-x,var(--space-card))]', 'pr-(--end)'];
     expect(classes(plain, '<button')).toEqual(expect.arrayContaining(end));
     // As the plain row at rest and under the pointer: no room comes or goes.
     for (const html of [hidden, both])
@@ -169,9 +169,9 @@ describe('a row', () => {
         classes(html, '<button').filter((c) => /(^|:)(w|pr|pl|px)-/u.test(c) && c.includes('hover')),
       ).toEqual([]);
     expect(classes(hidden, '<button')).toEqual(expect.arrayContaining(end));
-    expect(classes(hidden)).not.toContain('pr-1');
+    expect(classes(hidden)).not.toContain('pr-act-in');
     expect(classes(shown, '<button')).toContain('pr-1');
-    expect(classes(shown)).toContain('pr-1');
+    expect(classes(shown)).toContain('pr-act-in');
     // The extra buttons stand over the row's end, before the action, seen under the pointer and the
     // keys and clipped away whole at rest (never only made clear); the counts take no room of theirs
     // and give way to them unseen, the words fade out before them, from as far as they reach, unless
@@ -179,7 +179,7 @@ describe('a row', () => {
     // sharpness, which a mask takes.
     for (const [html, at, over] of [
       [hidden, 'right-1', '--over: calc(34px - var(--end));'],
-      [both, 'right-[34px]', '--over: 26px;'],
+      [both, 'right-[calc(var(--space-control)+var(--space-act-in))]', '--over: 26px;'],
     ] as const) {
       const extras = classes(html, 'absolute');
       expect(extras).toEqual(
@@ -264,16 +264,18 @@ describe('an item', () => {
 
   it('is as high as what it holds: one line, two, or a compact one', () => {
     // Its sides a card's, or those a card that is no card gives its rows (`--row-x`).
-    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-9', 'px-(--row-side)', 'py-2']));
     expect(classes(item({}))).toEqual(
-      expect.arrayContaining(['[--row-side:var(--row-x,13px)]', 'glass:[--row-side:var(--row-x,14px)]']),
+      expect.arrayContaining(['min-h-row-card', 'px-(--row-side)', 'py-card-y']),
     );
-    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-9');
-    expect(classes(item({ detail: 'x' }))).toContain('py-[9px]');
-    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-9');
-    // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is (16).
+    expect(classes(item({}))).toContain('[--row-side:var(--row-x,var(--space-card))]');
+    expect(classes(item({}))).not.toContain('glass:[--row-side:var(--row-x,14px)]');
+    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-row-card');
+    expect(classes(item({ detail: 'x' }))).toEqual(expect.arrayContaining(['min-h-row-card-2', 'py-card-y']));
+    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('min-h-row-card');
+    // In a popover's list (webi): a menu's row, its words as the popover's, the icon in a column as
+    // wide as it is (16).
     expect(classes(item({ size: 'popover' }))).toEqual(
-      expect.arrayContaining(['h-[38px]', 'px-3', 'text-row']),
+      expect.arrayContaining(['min-h-row', 'ps-row-x', 'pe-row-end', 'text-base']),
     );
     expect(classes(item({ size: 'popover' }))).not.toContain('px-(--row-side)');
     expect(item({ size: 'popover', icon: Clock })).toContain('w-4');
@@ -413,13 +415,17 @@ describe('a changed file', () => {
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
     expect(classes(plain, '<button')).toEqual(
-      expect.arrayContaining(['pl-[var(--row-x,13px)]', '[--end:var(--row-x,13px)]', 'pr-(--end)']),
+      expect.arrayContaining([
+        'pl-[var(--row-x,var(--space-card))]',
+        '[--end:var(--row-x,var(--space-card))]',
+        'pr-(--end)',
+      ]),
     );
-    expect(classes(plain)).not.toContain('pr-1');
+    expect(classes(plain)).not.toContain('pr-act-in');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
     const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
     expect(classes(acts, '<button')).not.toContain('pr-(--end)');
-    expect(classes(acts)).toContain('pr-1');
+    expect(classes(acts)).toContain('pr-act-in');
   });
 });
 
@@ -449,16 +455,16 @@ describe('a place', () => {
   });
 
   it('of a list is higher, and the row that adds one is lower', () => {
-    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('h-12');
+    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('min-h-row-2');
     expect(classes(show(MasterRow, { add: true, label: 'Link account', onclick: nothing }))).toContain(
-      'h-10',
+      'min-h-10',
     );
   });
 
   it('of a list that opens is a menu row: the chosen one checked, not filled, and no ring under the keys', () => {
     const chosen = show(MasterRow, { label: 'atlas', selected: true, menu: true, onclick: nothing });
     const row = classes(chosen, '<button');
-    expect(row).toContain('min-h-8');
+    expect(row).toContain('min-h-row');
     expect(row).not.toContain('bg-selected');
     expect(row).not.toContain('focus-inset');
     expect(row).toContain('keys:focus-visible:bg-hover');
@@ -479,13 +485,13 @@ describe('a place', () => {
   });
 
   it('of a menu: a list as high as some of them ends at the foot of the last', () => {
-    expect(rowsPx(1)).toBe(32);
-    expect(rowsPx(8)).toBe(8 * 32 + 7 * 2);
-    expect(ADD_PX).toBe(5 + 6 + 32);
-    expect(LABEL_PX).toBe(6 + 18 + 4);
+    expect(rowsPx(1)).toBe(30);
+    expect(rowsPx(8)).toBe(8 * 30 + 7 * 2);
+    expect(ADD_PX).toBe(6 + 1 + 6 + 30);
+    expect(LABEL_PX).toBe(22);
     expect(listPx({ rows: 8 })).toBe(rowsPx(8));
     // The project list: the words of its group, eight rows, then two rows that add under one line.
-    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(28 + 270 + 43 + 2 + 32);
+    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(22 + 254 + 43 + 2 + 30);
   });
 });
 
@@ -589,7 +595,7 @@ describe('a card', () => {
 describe('a bar', () => {
   it('is a pane’s head, 44 px high with no line of its own; `line` asks for its foot line', () => {
     const bar = show(Bar, { inset: 'chat', title: 'One' });
-    expect(classes(bar)).toContain('h-[44px]');
+    expect(classes(bar)).toContain('h-bar');
     expect(classes(bar)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^border/)]));
     expect(tag(bar)).toHaveProperty('data-pane-head');
     expect(tag(bar)).not.toHaveProperty('data-line');
@@ -614,9 +620,14 @@ describe('a menu’s line', () => {
     const line = classes(html.replaceAll('&amp;', '&'));
     // A negative margin in a box that scrolls without the padding would widen it: it scrolls sideways.
     expect(line).toEqual(
-      expect.arrayContaining(['h-px', 'bg-line', 'mx-0', '[[data-menu-scroll]_&]:-mx-1.5']),
+      expect.arrayContaining([
+        'h-px',
+        'bg-line',
+        'mx-0',
+        '[[data-menu-scroll]_&]:-mx-[calc(var(--space-inset)-1px)]',
+      ]),
     );
-    expect(line).not.toContain('-mx-1.5');
+    expect(line).not.toContain('-mx-[calc(var(--space-inset)-1px)]');
   });
 });
 

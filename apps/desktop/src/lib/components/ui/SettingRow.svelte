@@ -45,17 +45,19 @@
 </script>
 
 <!-- On whole pixels. One line is 40 px high whatever stands at its end (up to 30), 41 with the line
-     over it in a card; with a second line 9 px over and under its lines. Its words 14 px in. The
-     controls at its end are 24 high (`inSettingRow`), so the last stands in the card's corner, as far
-     from its edge as from the row's top and foot: 8, as far in as the card is round; a switch, 20
-     high, 10. -->
+     over it in a card; with a second line 56 (57 with the line over it), its lines in its middle. Its
+     words 14 px in. The controls at its end are 24 high (`inSettingRow`), so the last stands in the
+     card's corner, as far from its edge as from the row's top and foot: 8, as far in as the card is
+     round; a switch, 20 high, 10. -->
 <RowFrame
   {disabled}
   class={cn(
-    'flex min-w-0 items-center gap-[13px] px-3.5',
+    'flex min-w-0 items-center gap-3 px-card',
     'has-[>[data-row-control]:last-child]:pr-2 has-[>:last-child>[data-row-control]:last-child]:pr-2',
     'has-[>[role=switch]:last-child]:pr-2.5 has-[>:last-child>[role=switch]:last-child]:pr-2.5',
-    detail ? 'py-[9px]' : 'min-h-10 py-[5px] [[data-card]>*+&]:min-h-[41px]',
+    detail
+      ? 'min-h-row-card-2 py-card-y [[data-card]>*+&]:min-h-[calc(var(--space-row-card-2)+1px)]'
+      : 'min-h-row-setting py-1 [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]',
     className,
   )}
   {...rest}
@@ -65,7 +67,7 @@
   {:else if Icon}
     <Icon size={16} class="shrink-0" />
   {/if}
-  <span class={cn('grid min-w-0 flex-1', tight ? 'leading-[18px]' : 'leading-5')}>
+  <span class={cn('grid min-w-0 flex-1', tight ? 'leading-line' : 'leading-name')}>
     {#if tip}
       <Tip text={cut ? `${label}\n${tip}` : tip} lines>
         {#snippet children({ props })}
@@ -86,7 +88,7 @@
       <span
         id="{id}-detail"
         role={detailTone === 'error' ? 'alert' : undefined}
-        class={cn('min-w-0 text-label leading-[18px] wrap-anywhere', toneText[detailTone])}
+        class={cn('min-w-0 text-label leading-line wrap-anywhere', toneText[detailTone])}
       >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>

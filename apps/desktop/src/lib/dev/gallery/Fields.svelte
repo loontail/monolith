@@ -119,7 +119,7 @@
 </Row>
 
 <Row name="text area">
-  <span class="grid w-[300px] rounded-xl border border-line-strong p-4 surface-card">
+  <span class="grid w-[300px] rounded-lg border border-line-strong p-4 surface-card">
     <Textarea
       bind:value={reason}
       placeholder="Why not?"

@@ -90,8 +90,8 @@
   let more = $state(false);
   /** A stash that is gone has nothing to do. */
   let menu = $derived(selection !== null && (selection.kind !== 'stash' || stash !== null));
-  /** The box of a worded tool of the graph's head; under glass the border's pixel is padding. */
-  const WORDED = 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
+  /** The box of a worded tool of the graph's head. */
+  const WORDED = 'gap-1.5 pr-2.5 pl-2';
 </script>
 
 {#snippet applyIcon()}<ArchiveRestore size={16} class="shrink-0" />{/snippet}

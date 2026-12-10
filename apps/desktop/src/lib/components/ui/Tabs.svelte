@@ -9,7 +9,7 @@
     variants: {
       inset: {
         panel: 'px-1.5',
-        dialog: '-mx-5 px-2.5',
+        dialog: '-mx-dialog px-2.5',
       },
     },
   });

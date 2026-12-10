@@ -37,7 +37,7 @@ describe('a pane’s head', () => {
     expect(head.hasAttribute('data-pane-head')).toBe(true);
     expect(head.hasAttribute('data-line')).toBe(false);
     expect(head.className).not.toMatch(/(?:^|\s)border-[tb](?:\s|$)/);
-    expect(head.className).toMatch(/(?:^|\s)h-\[44px\](?:\s|$)/);
+    expect(head.className).toMatch(/(?:^|\s)h-bar(?:\s|$)/);
     expect(id('always').hasAttribute('data-line')).toBe(true);
   });
 

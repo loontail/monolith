@@ -313,10 +313,10 @@
       onpreview={(day) => (preview = day)}
     />
   </div>
-  <!-- Its line runs the popover's whole height, through the panel's padding: to its border, under glass
-       to its ring, a pixel inside its edge. -->
+  <!-- Its line runs the popover's whole height, through the panel's padding to a pixel inside its edge:
+       under glass to its ring. Its rows stand in from the line as far as from the panel's edge. -->
   <div
-    class="-my-1.5 w-[198px] shrink-0 border-l border-line py-1.5 pl-1.5 glass:-my-[3px] glass:border-rim glass:py-[3px]"
+    class="-my-[calc(var(--space-inset)-1px)] w-menu shrink-0 border-l border-line py-[calc(var(--space-inset)-1px)] pl-inset glass:border-rim"
     data-find-rolling
   >
     <PickList.Root label={t('git.find.rolling')} current={preset} highlight="none">
@@ -347,7 +347,7 @@
       <Input
         value={count}
         size="xs"
-        class={['shrink-0', count.length > 2 ? 'w-[42px]' : count.length > 1 ? 'w-9' : 'w-[30px]']}
+        class={['shrink-0', count.length > 2 ? 'w-11' : count.length > 1 ? 'w-9' : 'w-control']}
         inputmode="numeric"
         style="text-align: center"
         aria-label={t('git.find.lastCount')}

@@ -30,14 +30,14 @@
 
 <header
   data-tauri-drag-region="deep"
-  class="relative z-bar flex h-11 shrink-0 items-stretch"
+  class="relative z-bar flex h-bar shrink-0 items-stretch"
   data-measure="title-bar"
   data-header
   data-on-frame
 >
   <!-- One toggle, open or folded, so it stays under the pointer as the side bar folds. -->
   <div
-    class={['flex shrink-0 items-center pr-2', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}
+    class={['flex shrink-0 items-center pr-2', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-title-x']}
     data-measure="title-left"
   >
     <IconButton
@@ -53,11 +53,11 @@
   </div>
   {#if ready()}<TabStrip />{/if}
   <!-- Always free for dragging the window, however many tabs are open. -->
-  <div class="min-w-14 flex-1" aria-hidden="true" data-drag-gap></div>
+  <div class="min-w-drag flex-1" aria-hidden="true" data-drag-gap></div>
 
   <!-- No window controls on macOS: the last button keeps the band's own margin from the edge. -->
   <div
-    class={['group-end flex shrink-0 items-center gap-0.5 pl-2', isMac() && 'pr-[11px]']}
+    class={['group-end flex shrink-0 items-center gap-0.5 pl-2', isMac() && 'pr-title-x']}
     data-layout-group
   >
     {#if ready()}<PanelButtons />{/if}

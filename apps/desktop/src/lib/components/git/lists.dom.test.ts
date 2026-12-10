@@ -12,6 +12,7 @@ import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList } from
 import { shareOf } from '$lib/git/listRoom';
 import { layout } from '$lib/stores';
 import { PANES } from '$lib/stores/layout.svelte';
+import { MESSAGE as MESSAGE_PX } from './CommitBlock.svelte';
 import { FILE_ROW } from './FileList.svelte';
 import PaneOf from './WorkingPane.svelte';
 
@@ -20,7 +21,7 @@ const WorkingPane = PaneOf as unknown as Component<Record<string, unknown>>;
 /** A list's head and padding, as a section draws them; 13 px between two lists. */
 const HEAD = 36;
 const BETWEEN = 13;
-const MESSAGE = 70;
+const MESSAGE = MESSAGE_PX.min;
 
 const many = (n: number, group: ChangeEntry['group'], from = 0): ChangeEntry[] =>
   Array.from({ length: n }, (_, i) => change(`src/${group}_${from + i}.rs`, { group }));
@@ -96,7 +97,7 @@ describe('the lists of the changes', () => {
     expect(edge()).toBeNull();
     // The box keeps their heads, and the message grows as far as it does by itself.
     expect($('[data-git-lists]').style.minHeight).toBe(`${2 * HEAD + BETWEEN}px`);
-    expect($('textarea[data-git-message]').style.maxHeight).toBe('218px');
+    expect($('textarea[data-git-message]').style.maxHeight).toBe(`${MESSAGE_PX.max}px`);
   });
 
   it('share the room at the edge between Not staged and Staged, which the keys move a row at a time', async () => {
@@ -158,7 +159,7 @@ describe('the lists of the changes', () => {
   });
 
   it('let the message grow only while each keeps a row in sight', async () => {
-    // A short pane: the box and the message have 100 + 70 px together; the heads and a row of each
+    // A short pane: the box and the message have 100 + 68 px together; the heads and a row of each
     // take 161 of them.
     await pane([...many(40, 'unstaged'), ...many(5, 'staged')], 100);
     expect($('textarea[data-git-message]').style.maxHeight).toBe(`${MESSAGE}px`);

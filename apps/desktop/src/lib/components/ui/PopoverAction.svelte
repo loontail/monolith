@@ -9,7 +9,8 @@
   // × that takes it out while it is (`clear`): the row and the × are lit as one, the row's ground
   // standing under both (its frame's: the row's own element stays the same as the × comes and goes,
   // and keeps the focus), the × only its glyph brighter under the pointer, its 20 px centred as far
-  // in from the row's end as the 16 px icon is from its start (6 px in: its corner the scale's least).
+  // in from the row's end as the 16 px icon is from its start (8 px in, as the row's end is: its
+  // corner the scale's least).
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { ChevronRight, X } from './icons';
@@ -45,15 +46,15 @@
   <div
     class={cn(
       menuRow(),
-      'gap-0 p-0 pr-1.5 over:bg-hover keys:has-[:focus-visible]:bg-hover has-[>[data-state=open]]:bg-hover',
+      'gap-0 p-0 pe-row-end over:bg-hover keys:has-[:focus-visible]:bg-hover has-[>[data-state=open]]:bg-hover',
     )}
   >
     <Pressable
       {...rest}
       pressed={on}
       class={cn(
-        'flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-sm py-1.5 pl-2 text-left focus-visible:outline-none forced-colors:focus-visible:outline',
-        set ? 'pr-1.5' : 'pr-0.5',
+        'flex min-w-0 flex-1 items-center gap-icon self-stretch rounded-sm py-0.5 ps-row-x text-left focus-visible:outline-none forced-colors:focus-visible:outline',
+        set && 'pe-1.5',
         rowPressed.button,
       )}
     >

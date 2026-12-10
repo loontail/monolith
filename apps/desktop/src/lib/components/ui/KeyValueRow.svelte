@@ -20,7 +20,9 @@
 <div
   class={cn(
     'flex min-w-0 items-center gap-3',
-    density === 'settings' ? 'min-h-10 px-3.5 text-base' : 'min-h-9 px-[var(--row-x,13px)] text-row',
+    density === 'settings'
+      ? 'min-h-row-setting px-card text-base'
+      : 'min-h-row-card px-[var(--row-x,var(--space-card-in))] text-row',
     className,
   )}
   {...rest}

@@ -10,7 +10,7 @@ const SIZES = {
   // pane's, 44.
   terminal: { w: 776, h: 210 },
   'terminal-head': { w: 776, h: 44 },
-  'terminal-tab': { w: 119, h: 26, radius: 8, text: true },
+  'terminal-tab': { w: 121, h: 26, radius: 8, text: true },
   'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 8 },
 };
 

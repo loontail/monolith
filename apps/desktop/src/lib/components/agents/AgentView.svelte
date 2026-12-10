@@ -177,7 +177,7 @@
     {/if}
 
     {#if feeds && (rows.length > 0 || liveWord !== null || unsent || reportOnly || feed.answer || (!workflow && task))}
-      <div class="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[18px] text-row" data-agent-feed>
+      <div class="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-section text-row" data-agent-feed>
         {#if reportOnly && node.report}
           {@const report = node.report}
           <div class="group/message min-w-0" data-message-group data-agent-report>
@@ -194,7 +194,7 @@
           <div class="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-agent-line>
             {#if liveWord !== null}
               <StepLine first last={onLine === 1}>
-                <p class="flex min-h-[30px] min-w-0 items-center gap-2.5 text-row text-muted" data-agent-live>
+                <p class="flex min-h-row min-w-0 items-center gap-icon text-row text-muted" data-agent-live>
                   <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
                   <CutText text={liveWord} class="shimmer" />
                 </p>
@@ -255,7 +255,7 @@
 {#snippet workflowMark()}<StateMark state={AGENT_MARK[node.state]} />{/snippet}
 
 {#snippet agentFacts()}
-  <span class="inline-flex min-w-0 items-center gap-[7px]">
+  <span class="inline-flex min-w-0 items-center gap-1.5">
     {#if working}<Spinner size={9} />{:else if node.state === 'done'}<CircleCheck
         size={14}
         class="shrink-0 text-ok"

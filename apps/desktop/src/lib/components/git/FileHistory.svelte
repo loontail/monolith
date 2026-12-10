@@ -123,7 +123,7 @@
 
   const columns = new ColumnWidths('git.history', COLUMNS);
   let heads = $derived([
-    { id: 'graph', label: t('git.graph.graph'), class: 'pr-2 pl-[18px]' },
+    { id: 'graph', label: t('git.graph.graph'), class: 'pr-2 pl-glyph' },
     { id: 'message', label: t('git.graph.message'), class: 'px-2' },
     { id: 'when', label: t('git.graph.when'), class: 'justify-end px-2' },
   ]);
@@ -211,7 +211,7 @@
       data-ruled-rows
     >
       {#if error && rows.length === 0}
-        <div class="px-[18px] py-2.5">
+        <div class="px-glyph py-2.5">
           <ErrorState
             scale="row"
             text={t('git.history.failed', { reason: error.message })}
@@ -223,7 +223,7 @@
       {:else if switching.late}
         <LoadingState scale="page" after={0} data-steady-late />
       {:else if rows.length === 0}
-        <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
+        <div class="px-glyph py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
       {:else}
         <div
           bind:this={list}
@@ -254,7 +254,7 @@
         </div>
         {#if error}
           <!-- The next page could not be read: what is listed stays. -->
-          <div class="px-[18px] py-1.5">
+          <div class="px-glyph py-1.5">
             <ErrorState
               scale="row"
               text={t('git.history.failed', { reason: error.message })}
@@ -262,7 +262,7 @@
             />
           </div>
         {:else if more}
-          <div class="px-[18px] py-1.5">
+          <div class="px-glyph py-1.5">
             <Button variant="ghost" size="sm" busy={reading} onclick={() => void read(rows.length)}>
               {t('git.history.more')}
             </Button>

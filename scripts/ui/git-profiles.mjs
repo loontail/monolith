@@ -67,10 +67,10 @@ const PICKER = {
     w: 20,
     h: 20,
   },
-  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 10 },
+  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 14 },
   "a profile of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"]',
-    h: 50,
+    h: 48,
     radius: 6,
   },
   // The menu's place for a mark.

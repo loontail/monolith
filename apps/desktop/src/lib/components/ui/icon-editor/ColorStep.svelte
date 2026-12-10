@@ -60,7 +60,7 @@
   <span>{t('mark.editor.colours', { count: IDENTITY_COLORS.length })}</span>
   {#if used.length > 0}
     <span class="inline-flex items-center gap-1.5 text-caption">
-      <i class="inline-block size-[5px] rounded-full bg-faint" aria-hidden="true"></i>
+      <i class="inline-block size-1.5 rounded-full bg-faint" aria-hidden="true"></i>
       {t(`mark.editor.used.${kind}` as MessageKey)}
     </span>
   {/if}
@@ -80,7 +80,7 @@
     {@const on = color.value === chosen}
     <Pressable
       class={cn(
-        'group grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-4 text-muted transition-colors over:bg-hover over:text-fg focus-visible:bg-hover',
+        'group grid justify-items-center gap-0.5 rounded-md py-1.5 text-caption leading-mark text-muted transition-colors over:bg-hover over:text-fg focus-visible:bg-hover',
         on && 'font-semibold text-fg',
       )}
       tabindex={color.value === tabColor ? 0 : -1}
@@ -104,7 +104,7 @@
         <MarkOf {kind} look={{ ...look, color: color.value }} {name} {made} size={40} />
         {#if on}
           <span
-            class="absolute -right-px -bottom-px grid size-[18px] place-items-center rounded-full bg-fg text-card ring-2 ring-card"
+            class="absolute -right-px -bottom-px grid size-4.5 place-items-center rounded-full bg-fg text-card ring-2 ring-card"
           >
             <Check size={12} class="stroke-[2.6]" />
           </span>
@@ -113,8 +113,7 @@
       <span class="flex items-center">
         {label}
         {#if others.length > 0}
-          <i class="ml-1 inline-block size-[5px] rounded-full bg-faint" aria-hidden="true" data-color-used
-          ></i>
+          <i class="ml-1 inline-block size-1.5 rounded-full bg-faint" aria-hidden="true" data-color-used></i>
         {/if}
       </span>
     </Pressable>

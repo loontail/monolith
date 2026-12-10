@@ -113,7 +113,7 @@
 
 {#if view}
   <!-- Its middle is above the slot's: 60 px of the state's own and 60 here. -->
-  <div class="flex h-full flex-col pb-[60px]" data-browser-state={view.id}>
+  <div class="flex h-full flex-col pb-state-lift" data-browser-state={view.id}>
     {#if view.kind === 'starting'}
       <LoadingState scale="page" text={t('browser.page.starting')} />
     {:else}

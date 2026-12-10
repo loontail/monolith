@@ -74,24 +74,25 @@ const BUTTONS = { 'panel-button': HEADER['panel-button'] };
 const PANEL = { panel: { w: 392, h: 848 }, 'panel-header': { h: 44 } };
 const PLUS_ROW = {
   at: '[data-measure="plus-menu"] [data-pick-row]:not([data-pick-add])',
-  h: 32,
+  h: 30,
   radius: 6,
 };
-// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in. Every
-// step is as wide: a step that leads to another never changes its width.
+// Under glass a menu has no border, its rim inside it: 14 round, its rows and field 8 px in. Every
+// step is as wide: a step that leads to another never changes its width. Three rows, 2 apart, and
+// 8 over and under them.
 const PLUS = {
-  'plus-menu': { w: 330, h: 108, radius: 10 },
-  'a row of the + menu': { ...PLUS_ROW, w: 322 },
+  'plus-menu': { w: 330, h: 110, radius: 14 },
+  'a row of the + menu': { ...PLUS_ROW, w: 314 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 327, radius: 10 },
-  'plus-field': { w: 322, h: 34, radius: 6 },
-  'a row of the + menu': { ...PLUS_ROW, w: 322 },
+  'plus-menu': { w: 330, radius: 14 },
+  'plus-field': { w: 314, h: 30, radius: 6 },
+  'a row of the + menu': { ...PLUS_ROW, w: 314 },
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 330, radius: 10 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 322 },
+  'plus-menu': { w: 330, radius: 14 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 314 },
 };
 
 // ---- A strip with more tabs than fit ----
@@ -637,8 +638,8 @@ export const scenes = {
   'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
     await openClone(page);
     await pickRepo(page, 'h-personal-github:atlas-dev/atlas-docs');
-    // The picked row is a plate 6 px in from the list's border on each side, round in its corners:
-    // the list's radius less those 6, never under the least (3).
+    // The picked row is a plate 8 px in from the list's border on each side, as a list's rows stand
+    // (the list's inset), 6 round as a menu's row.
     same(
       'the picked row in the list',
       await page.locator('[data-remote-list]').evaluate((list) => {
@@ -649,10 +650,10 @@ export const scenes = {
         const radius = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
         return {
           inset: [Math.round(r.left - l.left - border), Math.round(l.right - border - r.right)],
-          round: radius(row) === Math.max(3, radius(list) - 6),
+          round: radius(row) === 6,
         };
       }),
-      { inset: [6, 6], round: true },
+      { inset: [8, 8], round: true },
     );
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
     same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');

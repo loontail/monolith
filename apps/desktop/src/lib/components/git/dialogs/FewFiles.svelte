@@ -23,14 +23,14 @@
   bind:this={box}
   class={[
     'overflow-hidden rounded-md border border-line [&>*+*]:border-t [&>*+*]:border-line',
-    all && 'max-h-[264px] overflow-y-auto focus-inset',
+    all && 'max-h-list overflow-y-auto focus-inset',
   ]}
   {@attach scrollStop}
   data-few-files
 >
   {#each shown as path, i (i)}
     {@const { name, folder } = split(path)}
-    <div class="flex h-8 min-w-0 items-center gap-2 px-3 text-row" data-few-file>
+    <div class="flex h-8 min-w-0 items-center gap-icon px-3 text-row" data-few-file>
       <File size={14} class="shrink-0 text-faint" />
       <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
       <CutText text={visibleText(name)} tip class="flex-[0_1_auto] select-text" />
@@ -46,7 +46,7 @@
   {/each}
   {#if more > 0}
     <Pressable
-      class="flex h-8 w-full items-center gap-2 px-3 text-left text-row text-muted over:bg-hover focus-inset"
+      class="flex h-8 w-full items-center gap-icon px-3 text-left text-row text-muted over:bg-hover focus-inset"
       aria-expanded="false"
       onclick={async () => {
         all = true;

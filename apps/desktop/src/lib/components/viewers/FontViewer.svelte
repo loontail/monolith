@@ -168,7 +168,7 @@
     {:else}
       <div class="relative min-h-0 flex-1">
         <div class="absolute inset-0 overflow-auto">
-          <div class="mx-auto max-w-[920px] px-8 pt-6 pb-8">
+          <div class="mx-auto max-w-doc-wide px-8 pt-6 pb-8">
             <h2 class="text-page text-fg">{face.fullName ?? face.family ?? target.path.split('/').pop()}</h2>
             {#if loaded === 'refused'}
               <!-- A line under the title, where the sample would be: not a panel's padded block. -->
@@ -211,9 +211,9 @@
                       style={[
                         `font-family: "${family}"`,
                         `font-size: ${px}px`,
-                        'font-weight: 400',
+                        'font-weight: var(--weight-normal)',
                         `font-variation-settings: ${variation ?? 'normal'}`,
-                        'line-height: 1.35',
+                        'line-height: var(--lh-row)',
                       ].join('; ')}
                     />
                   </div>

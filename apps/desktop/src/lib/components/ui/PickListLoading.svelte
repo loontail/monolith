@@ -14,7 +14,7 @@
 
 <div
   {...control.hasRows ? { role: 'option', 'aria-selected': 'false', 'aria-disabled': 'true' } : {}}
-  class="flex min-h-8 items-center px-2"
+  class="flex min-h-row items-center ps-row-x pe-row-end"
   aria-live="polite"
 >
   <LoadingState scale="row" live={false} {text} class="flex-1" />

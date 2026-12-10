@@ -54,7 +54,7 @@
   {...named(label)}
   {...rest}
   class={cn(
-    'inline-flex shrink-0 items-center justify-center rounded-full leading-none font-semibold tracking-[-0.02em] whitespace-nowrap select-none',
+    'inline-flex shrink-0 items-center justify-center rounded-full leading-none font-semibold tracking-(--ls-hero) whitespace-nowrap select-none',
     !pictured && !shown && 'before:content-[attr(data-letters)]',
     rim ? 'identity-ring' : cn('border-line-strong text-fg', small ? 'border-[1.5px]' : 'border-2'),
     fit < 1 && !pictured && !shown && 'before:[transform:scaleX(var(--fit))]',

@@ -7,6 +7,7 @@
   import { Check, Eye, EyeOff, Table } from '$lib/components/ui/icons';
   import type { DataTable } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     tables: readonly DataTable[];
@@ -77,7 +78,7 @@
         variant="select"
         icon={shown ? iconOf(shown) : Table}
         chevron
-        class="max-w-[min(320px,40%)] min-w-0 shrink"
+        class="max-w-[min(var(--w-pick-lg),40%)] min-w-0 shrink"
         data-data-table={current}
       >
         <CutText text={shown?.name ?? ''} tip />
@@ -85,7 +86,7 @@
       </Button>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content width={300} {label} data-data-tables>
+  <Popover.Content width={POP_WIDTH.md} {label} data-data-tables>
     <PickList.Root bind:value={typed} {label} current={String(current)}>
       {#if many}
         <PickList.Field placeholder={t('preview.data.filter')} spellcheck={false} />

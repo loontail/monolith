@@ -48,17 +48,15 @@
             // Chosen but not to be changed now: its ring as dim as its words, not one that looks
             // like the focus's.
             'aria-checked:disabled:border-disabled aria-checked:aria-disabled:border-disabled forced-colors:aria-checked:disabled:outline-[GrayText] forced-colors:aria-checked:aria-disabled:outline-[GrayText]',
-            // 10 px round a picture, 14 and 12 round words, from the tile's edge: under glass its
-            // border goes and the padding takes the pixel.
-            item.preview
-              ? 'grid gap-2 p-[9px] glass:p-2.5'
-              : 'flex items-center gap-3 px-[13px] py-[11px] glass:px-3.5 glass:py-3',
+            // 10 px round a picture, 14 and 12 round words, from the tile's edge (under forced
+            // colours past the border's pixel).
+            item.preview ? 'grid gap-2 p-2.5' : 'flex items-center gap-icon px-3.5 py-3',
           )}
         >
           {#if item.preview}
             <!-- A picture: under forced colours too it shows what it is a picture of. -->
             <span
-              class="block h-[92px] overflow-hidden rounded-sm border border-line"
+              class="block h-picture overflow-hidden rounded-sm border border-line"
               aria-hidden="true"
               data-picture
             >
@@ -70,10 +68,10 @@
             <Icon size={20} class="shrink-0" />
           {/if}
           <!-- Lines of whole pixels: every tile of a row as high, its edges on the pixel grid. -->
-          <span class="grid min-w-0 flex-1 leading-5">
+          <span class="grid min-w-0 flex-1 leading-name">
             <CutText text={item.label} tip />
             {#if item.detail}
-              <CutText text={item.detail} tip class="text-label leading-[18px] text-faint" />
+              <CutText text={item.detail} tip class="text-label leading-line text-faint" />
             {/if}
           </span>
         </RadioItem>

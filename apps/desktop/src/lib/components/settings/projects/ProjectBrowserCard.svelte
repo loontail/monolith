@@ -8,6 +8,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
+  import { POP_WIDTH } from '$lib/sizes';
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';
 
@@ -73,7 +74,7 @@
               size="sm"
               chevron
               {busy}
-              class="max-w-[220px] shrink-0"
+              class="max-w-pick shrink-0"
               aria-label={t('settings.projects.browser.pick', { label })}
               data-browser-profile-select={current?.id ?? LAST}
             >
@@ -89,7 +90,7 @@
             </Button>
           {/snippet}
         </Menu.Trigger>
-        <Menu.Content width={230} align="end" label={t('settings.projects.browser')}>
+        <Menu.Content width={POP_WIDTH.sm} align="end" label={t('settings.projects.browser')}>
           <Menu.Picks value={current?.id ?? LAST} label={t('settings.projects.browser')}>
             <Menu.Pick value={LAST} onselect={() => void pick(null)}>
               {t('settings.projects.browser.lastUsed')}

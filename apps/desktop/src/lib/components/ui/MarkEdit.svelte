@@ -6,6 +6,7 @@
   // leave the look as it was.
   import type { Snippet } from 'svelte';
   import { sameLook, type MarkLook } from '$lib/identity';
+  import { FRAME_GAP } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import IconEditor from './icon-editor/IconEditor.svelte';
   import type { IconEditorProps } from './icon-editor/types';
@@ -40,8 +41,8 @@
   /** The editor's box, px: its column of steps and its foot, and the panel's border. */
   const WIDTH = 394;
   const HEIGHT = 522;
-  /** Px it keeps from the window's edges, and from its pencil. */
-  const EDGE = 8;
+  /** Px it keeps from the window's edges, as every popover does, and from its pencil. */
+  const EDGE = FRAME_GAP;
   const GAP = 6;
 
   /** The button that opens it. */

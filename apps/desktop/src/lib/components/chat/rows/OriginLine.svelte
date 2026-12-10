@@ -26,7 +26,7 @@
   });
 </script>
 
-<p class="flex min-h-[26px] items-center gap-[9px] text-label text-faint" data-origin={origin.kind}>
+<p class="flex min-h-control-sm items-center gap-icon text-label text-faint" data-origin={origin.kind}>
   <Repeat size={14} class="shrink-0" />
   <CutText text={says} />
 </p>

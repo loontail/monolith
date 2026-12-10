@@ -51,7 +51,7 @@
 </script>
 
 <div
-  class="pointer-events-none absolute top-[18px] right-[18px] z-bar flex flex-col items-center gap-1.5"
+  class="pointer-events-none absolute top-4.5 right-4.5 z-bar flex flex-col items-center gap-1.5"
   data-view-cube
 >
   <!-- A picture for the pointer: the frame has the keys (the arrows turn, Home fits). -->

@@ -60,7 +60,9 @@
         <!-- Ruled, its line (the middle of its 7 px) lies on the column's rule. -->
         <ResizeHandle
           axis="x"
-          class={ruled ? 'absolute inset-y-0 -right-[3px] w-[7px]' : 'absolute inset-y-0 -right-[3px]'}
+          class={ruled
+            ? 'absolute inset-y-0 -right-handle-out w-handle'
+            : 'absolute inset-y-0 -right-handle-out'}
           value={columns.width(line.id)}
           min={specOf(line.id)?.min ?? 0}
           max={columns.most(line.id)}

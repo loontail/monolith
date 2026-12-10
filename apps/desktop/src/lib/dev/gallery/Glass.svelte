@@ -133,7 +133,7 @@
       {:else}
         <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
           {@render backdrop()}
-          <div class="relative m-6 mb-20 grid gap-3 rounded-xl p-4 shadow-pop frost" data-frost-probe>
+          <div class="relative m-6 mb-20 grid gap-3 rounded-lg p-4 shadow-pop frost" data-frost-probe>
             {@render sheet()}
           </div>
           <!-- Samples of the frost over a page of paper and over black, far enough from all else that
@@ -558,7 +558,7 @@
        the answer that loses something. -->
   <div class="relative isolate grid bg-scrim p-5 scrim-glass" data-glass-part="scrim">
     <div
-      class="relative flex w-[380px] flex-col gap-[18px] rounded-xl border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
+      class="relative flex w-[380px] flex-col gap-[18px] rounded-lg border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
       data-glass-part="dialog"
     >
       <div class="grid gap-[3px] pr-6">

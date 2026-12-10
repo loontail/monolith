@@ -73,11 +73,11 @@
     return { mark, words, limit: over.getBoundingClientRect().left - FADE_PX, over };
   });
   /**
-   * Its counts end where its words start from the other side (`--end`): a card's 14, its border's
-   * pixel in (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
+   * Its counts end where its words start from the other side (`--end`): a card's 14, or the 8 of a
+   * card that is no card (a panel's, `--row-x`).
    */
-  const END = '[--end:var(--row-x,13px)] glass:[--end:var(--row-x,14px)] pr-(--end)';
-  let pad = $derived(action ? { row: 'pr-1', open: 'pr-1' } : { row: '', open: END });
+  const END = '[--end:var(--row-x,var(--space-card))] pr-(--end)';
+  let pad = $derived(action ? { row: 'pr-act-in', open: 'pr-1' } : { row: '', open: END });
   /**
    * How far the extra actions reach over the end of its words and counts, which ends 4 px before its
    * action (`pr-1`), or `--end` before the row's end, from where they stand 4 px in.
@@ -95,7 +95,7 @@
     tabindex={tab}
     aria-current={!grid && selected ? 'true' : undefined}
     class={[
-      'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[var(--row-x,13px)] text-left glass:pl-[var(--row-x,14px)]',
+      'flex h-full min-w-0 flex-1 items-center gap-icon rounded-sm pl-[var(--row-x,var(--space-card))] text-left',
       pad.open,
     ]}
     {onclick}
@@ -108,7 +108,7 @@
       class={cn('flex min-w-0 flex-1 items-center gap-2.5', extras.length > 0 && FADE)}
       style:--over={extras.length > 0 ? over : undefined}
     >
-      <span class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-row-words>
+      <span class="flex min-w-0 flex-1 items-baseline gap-source" data-row-words>
         <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
              start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
         <CutText text={name} tip class="flex-[0_1_auto]" />
@@ -134,8 +134,8 @@
 {/snippet}
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
-  <!-- In the row's corner, 4 px from its end as from its top and foot: the row's 6 less those 4, never
-       under the scale's least (`nested-1`), so 3, as at a card's corner (5 px into its 8). Its keys'
+  <!-- In the row's corner, as far from its end as from its top and foot (`act-in`, 3: a 30 px button
+       in a row of 36): the row's 6 less those 3 (`nested-act-in`), one curve with the row's. Its keys'
        ring is drawn inside it, as the row's is. -->
   <IconButton
     label={a.label}
@@ -157,8 +157,8 @@
      (`row-press`), not while its action or an extra one is: its body (`data-row-open`) is the row's own. -->
 <div
   class={cn(
-    'group/row relative flex min-w-0 items-center rounded-sm corner-sm nested-1 row-press',
-    compact ? 'h-7' : 'h-[38px]',
+    'group/row relative flex min-w-0 items-center rounded-sm corner-sm nested-act-in row-press',
+    compact ? 'h-7' : 'h-row-card',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
     className,
@@ -172,7 +172,11 @@
     {#if extras.length > 0}
       <div
         role="none"
-        class={cn('absolute inset-y-0 flex items-center', action ? 'right-[34px]' : 'right-1', SHOWN)}
+        class={cn(
+          'absolute inset-y-0 flex items-center',
+          action ? 'right-[calc(var(--space-control)+var(--space-act-in))]' : 'right-1',
+          SHOWN,
+        )}
         data-row-extras
       >
         {#each extras as one (one.label)}
@@ -185,7 +189,11 @@
     {@render open()}
     {#if extras.length > 0}
       <span
-        class={cn('absolute inset-y-0 flex items-center', action ? 'right-[34px]' : 'right-1', SHOWN)}
+        class={cn(
+          'absolute inset-y-0 flex items-center',
+          action ? 'right-[calc(var(--space-control)+var(--space-act-in))]' : 'right-1',
+          SHOWN,
+        )}
         data-row-extras
       >
         {#each extras as one (one.label)}{@render act(one, true)}{/each}

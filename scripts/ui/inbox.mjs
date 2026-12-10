@@ -24,7 +24,7 @@ const SIZES = {
   'a chat that waits': {
     at: `${PAGE} [data-inbox-row="decide"]`,
     h: 56,
-    pad: '9px 14px',
+    pad: '8px 14px',
   },
   'its account': {
     at: `${PAGE} [data-inbox-row="decide"] [data-identity]`,
@@ -36,12 +36,12 @@ const SIZES = {
   'a chat that works': {
     at: `${PAGE} [data-inbox-run="working"]`,
     h: 56,
-    pad: '9px 14px',
+    pad: '8px 14px',
   },
   // Its mark on the words of the chat it hangs off.
   'an agent of it': {
     at: `${PAGE} [data-inbox-agent="ref_trace"]`,
-    h: 34,
+    h: 36,
     pad: '0px 14px 0px 40px',
   },
   'the line to its agents': {

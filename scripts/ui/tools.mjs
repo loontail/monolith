@@ -43,7 +43,7 @@ const SIZES = {
     w: 748,
     h: 40,
     lines: true,
-    pad: '5px 8px 5px 14px',
+    pad: '4px 8px 4px 14px',
   },
   'a tools card': { at: `${page_} [data-card]`, w: 748, radius: 8 },
   'the account': { at: `${page_} [data-account-select]`, h: 26, radius: 8 },

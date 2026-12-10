@@ -247,7 +247,7 @@
 {#snippet title(text: string, words: string, open: () => void)}
   <Pressable
     tabindex={-1}
-    class="inline-flex h-[26px] items-center gap-[5px] rounded-sm px-1.5 text-row font-semibold whitespace-nowrap over:bg-hover"
+    class="inline-flex h-control-sm items-center gap-1 rounded-sm px-1.5 text-row font-semibold whitespace-nowrap over:bg-hover"
     aria-label={words}
     onclick={open}
     data-calendar-title
@@ -265,14 +265,14 @@
   data-calendar
 >
   {#if view === 'days'}
-    <div class="flex gap-[18px]">
+    <div class="flex gap-section">
       {#each showing as month, i (month)}
-        <div class="w-56" data-calendar-month={monthTitle.format(month)}>
-          <div class="mb-0.5 flex h-[30px] items-center gap-0.5">
+        <div class="w-calendar" data-calendar-month={monthTitle.format(month)}>
+          <div class="mb-0.5 flex h-row items-center gap-0.5">
             {#if i === 0}
               {@render arrow(true, t('ui.calendar.previousMonth'), canBack, () => move(-1))}
             {:else}
-              <span class="size-[26px] shrink-0"></span>
+              <span class="size-control-sm shrink-0"></span>
             {/if}
             <span class="flex-1"></span>
             {@render title(
@@ -284,7 +284,7 @@
             {#if i === months - 1}
               {@render arrow(false, t('ui.calendar.nextMonth'), canOn, () => move(1))}
             {:else}
-              <span class="size-[26px] shrink-0"></span>
+              <span class="size-control-sm shrink-0"></span>
             {/if}
           </div>
           <!-- svelte-ignore a11y_interactive_supports_focus (its days take the focus) -->
@@ -296,7 +296,7 @@
           >
             <div
               role="row"
-              class="grid h-[22px] grid-cols-7 items-center text-center text-caption text-muted"
+              class="grid h-row-label grid-cols-7 items-center text-center text-caption text-muted"
             >
               {#each names as name (name.long)}
                 <span role="columnheader" aria-label={name.long}>{name.short}</span>
@@ -354,7 +354,7 @@
     </div>
   {:else if view === 'months'}
     <div style:min-height="{high}px" data-calendar-months={year}>
-      <div class="mb-0.5 flex h-[30px] items-center gap-0.5">
+      <div class="mb-0.5 flex h-row items-center gap-0.5">
         {@render title(String(year), t('ui.calendar.chooseYear'), openYears)}
         <span class="flex-1"></span>
         {@render arrow(true, t('ui.calendar.previousYear'), year > firstYear, () => year--)}
@@ -384,8 +384,8 @@
     </div>
   {:else}
     <div style:min-height="{high}px" data-calendar-years={page}>
-      <div class="mb-0.5 flex h-[30px] items-center gap-0.5">
-        <span class="inline-flex h-[26px] items-center px-1.5 text-row font-semibold whitespace-nowrap">
+      <div class="mb-0.5 flex h-row items-center gap-0.5">
+        <span class="inline-flex h-control-sm items-center px-1.5 text-row font-semibold whitespace-nowrap">
           {t('ui.calendar.years', { from: page, to: page + 11 })}
         </span>
         <span class="flex-1"></span>
@@ -420,7 +420,7 @@
   .cell {
     position: relative;
     display: flex;
-    height: 32px;
+    height: calc(var(--spacing) * 8);
     align-items: center;
     justify-content: center;
   }
@@ -457,8 +457,8 @@
   .cell :global(.num) {
     position: relative;
     display: grid;
-    width: 30px;
-    height: 30px;
+    width: var(--space-control);
+    height: var(--space-control);
     place-items: center;
     border-radius: var(--radius-sm);
     font-size: var(--fs-row);
@@ -471,14 +471,14 @@
     color: var(--fg-faint);
   }
   .cell :global(.num.today) {
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     box-shadow: inset 0 0 0 1px var(--fg-faint);
   }
   .cell :global(.num.edge),
   .cell :global(.num.edge:hover) {
     background: var(--primary);
     color: var(--on-primary);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     box-shadow: none;
   }
   /* The end the pointer or the keys are at, before it is picked. */
@@ -490,7 +490,7 @@
   /* A month or a year to pick. */
   [data-calendar] :global(.pick) {
     display: grid;
-    height: 44px;
+    height: calc(var(--spacing) * 11);
     place-items: center;
     border-radius: var(--radius-sm);
     font-size: var(--fs-row);
@@ -505,7 +505,7 @@
     color: var(--fg-faint);
   }
   [data-calendar] :global(.pick.now) {
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     box-shadow: inset 0 0 0 1px var(--fg-faint);
   }
   @media (forced-colors: active) {

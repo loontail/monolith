@@ -150,7 +150,7 @@
   aria-label={label}
   class={cn('@container overflow-x-auto focus-inset', className)}
   {@attach scrollStop}
-  style="--diff-gutter: max(24px, {digits}ch); --diff-side: 13px; {style ?? ''}"
+  style="--diff-gutter: max(24px, {digits}ch); --diff-side: var(--space-card-in); {style ?? ''}"
 >
   <div bind:this={list} class="w-max min-w-full">
     {#each shown.slice(0, mounted) as row, i (i)}

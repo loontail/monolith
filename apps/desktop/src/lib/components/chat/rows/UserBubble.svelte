@@ -89,7 +89,7 @@
                 image={a.image}
                 url={a.url}
                 alt={t('user.attachment', { name: a.name })}
-                class="size-20 rounded-md"
+                class="size-thumb rounded-md"
               />
             </Pressable>
           {:else}
@@ -97,16 +97,16 @@
               image={a.image}
               url={a.url}
               alt={t('user.attachment', { name: a.name })}
-              class="size-20 rounded-md"
+              class="size-thumb rounded-md"
             />
           {/if}
         {:else}
           <!-- Its name, whole in its tooltip while it is cut. -->
           <span
-            class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label forced-colors:outline forced-colors:-outline-offset-1"
+            class="inline-flex h-control-sm items-center gap-1.5 rounded-md bg-selected px-2 text-label forced-colors:outline forced-colors:-outline-offset-1"
           >
             <FileTypeIcon name={a.name} size={14} />
-            <CutText text={a.name} tip class="max-w-[220px]" />
+            <CutText text={a.name} tip class="max-w-name" />
           </span>
         {/if}
       {/each}
@@ -126,7 +126,7 @@
                   // 40 on one line of 20, 10 over and under it. Under glass a plate of the light over
                   // the pane's frost; forced colours take its ground: a line round it keeps it a message
                   // of its own.
-                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
+                  'max-w-[78%] rounded-lg bg-selected px-3.5 py-2.5 leading-name glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
                 tabindex="-1"

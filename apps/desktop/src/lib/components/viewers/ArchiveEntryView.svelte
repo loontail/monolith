@@ -258,7 +258,7 @@
     {/key}
   {:else if shown.kind === 'markdown'}
     <div class="min-h-0 flex-1 overflow-auto focus-inset">
-      <article class="mx-auto max-w-[820px] px-8 py-6 text-base leading-relaxed">
+      <article class="mx-auto max-w-doc px-8 py-6 text-base leading-relaxed">
         <Markdown blocks={parseMarkdown(shown.text)} />
       </article>
     </div>

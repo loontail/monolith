@@ -105,14 +105,15 @@
 
   /**
    * The words of a folding card's rows stand where its label does, past the chevron's slot: 34 px
-   * into the panel's rows, which reach 8 px from its edges (the label is 42 px in). A row with an
-   * icon has it in the chevron's column, its words there by themselves.
+   * into the panel's rows, which reach 8 px from its edges (the label is 42 px in): the fold's 8 and
+   * the slot's 16, then an icon's gap. A row with an icon has it in the chevron's column, its words
+   * there by themselves.
    */
-  const WORDS = 'pl-[34px]';
+  const WORDS = 'pl-[calc(--spacing(6)+var(--space-icon))]';
   /** A card's state row, as its rows' words. */
-  const STATE = 'in-data-card:pl-[34px]';
+  const STATE = 'in-data-card:pl-[calc(--spacing(6)+var(--space-icon))]';
   /** A row's unfolded part, its lines in where the row's words are. */
-  const DETAIL = 'pr-[var(--row-x,13px)] pl-[34px]';
+  const DETAIL = 'pr-[var(--row-x,var(--space-card-in))] pl-[calc(--spacing(6)+var(--space-icon))]';
 
   function manage(): void {
     // Settings, Tools on the chat's account.
@@ -166,7 +167,7 @@
 {/snippet}
 
 {#if starting}
-  <div class="mx-2.5 flex min-h-[26px] items-center gap-2 text-label" data-process>
+  <div class="mx-2.5 flex min-h-control-sm items-center gap-2 text-label" data-process>
     <Spinner />
     <span class="text-muted">{t('ctx.starting')}</span>
   </div>
@@ -219,7 +220,7 @@
   {/each}
   {#if skills.length > SKILLS_SHOWN && !part.showAll}
     <Pressable
-      class="focus-inset flex h-9 w-full items-center rounded-sm pr-[var(--row-x,13px)] pl-[34px] text-left text-muted over:bg-hover"
+      class="focus-inset flex min-h-row-card w-full items-center rounded-sm pr-[var(--row-x,var(--space-card-in))] pl-[calc(--spacing(6)+var(--space-icon))] text-left text-muted over:bg-hover"
       onclick={showAllSkills}
       data-show-all
     >
@@ -296,7 +297,7 @@
   {/each}
   {#each problems as problem (problem.file)}
     <div
-      class="flex min-h-9 min-w-0 items-center pr-[var(--row-x,13px)] pl-[34px] text-label text-error"
+      class="flex min-h-row-card min-w-0 items-center pr-[var(--row-x,var(--space-card-in))] pl-[calc(--spacing(6)+var(--space-icon))] text-label text-error"
       data-problem
     >
       <CutText text={problemText(problem, t)} tip />

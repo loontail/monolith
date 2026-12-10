@@ -141,7 +141,6 @@ export const git = area(['git.'], {
 
   // The toolbar.
   'git.tool.label': 'Git',
-  'git.tool.sync': 'Sync',
   'git.tool.undo': 'Undo',
   'git.tool.redo': 'Redo',
   'git.tool.fetch': 'Fetch',
@@ -217,13 +216,11 @@ export const git = area(['git.'], {
   'git.undo.other': '“{label}”',
 
   // The refs.
-  'git.ref.filter': 'Filter by name',
+  'git.ref.filter': 'Find a branch, tag, stash…',
   'git.ref.nothing': 'Nothing matches',
   'git.ref.more': 'and {count} more',
   'git.ref.local': 'Local',
   'git.ref.remote': 'Remote',
-  'git.ref.localBranches': 'Local branches',
-  'git.ref.remoteBranches': 'Remote branches',
   'git.ref.showAll': 'Show all branches',
   'git.ref.worktrees': 'Worktrees',
   'git.ref.stashes': 'Stashes',
@@ -247,11 +244,6 @@ export const git = area(['git.'], {
   'git.ref.hiddenIn': '{n} hidden',
   /** The Filters popover's list of groups. */
   'git.ref.groups': 'Groups',
-  /** A group of the Filters list that shows its first rows only. */
-  'git.ref.showMore': 'Show {n} more',
-  /** A tab's short name of the pull requests' group. */
-  'git.ref.pullsShort': 'PRs',
-  'git.ref.mergesShort': 'MRs',
   /** The foot of the Filters popover while branches are in Solo or hidden. */
   'git.ref.focusSolo': 'Solo',
   'git.ref.focusSoloTip': 'The graph shows only what these branches reach',

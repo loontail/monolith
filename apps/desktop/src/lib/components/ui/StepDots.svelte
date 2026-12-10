@@ -7,7 +7,7 @@
   let { done, current, label, class: className, ...rest }: StepDotsProps = $props();
 </script>
 
-<span {...rest} role="img" aria-label={label} class={cn('flex shrink-0 items-center gap-[5px]', className)}>
+<span {...rest} role="img" aria-label={label} class={cn('flex shrink-0 items-center gap-1', className)}>
   {#each done as filled, i (i)}
     <span
       class={cn(

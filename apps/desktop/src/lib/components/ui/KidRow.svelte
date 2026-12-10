@@ -30,7 +30,7 @@
      an ItemRow (`--row-side`). -->
 <RowFrame
   class={cn(
-    'relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-fg [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
+    'relative flex min-h-row-card min-w-0 items-center gap-icon pr-(--row-side) text-row text-fg [--row-side:var(--row-x,var(--space-card))]',
     className,
   )}
   style="padding-left: calc(var(--row-side) + {26 * level}px)"
@@ -48,8 +48,8 @@
   {/if}
   {#if hasKids}
     <span
-      class="absolute top-[calc(50%+9px)] bottom-0 w-0.5 bg-line-strong"
-      style:left="calc(var(--row-side) + {7 + 26 * level}px)"
+      class="absolute top-[calc(50%+var(--space-kid-drop))] bottom-0 w-0.5 bg-line-strong"
+      style:left="calc(var(--row-side) + var(--space-kid-x) + {level} * var(--space-kid-step))"
       aria-hidden="true"
     ></span>
   {/if}

@@ -69,14 +69,14 @@
       return listed.pending || tools.switching;
     },
   };
-  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-[22px]';
+  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-page-gap';
   const fileProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind !== 'mcpJson');
   const serverProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson');
   let retrying = $state(false);
   /** What a group says in place of its tools: as high as a tool's row of one line. */
-  const STATE = 'in-data-card:min-h-10 in-data-card:px-3.5';
+  const STATE = 'in-data-card:min-h-row-setting in-data-card:px-card';
 
   async function readAccounts(): Promise<void> {
     retrying = true;

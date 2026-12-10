@@ -34,10 +34,10 @@
 </script>
 
 {#if sep === '/'}
-  <span class="shrink-0 px-[5px] text-faint" aria-hidden="true" data-crumb-sep>/</span>
+  <span class="shrink-0 px-1.5 text-faint" aria-hidden="true" data-crumb-sep>/</span>
 {:else if sep === '›'}
   <!-- The chevron's 12 px box has 3.75 px of its own on each side of its line. -->
-  <span class="flex shrink-0 self-center px-[2px] text-faint" aria-hidden="true" data-crumb-sep>
+  <span class="flex shrink-0 self-center px-0.5 text-faint" aria-hidden="true" data-crumb-sep>
     <ChevronRight size={12} />
   </span>
 {/if}

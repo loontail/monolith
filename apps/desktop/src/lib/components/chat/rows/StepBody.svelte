@@ -126,7 +126,7 @@
   <Pressable
     class={cn(
       // Its ring inside: the body's box clips what stands outside it.
-      'flex h-7 w-full items-center gap-1.5 px-[13px] text-left text-label text-muted focus-inset over:bg-hover over:text-fg',
+      'flex h-7 w-full items-center gap-1.5 px-card-in text-left text-label text-muted focus-inset over:bg-hover over:text-fg',
       body.kind === 'terminal' && 'border-b border-line',
     )}
     aria-expanded={whole}
@@ -150,15 +150,15 @@
   data-step-body={body.kind}
 >
   {#if why || denial?.hiddenCharacters}
-    <div class="grid gap-1 px-[13px] py-2 text-row" data-step-denied>
+    <div class="grid gap-1 px-card-in py-2 text-row" data-step-denied>
       {#if why}<p class="wrap-anywhere text-muted italic">“<VisibleText text={why} />”</p>{/if}
       {#if denial?.hiddenCharacters}<p class="text-label text-attention">{t('work.deniedHidden')}</p>{/if}
     </div>
   {/if}
   {#if body.kind === 'code'}
-    <div class="py-1.5 font-mono text-caption leading-5 select-text">
+    <div class="py-1.5 font-mono text-caption leading-name select-text">
       {#each body.lines as line (line.n)}
-        <div class="flex min-w-0 pr-[13px]">
+        <div class="flex min-w-0 pr-card-in">
           <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums select-none">{line.n}</span>
           <CutText text={line.text} pre />
         </div>
@@ -180,7 +180,7 @@
   {:else if body.kind === 'terminal'}
     {#if body.command}
       <pre
-        class="m-0 border-b border-line px-[13px] py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
+        class="m-0 border-b border-line px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
         data-step-command><span class="text-faint select-none">$ </span><span class="text-fg"
           ><VisibleText text={body.command} /></span
         ></pre>
@@ -189,7 +189,7 @@
     {#if output}
       <div class="group/output relative">
         <pre
-          class="m-0 px-[13px] py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
+          class="m-0 px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
         <!-- All of it, also what is cut from the top. In the box's corner: 7 from its top as from its
              end (the border's pixel in it), 4 round (no more than its 12 less 7); in an output of one
@@ -209,7 +209,7 @@
     {/if}
     {#if body.exit !== null}
       <p
-        class={cn('px-[13px] py-1.5 font-mono text-caption text-error', output && 'border-t border-line')}
+        class={cn('px-card-in py-1.5 font-mono text-caption text-error', output && 'border-t border-line')}
         data-step-exit={body.exit}
       >
         {t('work.exitCode', { code: body.exit })}
@@ -219,7 +219,7 @@
     <div class="py-1">
       {#each body.rows as row, i (i)}
         {#if row.kind === 'file'}
-          <div class="flex h-7 min-w-0 items-center gap-[7px] px-[13px] text-row whitespace-nowrap">
+          <div class="flex h-7 min-w-0 items-center gap-icon px-card-in text-row whitespace-nowrap">
             <FileCode size={14} class="shrink-0 text-faint" />
             <!-- The name whole; its folder gives way from its start first. -->
             <CutText text={baseName(row.path)} />
@@ -233,7 +233,7 @@
               </span>{/if}
           </div>
         {:else}
-          <div class="flex min-w-0 pr-[13px] font-mono text-caption leading-5">
+          <div class="flex min-w-0 pr-card-in font-mono text-caption leading-name">
             <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums">{row.line}</span>
             <CutText text={row.text} pre class="text-muted" />
           </div>
@@ -241,7 +241,7 @@
       {/each}
     </div>
   {:else if body.kind === 'links'}
-    <ul class="grid gap-1 px-[13px] py-2 text-row">
+    <ul class="grid gap-1 px-card-in py-2 text-row">
       {#each body.links as link, i (i)}
         <li class="flex min-w-0 items-baseline gap-2">
           <Pressable class="link min-w-0 rounded-xs text-left" onclick={() => linkDialog.request(link.url)}>
@@ -253,13 +253,13 @@
     </ul>
   {:else if body.kind === 'page'}
     {#if body.lines.length > 0}
-      <p class="px-[13px] py-2.5 text-row wrap-anywhere whitespace-pre-line text-muted select-text">
+      <p class="px-card-in py-2.5 text-row wrap-anywhere whitespace-pre-line text-muted select-text">
         <VisibleText text={body.lines.join('\n')} />
       </p>
     {/if}
     {#if address}
       <Pressable
-        class="flex h-7 w-full min-w-0 items-center gap-1.5 border-t border-line px-[13px] text-left text-label text-muted over:bg-hover over:text-fg"
+        class="flex h-7 w-full min-w-0 items-center gap-1.5 border-t border-line px-card-in text-left text-label text-muted over:bg-hover over:text-fg"
         onclick={() => linkDialog.request(address ?? '')}
         data-step-browser
       >
@@ -269,11 +269,11 @@
       </Pressable>
     {/if}
   {:else if body.kind === 'todo'}
-    <div class="px-[13px] py-2">
+    <div class="px-card-in py-2">
       {#if call}<TodoItems input={call.input} />{/if}
     </div>
   {:else if body.kind === 'agent' && agent}
-    <div class="grid gap-1.5 px-[13px] pt-2.5 pb-2" data-step-agent>
+    <div class="grid gap-1.5 px-card-in pt-2.5 pb-2" data-step-agent>
       {#if agentSays}<CutText text={agentSays} class="text-label text-faint tabular-nums" />{/if}
       {#if doing}
         <div class="flex min-w-0 items-center gap-2 text-row whitespace-nowrap">
@@ -287,16 +287,16 @@
       {/if}
     </div>
   {:else if body.kind === 'text'}
-    <div class="grid gap-1 px-[13px] py-2">
+    <div class="grid gap-1 px-card-in py-2">
       {#each body.args as [k, v] (k)}
-        <div class="flex min-w-0 gap-2.5 font-mono text-caption leading-5">
+        <div class="flex min-w-0 gap-2.5 font-mono text-caption leading-name">
           <span class="shrink-0 text-faint">{k}</span><VisibleCut text={v} class="text-muted" />
         </div>
       {/each}
       {#if body.lines.length > 0}
         <pre
           class={cn(
-            'm-0 font-mono text-caption leading-5 wrap-anywhere whitespace-pre-wrap select-text',
+            'm-0 font-mono text-caption leading-name wrap-anywhere whitespace-pre-wrap select-text',
             red ? 'text-error' : 'text-muted',
           )}
           data-tool-output><OutputText text={body.lines.join('\n')} /></pre>
@@ -304,21 +304,21 @@
     </div>
   {/if}
   {#if pdf && file}
-    <div class="px-[13px] py-2">
+    <div class="px-card-in py-2">
       {#await import('./cards/PdfCard.svelte') then m}<m.default facts={pdf} path={file} {images} />{/await}
     </div>
   {:else if images.length > 0}
-    <div class="px-[13px] py-2">
+    <div class="px-card-in py-2">
       {#await import('./cards/ImageStrip.svelte') then m}<m.default {images} />{/await}
     </div>
   {/if}
   {#if resources.length > 0}
-    <div class="px-[13px] py-2">
+    <div class="px-card-in py-2">
       {#await import('./cards/ResourceLinks.svelte') then m}<m.default links={resources} />{/await}
     </div>
   {/if}
   {#if whole && call?.result?.truncated}
-    <p class="border-t border-line px-[13px] py-1.5 text-label text-muted">
+    <p class="border-t border-line px-card-in py-1.5 text-label text-muted">
       {t('work.outputCut', { size: formatBytes(call.result.bytes) })}
     </p>
   {/if}

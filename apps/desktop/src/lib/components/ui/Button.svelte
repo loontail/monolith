@@ -3,21 +3,22 @@
 
   // Every button with words. The 1 px border is always there, clear where a
   // look has none, so every button has an edge under forced colours; under glass it goes (the ring is
-  // inside the box, theme.css `glass-*`) and the padding takes its pixel, so nothing moves. A running
-  // one keeps its width: its spinner stands where the icon is, or the chevron, or over the words.
+  // inside the box, theme.css `glass-*`). One padding holds in both looks: its words stand that far
+  // from the edge under glass, a pixel further under forced colours. A running one keeps its width:
+  // its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
     // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
     base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
     variants: {
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
-        lg: 'h-10 gap-2 px-4 text-base leading-none font-medium glass:px-[17px]',
-        md: 'h-8 gap-1.5 px-[11px] text-base leading-none font-medium glass:px-3',
-        sm: 'h-[26px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
-        strip: 'h-[30px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
+        lg: 'h-control-lg gap-2 px-4 text-base leading-none font-medium',
+        md: 'h-control-md gap-1.5 px-3 text-base leading-none font-medium',
+        sm: 'h-control-sm gap-1.5 px-2.5 text-label leading-none font-medium',
+        strip: 'h-control gap-1.5 px-2.5 text-label leading-none font-medium',
         /** In an island's head of 44, in its corner: 6 from its top and foot (`Bar`). */
-        head: 'h-8 gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
-        chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
+        head: 'h-control-md gap-1.5 px-2.5 text-label leading-none font-medium',
+        chip: 'h-control gap-1.5 px-2 text-base leading-none font-normal',
       },
       variant: {
         // Off, a filled look is a ground a step off the card's, its words dim: seen as a button, not
@@ -52,11 +53,11 @@
          */
         words: 'text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover glass-ghost glass-open',
         /** Words that open something: the `link` look, flush with the text beside it. */
-        link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal glass:px-0',
+        link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal',
       },
       full: { true: 'w-full' },
-      /** A pill that starts with a round mark (a chat's account): the mark sits 3 px from its edge. */
-      pill: { true: 'rounded-full pr-2.5 pl-[3px] glass:pr-[11px] glass:pl-1' },
+      /** A pill that starts with a round mark (a chat's account): the mark sits 4 px from its edge. */
+      pill: { true: 'rounded-full pr-2.5 pl-1' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
       /**
@@ -64,8 +65,8 @@
        * (theme.css `nested-*`: a pane's head).
        */
       corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm', nested: 'rounded-nested' },
-      /** Its words end 8 px before its end (the border's pixel in it), not its size's 10. */
-      tight: { true: 'pr-[7px] glass:pr-2' },
+      /** Its words end 8 px before its end, not its size's 10. */
+      tight: { true: 'pr-2' },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg glass-open' },

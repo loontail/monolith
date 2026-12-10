@@ -27,7 +27,7 @@
           aria-label={item.label}
           {...tipProps({ text: item.label })}
           class={cn(
-            'grid size-[26px] shrink-0 place-items-center rounded-full border-2 transition-colors',
+            'grid size-control-sm shrink-0 place-items-center rounded-full border-2 transition-colors',
             item.value === value
               ? 'border-fg forced-colors:border-[Highlight]'
               : 'border-transparent over:border-line-strong',

@@ -31,6 +31,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
+  import { POP_WIDTH } from '$lib/sizes';
   import { layout } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { copyText } from '$lib/workspace/external';
@@ -468,14 +469,15 @@
                 // Four times as readily as the head on screen (a factor under 1 would leave the head
                 // alone short of the room); a head behind a document on screen gives way twice as
                 // readily as they do. A document on screen keeps the room of its least width between
-                // the row's ends (6 + 112 + 8). Behind the head they scroll away, the row down to its
-                // ends.
-                docOnScreen ? 'min-w-[126px]' : 'min-w-0',
+                // the row's ends (its `min-width`). Behind the head they scroll away, the row down to
+                // its ends.
+                'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 // The fade at its end ends where the row's room there starts, which nothing beyond
                 // shows in: "+N" stands as clear of the tabs as the + stands of it.
                 beyond.right && 'mask-r-from-[calc(100%-32px)] mask-r-to-[calc(100%-8px)]',
               )}
+              style:min-width={docOnScreen ? `${START_PX + MIN_SHOWN_PX + PLATE_ROOM_PX}px` : undefined}
               onscroll={edges}
               {onwheel}
               data-tab-docs
@@ -532,7 +534,7 @@
             />
           {/snippet}
         </Menu.Trigger>
-        <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
+        <Menu.Content align="end" width={POP_WIDTH.md} label={t('shell.tab.all')}>
           {#each groups as group (group.label)}
             <Menu.Label>{group.label}</Menu.Label>
             <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>

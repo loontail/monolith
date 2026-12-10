@@ -54,12 +54,12 @@
       class={cn(
         'relative inline-flex shrink-0 bg-control glass-groove forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid',
         icons
-          ? 'h-[26px] gap-0.5 rounded-md p-0.5'
+          ? 'h-control-sm gap-0.5 rounded-md p-0.5'
           : small
-            ? 'h-[22px] rounded-full p-px glass:p-0'
+            ? 'h-chip rounded-full p-0'
             : inRow
               ? 'h-6 rounded-sm p-0.5'
-              : 'h-[30px] rounded-md p-0.5',
+              : 'h-control rounded-md p-0.5',
         className,
       )}
       {@attach slidingPlate}
@@ -76,8 +76,8 @@
             icons
               ? 'hit-area w-6 justify-center rounded-sm'
               : small
-                ? 'hit-area rounded-full px-2 text-caption leading-[18px] glass:first:pl-[9px] glass:last:pr-[9px]'
-                : cn('px-[11px] text-label leading-5', inRow ? 'hit-area rounded-xs' : 'rounded-sm'),
+                ? 'hit-area rounded-full px-2 text-caption leading-line first:pl-2.5 last:pr-2.5'
+                : cn('px-2.5 text-label leading-name', inRow ? 'hit-area rounded-xs' : 'rounded-sm'),
           )}
         >
           {#if item.leading}{@render item.leading()}{:else if Icon}<Icon

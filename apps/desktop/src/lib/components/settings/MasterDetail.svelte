@@ -159,7 +159,7 @@
 {#snippet rows(menu: boolean)}
   <!-- The bars stand beside the list of tabs, which holds tabs only. -->
   {#if loading && items.length === 0}
-    <div class="flex h-[38px]" data-master-loading><LoadingState scale="row" class="flex-1" /></div>
+    <div class="flex h-row-card" data-master-loading><LoadingState scale="row" class="flex-1" /></div>
   {/if}
   <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
   <div
@@ -216,7 +216,9 @@
 >
   {#if narrow}
     <!-- The page's head: where its title stands on other pages, its end clear of the close button. -->
-    <div class="mt-[22px] mr-[74px] ml-[34px] shrink-0 rounded-sm border border-line">
+    <div
+      class="mt-page-gap mr-[calc(var(--space-page-x)+--spacing(10))] ml-page-x shrink-0 rounded-sm border border-line"
+    >
       <Popover.Root bind:open>
         <Popover.Trigger>
           {#snippet child({ props })}
@@ -245,7 +247,7 @@
          row level with the page's head. -->
     <IslandSide rest={DETAIL} {...paneSide('settingsList', t('settings.listWidth'))}>
       <div
-        class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-[22px] pb-2.5"
+        class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-page-gap pb-2.5"
         data-master="list"
         data-measure="master-list"
       >
@@ -279,7 +281,7 @@
         >
           {#snippet children(thing)}
             <!-- The groups of the page, as far apart as the page's own. -->
-            <div class="grid grid-cols-[minmax(0,1fr)] gap-[22px]">
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-page-gap">
               {#key thing.id}{@render detail(thing)}{/key}
             </div>
           {/snippet}

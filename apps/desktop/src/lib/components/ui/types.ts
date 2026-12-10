@@ -164,7 +164,7 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   iconSize?: number;
   /**
    * `row`: 24 square, in a plate as high as a row (Find's over the Git graph). `pop`: beside a
-   * popover's field, as high and as round (34, 6).
+   * popover's field, as high and as round (30, 6).
    */
   size?: 'xs' | 'row' | 'sm' | 'md' | 'lg' | 'pop';
   /**
@@ -496,25 +496,29 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  /** 30, 32 (an island's head, in its corner), 34 (popovers), 48 px over the whole width (Search). */
-  size?: 'md' | 'head' | 'pop' | 'bar';
+  /**
+   * 30, 32 (an island's head, in its corner), 30 (popovers), 48 px over the whole width (Search);
+   * `line`: 40 px, the top line of a popover's list without a box or a line of its own (the line under
+   * it is its head's, which runs from the popover's one edge to the other).
+   */
+  size?: 'md' | 'head' | 'pop' | 'bar' | 'line';
   /**
    * The width of the place its glyph is centred in, px, where it heads a list whose rows have their
-   * icons in a place of that width: 8 from its edge and as far from its words as they are from
-   * theirs, so its glyph and its words stand on the rows' lines. A popover's is 16 unless given;
+   * icons in a place of that width: as far in as their icons and as far from its words as they are
+   * from theirs, so its glyph and its words stand on the rows' lines. A popover's is 16 unless given;
    * without one it keeps the field's own padding and gap.
    */
   lead?: 14 | 16 | 20;
   /**
-   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over rows whose own padding
-   * is 10 (Git's refs, the Files panel's tree).
+   * With `lead`, how far in its glyph stands, px: 10 as the rows of a menu, a pick list, Git's refs
+   * and the Files panel's tree; 8 over rows whose own padding is 8.
    */
   inset?: 8 | 10;
   /**
-   * With `lead`, px from its glyph's place to its words, as the rows' from their icon's: 10, 9 after
-   * a tree's 14, 8 with `inset` 10 (Git's refs' group heads).
+   * With `lead`, px from its glyph's place to its words, as the rows' from their icon's: 10, 8 after
+   * Git's refs' group heads.
    */
-  gap?: 8 | 9 | 10;
+  gap?: 8 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
@@ -944,7 +948,7 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   onselect?: () => void;
   /** The pick leaves the menu open: what stands under the picks changes with it. */
   stay?: boolean;
-  /** The second line stands beside the name, on the row's one line (32 high): it is cut first. */
+  /** The second line stands beside the name, on the row's one line (30 high): it is cut first. */
   beside?: boolean;
   /** Its icon in the calm amber, its words not: a setting that never asks (Bypass). */
   iconAttention?: boolean;
@@ -1511,7 +1515,7 @@ export interface FileRowProps extends Plain {
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   /** More actions before `action` (Edit), shown on the row pointed at or that the keys are on. */
   extra?: FileRowProps['action'] | readonly NonNullable<FileRowProps['action']>[];
-  /** 28 px high, as a tree's rows, instead of 38: a list of files with no actions of its own. */
+  /** 28 px high, as a tree's rows, instead of 36: a list of files with no actions of its own. */
   compact?: boolean;
   onclick: (event: MouseEvent) => void;
 }

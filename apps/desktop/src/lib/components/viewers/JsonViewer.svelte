@@ -269,7 +269,7 @@
   {:else if rootNode}
     <div class="relative min-h-0 flex-1">
       <div
-        class="absolute inset-0 overflow-auto pt-2 pb-[72px] font-mono text-code select-text focus-inset"
+        class="absolute inset-0 overflow-auto pt-2 pb-float-room font-mono text-code select-text focus-inset"
         {@attach scrollStop}
       >
         <!-- What it says when nothing shows stands outside the tree, which holds its items only. -->
@@ -285,7 +285,7 @@
                 {@const node = row.node}
                 {@const unfolded = found !== null || !!open[row.id]}
                 <div
-                  class="flex h-[22px] items-center gap-1 pr-4 whitespace-nowrap over:bg-hover"
+                  class="flex h-[1lh] items-center gap-1 pr-4 whitespace-nowrap over:bg-hover"
                   style:padding-left="{12 + row.depth * 16}px"
                   role="treeitem"
                   aria-selected="false"
@@ -342,7 +342,7 @@
         <BarGap />
         <Input
           size="sm"
-          class="w-48"
+          class="w-field-sm"
           bind:value={query}
           placeholder={t('viewer.bar.filter')}
           aria-label={t('viewer.bar.filter')}

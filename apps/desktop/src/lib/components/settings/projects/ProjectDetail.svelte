@@ -214,7 +214,10 @@
       </SettingRow>
     {/each}
     {#if notAdded !== null}
-      <div class="px-3.5 py-[11px] text-label wrap-anywhere text-error" role="alert">
+      <div
+        class="grid min-h-row-setting items-center px-card py-2.5 text-label wrap-anywhere text-error [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]"
+        role="alert"
+      >
         {t('settings.projects.notAdded', { reason: notAdded })}
       </div>
     {/if}

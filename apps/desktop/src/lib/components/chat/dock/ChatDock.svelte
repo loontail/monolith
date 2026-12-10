@@ -136,7 +136,7 @@
 <div
   bind:this={dock}
   class={[
-    'pointer-events-auto mx-auto w-full max-w-[748px] shrink-0 px-6 @max-[420px]/chat:px-4',
+    'pointer-events-auto mx-auto w-full max-w-chat shrink-0 px-6 @max-[420px]/chat:px-4',
     place || bar ? 'pb-4 @max-[420px]/chat:pb-3.5' : 'pb-4',
   ]}
   data-dock

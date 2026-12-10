@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'inline-flex h-[22px] max-w-full min-w-0 shrink-0 items-center rounded-xs border px-[7px] text-caption leading-none whitespace-nowrap glass:border-0 glass:px-2 glass:inset-ring',
+    base: 'inline-flex h-chip max-w-full min-w-0 shrink-0 items-center rounded-xs border px-2 text-caption leading-none whitespace-nowrap glass:border-0 glass:inset-ring',
     variants: {
       tone: {
         muted: 'border-line text-muted glass:inset-ring-line',
@@ -24,5 +24,5 @@
 </script>
 
 <span {...rest} class={cn(look({ tone }), className)} data-tag={tone}>
-  <CutText {text} tip class="leading-[18px]" />
+  <CutText {text} tip class="leading-line" />
 </span>

@@ -11,6 +11,7 @@
   import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { look } from '$lib/theme.svelte';
+  import { canvasFont } from '$lib/typography';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
@@ -203,7 +204,7 @@
     if (!scroller) return;
     const ctx = document.createElement('canvas').getContext('2d');
     if (!ctx) return;
-    ctx.font = getComputedStyle(scroller).font;
+    ctx.font = canvasFont(getComputedStyle(scroller));
     charWidth = ctx.measureText('x'.repeat(100)).width / 100 || 7.5;
   });
 
@@ -255,7 +256,7 @@
                 {i + 1}
               </span>
               <!-- prettier-ignore -->
-              <span class={cn('min-w-0 pr-6 text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'whitespace-pre')}>{#if runs}{#each runs as run, j (j)}{@const ink = ansiInk(run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} style:font-weight={run.bold ? '600' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
+              <span class={cn('min-w-0 pr-6 text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'whitespace-pre')}>{#if runs}{#each runs as run, j (j)}{@const ink = ansiInk(run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} style:font-weight={run.bold ? 'var(--weight-semibold)' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
             </div>
           {/each}
         </div>
@@ -282,7 +283,7 @@
         <BarGap />
         <Input
           size="sm"
-          class="w-28"
+          class="w-field-sm"
           inputmode="numeric"
           bind:value={goTo}
           placeholder={t('viewer.bar.goToLine')}

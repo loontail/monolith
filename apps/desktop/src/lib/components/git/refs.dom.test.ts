@@ -1,7 +1,8 @@
-// The refs of a checkout in a DOM (the Git head's Filters popover): each group under its head, a
-// menu's line between two, how many it holds beside its name ("401+" where git lists no more tags),
+// The refs of a checkout in a DOM (the Git head's Filters popover's list): each group under its
+// heading, apart by air, how many it holds beside its name ("401+" where git lists no more tags),
 // none beside a group that holds only a row of how it stands (Add a remote, the pull requests
-// loading), and a long group fading where it has more than it shows.
+// loading); every group's rows in the popover's one scroller; a row's anatomy: the column at its
+// start that says how it stands or what it is, its name, what is typed bold in it.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -39,41 +40,23 @@ const count = (group: string) =>
   document.querySelector(`[data-ref-group="${group}"] [data-ref-count]`)?.textContent?.trim() ?? null;
 
 describe('the refs’ groups', () => {
-  it('are groups under their heads, a menu’s line between two, each with how many it holds beside its name', async () => {
+  it('are groups under their headings, apart by air, each with how many it holds beside its name', async () => {
     const repo = await refsOf('ref');
-    const groups = all('[data-ref-group]');
-    // A line before every group but the first, from the popover’s one edge to the other.
-    expect(groups.map((g) => g.previousElementSibling?.hasAttribute('data-ref-line') ?? false)).toEqual(
-      groups.map((_, i) => i > 0),
-    );
-    expect($('[data-ref-line]').className).toContain('-mx-1.5');
+    expect(all('[data-ref-line]')).toHaveLength(0);
     expect(count('local')).toBe(String(repo.refs?.locals.length));
     expect(count('remote')).toBe(String(repo.refs?.remotes.flatMap((r) => r.branches).length));
     expect(count('tags')).toBe(String(repo.refs?.tags.length));
-    // Beside the name, quieter, 8 px after it.
-    const figure = $('[data-ref-group="local"] [data-ref-count]');
-    expect(figure.className).toContain('text-muted');
-    expect(figure.previousElementSibling?.textContent).toBe('Local');
+    // A menu's words over a group: quiet, the count after the name.
+    const head = $('[data-ref-head="local"]');
+    expect(head.className).toContain('text-muted');
+    expect(head.querySelector('[data-ref-count]')?.previousElementSibling?.textContent).toBe('Local');
   });
 
-  it('says how many tags with a "+" where git lists no more of them, and fades a long group', async () => {
-    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.matches('[data-ref-rows]') ? 4000 : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('[data-ref-rows]') ? 271 : 0;
-    });
+  it('says how many tags with a "+" where git lists no more of them; no group scrolls on its own', async () => {
     const repo = await refsOf('ref,git-refs-many');
-    tall.mockRestore();
     expect(count('tags')).toBe(`${repo.refs?.tags.length}+`);
-    const local = $('[data-ref-rows="local"]');
-    expect(local.hasAttribute('data-fade')).toBe(true);
-    expect([local.hasAttribute('data-more-above'), local.hasAttribute('data-more-below')]).toEqual([
-      false,
-      true,
-    ]);
+    expect(all('[data-ref-rows]').some((rows) => rows.className.includes('overflow'))).toBe(false);
+    expect(all('[data-git-refs] [data-menu-scroll]')).toHaveLength(1);
   });
 
   it('has no count beside Add a remote', async () => {
@@ -120,6 +103,51 @@ describe('a row pressed with the mouse', () => {
     row.dispatchEvent(clickOf(1));
     await settle();
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a row', () => {
+  const lead = (key: string) => $(`[data-ref-row="${key}"] [data-ref-lead]`).dataset.refLead;
+
+  it('starts with how it stands, else what it is: the branch checked out a check, one in Solo its mark, a hidden one the shut eye', async () => {
+    const repo = await refsOf('ref');
+    onTestFinished(() => {
+      repo.focus = null;
+    });
+    expect([lead('local main'), lead('local task/git-hunks'), lead('remote origin/main')]).toEqual([
+      'current',
+      'local',
+      'remote',
+    ]);
+    expect(lead(`tag ${repo.refs?.tags[0]?.name}`)).toBe('tag');
+    repo.focus = { mode: 'solo', names: ['local task/git-hunks'] };
+    await settle();
+    expect(lead('local task/git-hunks')).toBe('solo');
+    // The branches the graph leaves out are faint; the one in Solo in ink.
+    expect($('[data-ref-row="local task/portability"]').hasAttribute('data-ref-out')).toBe(true);
+    expect($('[data-ref-row="local task/portability"]').className).toContain('text-faint');
+    expect($('[data-ref-row="local task/git-hunks"]').className).toContain('text-fg');
+    repo.focus = { mode: 'hide', names: ['local task/git-hunks'] };
+    await settle();
+    expect(lead('local task/git-hunks')).toBe('hide');
+    expect($('[data-ref-row="local task/git-hunks"]').className).toContain('text-faint');
+    expect(all('[data-ref-out]')).toHaveLength(0);
+    // Its Show switch says the eye is shut.
+    expect($('[data-ref-row="local task/git-hunks"] [data-ref-switch="hide"]').hasAttribute('data-on')).toBe(
+      true,
+    );
+  });
+
+  it('is selected on the selected ground, flat, as a pick list’s', async () => {
+    const repo = await refsOf('ref');
+    const row = $('[data-ref-row="local task/git-hunks"]');
+    row.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+    );
+    await settle();
+    expect(repo.ref).toBe('local task/git-hunks');
+    expect(row.className).toContain('bg-selected');
+    expect(row.className).not.toContain('row-chosen');
   });
 });
 

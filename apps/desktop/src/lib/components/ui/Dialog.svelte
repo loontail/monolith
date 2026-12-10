@@ -63,35 +63,35 @@
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-xl border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
+      'flex max-w-full flex-col rounded-lg border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:[--tw-animation-duration:var(--motion-dialog)]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:pointer-events-none!',
     ],
     variants: {
       size: {
         /** A question: Delete, Stop, Discard. */
-        sm: 'w-[420px]',
+        sm: 'w-dialog-sm',
         /** A form. */
-        md: 'w-[480px]',
+        md: 'w-dialog-md',
         /** A list to pick from, or a form with a list in it. */
-        lg: 'w-[560px]',
+        lg: 'w-dialog-lg',
         /** What is read more than answered: an output, a review. */
-        xl: 'w-[640px]',
+        xl: 'w-dialog-xl',
         /** The icon editor in a dialog: its 392 px, the padding and the border, as far in on both sides. */
-        icon: 'w-[434px]',
+        icon: 'w-dialog-icon',
         /** Two panes, or a list of many columns (Add a remote). */
-        wide: 'w-[720px]',
-        terminal: 'w-[820px]',
+        wide: 'w-dialog-wide',
+        terminal: 'w-dialog-term',
       },
       placement: {
-        centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
+        centre: 'relative max-h-[calc(100vh-48px)] gap-section px-dialog pt-dialog-top pb-dialog',
         /**
-         * A list over the page (Search, the command bar): its rows 6 px in, 10 round in its 16, 36 high
-         * with their words 12 from their edge.
+         * A list over the page (Search, the command bar): its rows 8 px in its 16, 36 high, its 16
+         * less those 8 round, and their words as far from their edge as every list row's.
          */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3',
+        top: 'max-h-search overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-md [&_[role=option]]:ps-row-x [&_[role=option]]:pe-row-end',
         /** One row: the sign, the words, the buttons. */
-        band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
+        band: 'w-dialog-band flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
     },
   });
@@ -221,7 +221,7 @@
     <Dialog.Overlay
       class={[
         'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 scrim-glass scrim-fade',
-        placement === 'top' ? 'items-start pt-24' : top !== null ? 'items-start' : 'items-center',
+        placement === 'top' ? 'items-start pt-search-top' : top !== null ? 'items-start' : 'items-center',
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
@@ -249,13 +249,13 @@
             {#if sign}
               {@render sign()}
               <div class="grid min-w-0 flex-1 gap-0.5" data-dialog-head>
-                <Dialog.Title class="text-[calc(var(--fs-base)+1px)] leading-5 font-semibold">
+                <Dialog.Title class="text-band">
                   {title}
                 </Dialog.Title>
                 {#if description}
                   <Dialog.Description>
                     {#snippet child({ props })}
-                      <p {...props} class="text-label leading-[18px] text-muted">
+                      <p {...props} class="text-label leading-line text-muted">
                         {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
                       </p>
                     {/snippet}
@@ -268,24 +268,20 @@
               <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children?.()}</div>
             {:else}
               <div class="flex shrink-0 items-start gap-3" data-dialog-head>
-                <div class="grid min-w-0 flex-1 gap-[3px]">
-                  <Dialog.Title
-                    class="text-[calc(var(--fs-title)-1px)] leading-[1.375] font-semibold tracking-[-0.01em]"
-                  >
-                    {title}
-                  </Dialog.Title>
+                <div class="grid min-w-0 flex-1 gap-1">
+                  <Dialog.Title class="text-heading">{title}</Dialog.Title>
                   {#if description}
                     <Dialog.Description>
                       {#snippet child({ props })}
-                        <p {...props} class="text-row leading-[1.45] text-muted">
+                        <p {...props} class="text-row leading-note text-muted">
                           {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
                         </p>
                       {/snippet}
                     </Dialog.Description>
                   {/if}
                 </div>
-                <!-- The close mark's room. -->
-                <span class="w-[21px] shrink-0"></span>
+                <!-- The close mark's room: as wide as it. -->
+                <span class="w-control-sm shrink-0"></span>
               </div>
               <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
                 body that scrolls is a tab stop, so the keys reach what has no control. A question
@@ -293,7 +289,7 @@
               <div
                 bind:this={body}
                 {@attach scrollStop}
-                class="-mx-5 -my-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-1 focus-inset empty:hidden"
+                class="-mx-dialog -my-1 flex min-h-0 flex-1 flex-col gap-stack overflow-y-auto px-dialog py-1 focus-inset empty:hidden"
                 data-dialog-body
               >
                 {@render children?.()}
@@ -301,7 +297,7 @@
               {#if actions || aside}
                 <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>
               {/if}
-              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (15,
+              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (16,
                    past the panel's 14, so it keeps its own 6), its middle on the title's line. -->
               <IconButton
                 label={t('ui.close')}
@@ -310,7 +306,7 @@
                 size="sm"
                 tip="left"
                 disabled={busy}
-                class="absolute top-[15px] right-[15px]"
+                class="absolute top-4 right-4"
                 onclick={() => onclose('button')}
                 data-dialog-close
               />

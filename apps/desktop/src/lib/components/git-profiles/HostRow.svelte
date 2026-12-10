@@ -232,13 +232,13 @@
 {#if open && !disabled}
   <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the row it is in) -->
   <div
-    class="grid pt-0.5 pr-3.5 pb-3.5 pl-[53px]"
+    class="grid pt-0.5 pr-card pb-3.5 pl-[calc(var(--space-card)+var(--space-control-sm)+--spacing(3))]"
     data-attached
     data-host-open={host.id}
     onkeydown={closeOnEsc}
   >
     {#if methods.length > 1}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.signInWith')} class="flex-1 text-muted" />
         <!-- Another way is another sign-in: the dialog makes it, the one before stays until then. -->
         <Select
@@ -252,7 +252,7 @@
       </div>
     {/if}
     {#if accounts}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.account')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.account')}
@@ -266,7 +266,7 @@
       </div>
     {/if}
     <!-- Whatever way it signs in, commits pushed to it carry this address. -->
-    <div class="flex min-h-[38px] items-center gap-3">
+    <div class="flex min-h-row-card items-center gap-3">
       <CutText text={t('gitProfiles.host.commitEmail')} class="flex-1 text-muted" />
       {#if typing}
         <Input
@@ -278,7 +278,7 @@
           spellcheck={false}
           invalid={typedProblem !== null}
           aria-label={t('gitProfiles.host.commitEmail')}
-          class="w-[250px] shrink"
+          class="w-field shrink"
           oninput={() => (typedProblem = null)}
           onkeydown={typedKeys}
           onblur={() => void saveTyped()}
@@ -296,7 +296,7 @@
     </div>
     {#if typedProblem}<p class="pb-1 text-label text-error" role="alert">{typedProblem}</p>{/if}
     {#if ssh}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.key')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.key')}

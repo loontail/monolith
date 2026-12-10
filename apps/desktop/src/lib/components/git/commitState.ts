@@ -1,5 +1,4 @@
-// What the commit button of a checkout does and why it waits: the commit block draws it, and the Git
-// tab's commit pane asks it so its Push is the quieter button while Commit is the one to press.
+// What the commit button of a checkout does and why it waits, for the commit block that draws it.
 
 import { gitProfiles } from '$lib/git-profiles';
 import type { RepoState } from '$lib/git/repo.svelte';

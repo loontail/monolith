@@ -8,9 +8,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: var(--ground);
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
+  font: var(--weight-normal) var(--fs-caption) / var(--lh-frame) var(--ui-font);
   color: var(--fg-muted);
 }
 

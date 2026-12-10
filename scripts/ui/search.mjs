@@ -131,7 +131,7 @@ export const scenes = {
     near('its field', (await box(page, '[data-measure="search-field"]')).height, 48);
     near('its scopes', (await box(page, '[data-measure="search-scopes"]')).height, 40);
     near('a row', (await box(page, '[data-search] [data-value^="file:"]')).height, 36);
-    near('a row of a message', (await box(page, '[data-search] [data-value="chat:done"]')).height, 50);
+    near('a row of a message', (await box(page, '[data-search] [data-value="chat:done"]')).height, 48);
     near('a group label', (await box(page, '[data-search] [role="group"] > div')).height, 28);
   }),
   'search-keys': checked('search-keys', 'ref,open:done', async (page) => {
@@ -380,6 +380,6 @@ export const scenes = {
     await pause(page, 900);
     const steps = await page.locator('[data-step]').evaluateAll((all) => all.map((el) => el.dataset.step));
     same('one row for each', steps, ['program', 'account', 'project']);
-    near('a row', (await box(page, '[data-measure="first-step"]')).height, 46);
+    near('a row', (await box(page, '[data-measure="first-step"]')).height, 48);
   }),
 };

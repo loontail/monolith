@@ -185,7 +185,7 @@ const refsReady = async (page) => {
 };
 
 /**
- * The refs' groups at the top: in the popover's padding (4 under glass), the filter and its + over
+ * The refs' groups at the top: in the popover's padding (8 under glass), the filter and its + over
  * them, each group's head, count and rows, a menu's line between two from the popover's one edge to
  * the other, and the first fade.
  */
@@ -197,14 +197,14 @@ async function refsTop(page) {
   const groups = await boxes(page, `${REFS} [data-ref-group]`, REFS);
   same('every kind a group', groups.length > 3, true);
   for (const t of groups) {
-    near('a group’s x', t.x, 4);
-    near('a group’s width', t.w, W - 8);
+    near('a group’s x', t.x, 8);
+    near('a group’s width', t.w, W - 16);
     near('no box: no corner', t.radius, 0);
   }
-  // Under the filter of 34, 4 from the popover's top, and 6 under it.
-  near('the first group under the filter', groups[0].y, 4 + 34 + 6);
+  // Under the filter of 30, 8 from the popover's top, and 6 under it.
+  near('the first group under the filter', groups[0].y, 8 + 30 + 6);
   for (let i = 1; i < groups.length; i++)
-    near('between groups: 5, the line, 5', groups[i].y - (groups[i - 1].y + groups[i - 1].h), 11);
+    near('between groups: 6, the line, 6', groups[i].y - (groups[i - 1].y + groups[i - 1].h), 13);
   const lines = await boxes(page, `${REFS} [data-ref-line]`, REFS);
   same('a line between two', lines.length, groups.length - 1);
   for (const line of lines) {
@@ -213,15 +213,16 @@ async function refsTop(page) {
   }
   const head = await box(page, `${REFS} [data-ref-group] > [id]`, REFS);
   near('a group’s head', head.h, 30);
-  near('its icon', (await box(page, `${REFS} [data-ref-group] > [id] > svg`, REFS)).x, 12);
-  near('its label', await textX(page, `${REFS} [data-ref-group] > [id] [data-cut-text]`, REFS), 34);
-  near('the filter’s glyph over the icons', (await box(page, `${REFS} [data-git-refs-head] [data-field-box] svg`, REFS)).x, 12);
+  // A row's words 10 into it, 8 in from the popover's edge: 18; its icon's 12 and 10 more.
+  near('its icon', (await box(page, `${REFS} [data-ref-group] > [id] > svg`, REFS)).x, 18);
+  near('its label', await textX(page, `${REFS} [data-ref-group] > [id] [data-cut-text]`, REFS), 40);
+  near('the filter’s glyph over the icons', (await box(page, `${REFS} [data-git-refs-head] [data-field-box] svg`, REFS)).x, 18);
   const row = await box(page, `${REFS} [data-ref-row]`, REFS);
-  near('a ref’s x', row.x, 4);
-  near('a ref’s width', row.w, W - 8);
+  near('a ref’s x', row.x, 8);
+  near('a ref’s width', row.w, W - 16);
   near('a ref’s height', row.h, 30);
-  near('a ref’s radius: the popover’s 10 less 4', row.radius, 6);
-  near('a ref’s words', await textX(page, `${REFS} [data-ref-row] [data-cut-text]`, REFS), 12);
+  near('a ref’s radius: the popover’s 14 less 8', row.radius, 6);
+  near('a ref’s words', await textX(page, `${REFS} [data-ref-row] [data-cut-text]`, REFS), 18);
   near('the first ref under its head', row.y - (head.y + head.h), 2);
   const rows = await boxes(page, `${REFS} [data-ref-group="local"] [data-ref-row]`, REFS);
   if (rows.length > 1) near('refs apart', rows[1].y - (rows[0].y + rows[0].h), 2);
@@ -286,11 +287,11 @@ export const scenes = {
       return end && section ? section.bottom - end.bottom : null;
     }, `${REFS} [data-ref-rows="local"]`);
     near('its last row at the group’s foot', last ?? 0, 0);
-    // The popover at the end of its scroll: its last group in its padding, 4 over its foot.
+    // The popover at the end of its scroll: its last group in its padding, 8 over its foot.
     await page.locator(`${REFS} [data-git-refs] [data-menu-scroll]`).evaluate((el) => (el.scrollTop = el.scrollHeight));
     await pause(page, 300);
     const groups = await boxes(page, `${REFS} [data-ref-group]`, REFS);
-    near('the last group over the foot', groups.at(-1).bottom, 4);
+    near('the last group over the foot', groups.at(-1).bottom, 8);
   }),
   // A commit: its message on the column's ground, then its facts, then its files, a line between.
   ...both('git-sections-commit', TABS, async (page) => {
@@ -318,7 +319,7 @@ export const scenes = {
     const file = await box(page, `${COLUMN} [data-measure="git-file"]`, COLUMN);
     near('a file’s x', file.x, 8);
     near('a file’s width', file.w, C - 16);
-    near('a file’s height', file.h, 38);
+    near('a file’s height', file.h, 36);
     near('a file’s radius', file.radius, 6);
     near('its letter', (await box(page, `${COLUMN} [data-measure="git-file"] [role="img"]`, COLUMN)).x, 16);
     const counts = await box(page, `${COLUMN} [data-measure="git-file"] .whitespace-nowrap`, COLUMN);

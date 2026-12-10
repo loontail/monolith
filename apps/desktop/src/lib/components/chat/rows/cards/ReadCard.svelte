@@ -81,7 +81,7 @@
   class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
   data-read-card={lines.length}
 >
-  <header class="flex h-[30px] items-center gap-2 border-b border-line px-[13px] text-label">
+  <header class="flex min-h-row items-center gap-2 border-b border-line px-card-in text-label">
     <PathLink
       {path}
       line={first > 1 ? first : null}
@@ -92,7 +92,7 @@
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
   <div
-    class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
+    class="max-h-console overflow-auto py-1.5 font-mono text-code select-text focus-inset"
     {@attach scrollStop}
     {@attach sideScroll}
   >

@@ -15,7 +15,7 @@
   <SettingRow label={t('tools.skill.name')}>
     <Input
       size="sm"
-      class="w-[250px]"
+      class="w-field"
       mono
       autofocus
       spellcheck="false"
@@ -27,7 +27,7 @@
   <SettingRow label={t('tools.skill.description')}>
     <Input
       size="sm"
-      class="w-[250px]"
+      class="w-field"
       value={flow.description}
       aria-label={t('tools.skill.description')}
       oninput={(e) => (flow.description = e.currentTarget.value)}

@@ -10,6 +10,7 @@
   import { plainPlace } from '$lib/layout/title';
   import { copyText, reveal, revealLabel } from '$lib/workspace/external';
   import { chosenEncoding, kindText, relativeOf } from '$lib/workspace/fileFacts';
+  import { POP_WIDTH } from '$lib/sizes';
   import { reopenDoc } from '$lib/workspace/files';
   import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';
@@ -64,7 +65,7 @@
       </Pressable>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content width={344} pad="info" label={name} data-measure="file-popover" data-file-popover>
+  <Popover.Content width={POP_WIDTH.lg} pad="info" label={name} data-measure="file-popover" data-file-popover>
     <!-- Its icon and name stand where the actions' under it do. -->
     <div class={['flex gap-2.5', viewed ? 'pb-3.5' : 'pb-1']}>
       <FileTypeIcon {name} size={16} class="mt-0.5" />

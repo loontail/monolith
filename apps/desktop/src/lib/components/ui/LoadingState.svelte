@@ -38,23 +38,23 @@
   style:--late="{after}ms"
   class={cn(
     row
-      ? 'flex min-w-0 items-center text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,13px)]'
-      : 'flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center-safe self-stretch p-4 text-center text-muted',
+      ? 'flex min-w-0 items-center text-muted in-data-card:min-h-row-card in-data-card:px-[var(--row-x,var(--space-card-in))]'
+      : 'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center-safe self-stretch p-4 text-center text-muted',
     // Alone, the spinner stands in the middle of its line too.
     row && text === undefined && 'justify-center',
     className,
   )}
 >
-  <span class={cn('late flex max-w-full min-w-0 items-center', row ? 'gap-2' : 'flex-col gap-3')}>
+  <span class={cn('late flex max-w-full min-w-0 items-center', row ? 'gap-icon' : 'flex-col gap-3')}>
     <Spinner size={row ? 12 : 16} />
     {#if text === undefined}
       <span class="sr-only">{t('ui.loading')}</span>
     {:else if typeof text === 'string' && row}
       <CutText {text} tip />
     {:else if typeof text === 'string'}
-      <span class="max-w-[440px] min-w-0 wrap-anywhere">{text}</span>
+      <span class="max-w-state min-w-0 wrap-anywhere">{text}</span>
     {:else}
-      <span class={cn('min-w-0', row ? 'truncate' : 'max-w-[440px] wrap-anywhere')}>{@render text()}</span>
+      <span class={cn('min-w-0', row ? 'truncate' : 'max-w-state wrap-anywhere')}>{@render text()}</span>
     {/if}
   </span>
 </div>

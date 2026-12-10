@@ -8,6 +8,7 @@
   // which is there again once it closes.
   import type { Snippet } from 'svelte';
   import { Popover, Tip, type IconComponent } from '$lib/components/ui';
+  import { FRAME_GAP } from '$lib/sizes';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -48,8 +49,6 @@
 
   /** Between the Filters menu's edge and its own, px: as between Find's plate and that menu. */
   const CLEAR = 6;
-  /** From the window's edge, px: a menu's least. */
-  const WINDOW_GAP = 8;
   /** Under Find's plate, px: where the Filters menu stands. */
   const UNDER = 6;
 
@@ -76,7 +75,7 @@
     const first = menu.querySelector<HTMLElement>('[data-field-box], [role="option"], button');
     const scale = menu.offsetHeight > 0 ? box.height / menu.offsetHeight : 1;
     level = first && scale > 0 ? (first.getBoundingClientRect().top - box.top) / scale : 0;
-    beside = menu.offsetWidth <= panel.getBoundingClientRect().left - CLEAR - WINDOW_GAP;
+    beside = menu.offsetWidth <= panel.getBoundingClientRect().left - CLEAR - FRAME_GAP;
   });
 </script>
 

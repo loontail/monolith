@@ -202,10 +202,10 @@
           />
         {/if}
         <span class={label}>{t('worktree.new.folder')}</span>
-        <!-- Its icon 12 px in, where the From select's glyph and the Name's words start; Copy as far
-             from its end as from its top. -->
+        <!-- Its icon 12 px in, where the From select's glyph and the Name's words start; Copy 4 px
+             from its end, in its middle. -->
         <div
-          class="flex h-8 min-w-0 items-center gap-2 rounded-md bg-control pr-[3px] pl-3 text-label"
+          class="flex h-8 min-w-0 items-center gap-2 rounded-md bg-control pr-1 pl-3 text-label"
           data-worktree-folder
         >
           <Folder size={16} class="shrink-0 text-muted" />

@@ -154,7 +154,7 @@
             {@const Icon = tile.kind === 'glyph' ? GLYPH_ICONS[tile.id] : null}
             <Pressable
               class={cn(
-                'grid size-[38px] shrink-0 place-items-center rounded-md transition-colors',
+                'grid size-sign shrink-0 place-items-center rounded-md transition-colors',
                 on
                   ? 'bg-selected text-fg inset-ring-[1.5px] inset-ring-fg forced-colors:inset-ring-[Highlight]'
                   : 'text-fg over:bg-hover focus-visible:bg-hover',

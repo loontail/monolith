@@ -72,7 +72,7 @@
   data-kind={kind}
   data-drop={drop ?? undefined}
   class={cn(
-    'focus-inset flex h-7 min-w-0 items-center gap-[9px] text-row select-none row-press',
+    'focus-inset flex min-h-row-tree min-w-0 items-center gap-icon text-row select-none row-press',
     flush ? 'pr-3.5' : inset === 10 ? 'rounded-sm pr-2.5' : 'rounded-sm pr-2',
     selected ? (flush ? 'band-chosen' : 'row-chosen') : 'row-hover',
     !selected && drop === 'inside' && 'bg-hover',

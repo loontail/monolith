@@ -176,7 +176,7 @@
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
+            class="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
             data-measure="tab-plus"
           >
             <Plus size={16} />
@@ -257,13 +257,13 @@
       {@const name = app.project(projectId)?.name ?? ''}
       <Popover.Head title={t('shell.plus.file')} onback={() => go(before)}>
         {#snippet right()}
-          <!-- As high as Back, 4 from the panel's top and end: 6 round, its 10 less 4. -->
+          <!-- As high as Back, 8 from the panel's top and end: 6 round, its 14 less 8. -->
           <Button
             size="strip"
             variant="ghost"
             chevron
             corner="sm"
-            class="max-w-[200px]"
+            class="max-w-pick"
             aria-label={`${t('shell.plus.project')}: ${name}`}
             onclick={() => go('project')}
           >

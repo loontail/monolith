@@ -226,7 +226,7 @@
 {#snippet head(title: string, detail?: string)}
   <div class="-mx-1.5 flex shrink-0 flex-col px-1.5" data-pane-head>
     <Pressable
-      class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2.5 text-row text-muted over:bg-hover"
+      class="flex min-h-row w-full shrink-0 items-center gap-icon rounded-sm pl-row-x text-row text-muted over:bg-hover"
       onclick={onback}
       data-list-back
     >
@@ -246,7 +246,7 @@
   {@const letter = absolute === null || marks.empty ? null : marks.letter(absolute)}
   <Pressable
     inset
-    class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2.5 pl-2.5 text-left text-row text-fg over:bg-hover"
+    class="flex min-h-row-tree w-full items-center gap-icon rounded-sm pr-2.5 pl-row-x text-left text-row text-fg over:bg-hover"
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
@@ -303,7 +303,7 @@
                           <Pressable
                             {...tip}
                             inset
-                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2.5 pl-[33px] text-left text-row text-fg over:bg-hover"
+                            class="flex min-h-row-tree w-full items-start gap-icon rounded-sm py-1 pr-2.5 pl-[calc(var(--space-row-x)+--spacing(3.5)+var(--space-icon))] text-left text-row text-fg over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
                             data-problem={item.severity}

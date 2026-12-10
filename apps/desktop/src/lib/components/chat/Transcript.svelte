@@ -328,8 +328,8 @@
     estimate={estimateRow}
     label={t('chat.list')}
     edge
-    class="h-full scroll-pt-(--head-room) scroll-pb-[calc(var(--dock-room,0px)+16px)] pt-[calc(var(--head-room,0px)+20px)] pb-[calc(var(--dock-room,0px)+16px)]"
-    innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
+    class="h-full scroll-pt-(--head-room) scroll-pb-[calc(var(--dock-room,0px)+var(--space-panel))] pt-[calc(var(--head-room,0px)+--spacing(5))] pb-[calc(var(--dock-room,0px)+var(--space-panel))]"
+    innerClass="mx-auto w-full max-w-chat @max-[420px]/chat:max-w-none"
     rowClass="px-6 @max-[420px]/chat:px-4"
     start={view.anchor}
     {onBottomChange}

@@ -15,12 +15,12 @@
   inset
   {busy}
   class={cn(
-    'flex min-h-10 w-full items-center gap-[13px] px-3.5 py-[5px] text-left leading-5 text-muted over:bg-hover over:text-fg [[data-card]>*+&]:min-h-[41px]',
+    'flex min-h-row-setting w-full items-center gap-3 px-card py-1 text-left leading-name text-muted over:bg-hover over:text-fg [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]',
     className,
   )}
   {...rest}
 >
-  <span class="grid size-[18px] shrink-0 place-items-center">
+  <span class="grid size-4.5 shrink-0 place-items-center">
     {#if busy}<Spinner />{:else}<Plus size={16} />{/if}
   </span>
   <CutText text={label} tip />

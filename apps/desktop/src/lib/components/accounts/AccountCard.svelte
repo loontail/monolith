@@ -67,7 +67,7 @@
   {#if windows.length > 0}
     <!-- The whole width of the card: a name ("Week, Fable"), its bar, its figure, its reset. -->
     <span
-      class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-[7px] text-caption tabular-nums"
+      class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-2 text-caption tabular-nums"
       data-account-limits
     >
       {#each windows as w (w.id)}

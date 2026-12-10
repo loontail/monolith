@@ -49,7 +49,7 @@
     class={cn(
       menuPanel,
       'max-h-[min(60vh,var(--bits-menu-content-available-height))] origin-(--bits-menu-content-transform-origin)',
-      menu.look === 'context' && 'w-[230px]',
+      menu.look === 'context' && 'w-context',
     )}
     data-overlay="menu"
     data-own-esc

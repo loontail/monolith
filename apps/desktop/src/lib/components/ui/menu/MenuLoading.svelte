@@ -9,6 +9,11 @@
   menuOf('Loading');
 </script>
 
-<div role="menuitem" aria-disabled="true" data-disabled class="flex min-h-8 items-center px-2">
+<div
+  role="menuitem"
+  aria-disabled="true"
+  data-disabled
+  class="flex min-h-row items-center ps-row-x pe-row-end"
+>
   <LoadingState scale="row" live={false} {text} class="flex-1" />
 </div>

@@ -43,7 +43,7 @@
   aria-labelledby="{id}-title"
   aria-describedby={children ? `${id}-words` : undefined}
   class={cn(
-    'flex min-w-0 flex-col gap-2.5 border py-3 pr-2.5 pl-3.5 text-base shadow-float glass:py-[13px] glass:pr-[11px] glass:pl-[15px]',
+    'flex min-w-0 flex-col gap-2.5 border py-box ps-pop pe-box text-base shadow-float',
     ground ? 'border-line surface-ground' : 'border-line-strong surface-card',
     // Under glass one that floats over a view (the graph, the tree) is a floating plate of the
     // denser frost, so what moves under it never smudges its words; one among the notices is a
@@ -57,14 +57,14 @@
   )}
   {...rest}
 >
-  <div class="flex min-w-0 items-start gap-2.5">
+  <div class="flex min-w-0 items-start gap-icon">
     {#if Icon}
       <Icon size={16} class={cn('mt-px shrink-0', toneText[tone])} />
     {:else}
       <!-- What runs: the spinner in the place of the mark, on the line of the title. -->
-      <span class="grid size-[18px] shrink-0 place-items-center pt-px"><Spinner size={16} /></span>
+      <span class="grid size-4.5 shrink-0 place-items-center pt-px"><Spinner size={16} /></span>
     {/if}
-    <div class="grid min-w-0 flex-1 gap-0.5 leading-[1.45]">
+    <div class="grid min-w-0 flex-1 gap-0.5 leading-note">
       <span id="{id}-title" class="wrap-anywhere">{title}</span>
       {#if children || figure}
         <span id="{id}-words" class="flex min-w-0 items-baseline gap-2 text-label text-muted">
@@ -87,7 +87,7 @@
         size="sm"
         tip={closeLabel ? 'top' : false}
         corner="nested"
-        class={notice ? '-mt-[9px] -mb-[5px] -mr-[7px]' : '-my-[5px] -mr-[3px]'}
+        class={notice ? '-mt-2 -mb-1 -mr-2' : '-my-1 -mr-1'}
         disabled={closeOff}
         onclick={onclose}
       />
@@ -103,7 +103,7 @@
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(percent)}
-      class="bar block h-1 overflow-hidden bg-selected"
+      class="bar block h-1 overflow-hidden rounded-full bg-selected"
     >
       <span class="block h-full bg-muted" style:width="{percent}%"></span>
     </span>
@@ -111,9 +111,6 @@
 </div>
 
 <style>
-  .bar {
-    border-radius: 2px;
-  }
   @media (forced-colors: active) {
     .bar {
       outline: 1px solid CanvasText;

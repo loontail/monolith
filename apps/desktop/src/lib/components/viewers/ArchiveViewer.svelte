@@ -51,6 +51,7 @@
   import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
   import type { ArchiveEdit, ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { notices } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
@@ -880,7 +881,7 @@
           <IconButton {...trigger} size="sm" icon={ChevronDown} label={t('preview.archive.moreWays')} />
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content width={200} align="end" label={t('preview.archive.moreWays')}>
+      <Menu.Content width={POP_WIDTH.sm} align="end" label={t('preview.archive.moreWays')}>
         <Menu.Item onselect={() => void extractTo()}>{t('preview.archive.extractTo')}</Menu.Item>
         {#if lockable && listing}
           <Menu.Divider />
@@ -1138,7 +1139,7 @@
           <LoadingState scale="page" />
         {/if}
         {#if archiveOps.card && shownAt(archiveOps.card, place)}
-          <div class="absolute right-3 bottom-3 z-float w-[320px] max-w-[calc(100%-24px)]">
+          <div class="absolute right-3 bottom-3 z-float w-notice max-w-[calc(100%-var(--spacing)*6)]">
             <ArchiveCard card={archiveOps.card} />
           </div>
         {/if}

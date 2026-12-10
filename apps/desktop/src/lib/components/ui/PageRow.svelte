@@ -27,7 +27,7 @@
 <Pressable
   inset
   class={cn(
-    'flex min-h-[58px] w-full min-w-0 items-center gap-3 py-2.5 pr-[13px] pl-3 text-left over:bg-hover',
+    'flex min-h-row-card-2 w-full min-w-0 items-center gap-3 py-2.5 ps-3 pe-card-in text-left over:bg-hover',
     className,
   )}
   {...rest}
@@ -36,9 +36,9 @@
     <Icon size={16} />
   </span>
   <span class="grid min-w-0 flex-1 gap-px">
-    <CutText text={label} tip class="text-row leading-[1.45] font-medium" />
+    <CutText text={label} tip class="text-row leading-note font-medium" />
     {#if detail}
-      <CutText text={detail} tip class="text-label leading-[1.45] text-muted" data-page-row-detail />
+      <CutText text={detail} tip class="text-label leading-note text-muted" data-page-row-detail />
     {/if}
     {#if meter}
       <ProgressBar value={meter.value} width="full" tone={meter.tone} {label} class="mt-1.5" />

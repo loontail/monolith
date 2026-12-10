@@ -41,7 +41,7 @@
   {...mergeProps(rest, { onclick: toggle })}
   class={cn(
     'relative hit-area inline-grid shrink-0 place-items-center rounded-xs border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
-    size === 'sm' ? 'h-5 w-[22px]' : 'h-[22px] w-6',
+    size === 'sm' ? 'h-control-xs w-chip' : 'h-chip w-6',
     pressed
       ? 'bg-selected text-fg over:veil-hover down:veil-pressed forced-colors:border-[Highlight]'
       : 'text-muted over:bg-hover over:text-fg down:veil-pressed',

@@ -32,7 +32,7 @@
     <SettingRow label={t('tools.hook.matcher')}>
       <Input
         size="sm"
-        class="w-[250px]"
+        class="w-field"
         mono
         spellcheck="false"
         value={flow.matcher}
@@ -44,7 +44,7 @@
   <SettingRow label={t('tools.hook.command')}>
     <Input
       size="sm"
-      class="w-[250px]"
+      class="w-field"
       mono
       autofocus
       spellcheck="false"
