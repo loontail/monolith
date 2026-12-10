@@ -10,6 +10,8 @@
 // before. Where nothing measures (no ResizeObserver, no canvas) the separators stay in the middle of
 // their room.
 
+import { canvasFont } from '$lib/typography';
+
 /** A move smaller than this, px, leaves the separator in the middle of its room. */
 const SAME = 0.05;
 
@@ -27,9 +29,7 @@ let context: CanvasRenderingContext2D | null | undefined;
 function glyphInk(el: Element, char: string): [number, number] | null {
   context ??= document.createElement('canvas').getContext('2d');
   if (!context) return null;
-  const style = getComputedStyle(el);
-  const size = Number.parseFloat(style.fontSize) * LARGER;
-  context.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+  context.font = canvasFont(getComputedStyle(el), LARGER);
   const ink = context.measureText(char);
   return [-ink.actualBoundingBoxLeft / LARGER, ink.actualBoundingBoxRight / LARGER];
 }

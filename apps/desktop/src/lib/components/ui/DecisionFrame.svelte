@@ -4,8 +4,8 @@
   const look = tv({
     // It takes the focus to be read, as a dialog does: its border says where it is. Under glass its
     // ring (theme.css `glass-decision`), and in the chat's dock it floats as the composer does. Its
-    // words 18 px in, on the composer's: the border's pixel in, under glass the padding's.
-    base: 'flex min-w-0 flex-col gap-3 rounded-lg border surface-card p-[17px] outline-none glass:p-[18px] glass-decision',
+    // words 18 px in, on the composer's (under forced colours past the border's pixel).
+    base: 'flex min-w-0 flex-col gap-3 rounded-lg border surface-card p-4.5 outline-none glass-decision',
     variants: {
       tone: {
         attention: 'border-attention-fill',

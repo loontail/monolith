@@ -2,6 +2,7 @@
 // `TipLayer` for the whole page watches the pointer and the focus and shows it. So a mark in each
 // of two thousand rows costs an attribute, and no closing menu or dialog waits for a tooltip.
 
+import { FRAME_GAP } from '$lib/sizes';
 import { say } from './say';
 import type { Side } from './types';
 
@@ -122,9 +123,9 @@ export interface Box {
   height: number;
 }
 
-/** Between the element and its tooltip, and at least this much to the window's edge. */
+/** Between the element and its tooltip, and at least this much to the window's edge (a popover's). */
 const GAP = 6;
-const EDGE = 8;
+const EDGE = FRAME_GAP;
 
 const OPPOSITE: Readonly<Record<Side, Side>> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 

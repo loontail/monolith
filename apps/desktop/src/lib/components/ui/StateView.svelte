@@ -7,7 +7,7 @@
       scale: {
         page: {
           // Where it does not fit it scrolls from its title on.
-          root: 'flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-[60px] text-center',
+          root: 'flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-state-lift text-center',
           title: 'max-w-full text-page leading-normal wrap-anywhere',
           text: 'max-w-[440px] wrap-anywhere',
           actions: 'justify-center',
@@ -19,7 +19,7 @@
         },
         row: {
           // A row of a card, a plain line elsewhere.
-          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,13px)]',
+          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,var(--space-card-in))]',
           text: 'min-w-0 truncate',
         },
       },
@@ -84,7 +84,7 @@
   {#if details}
     <div class={cn('min-w-0', scale === 'page' ? 'w-full max-w-[640px]' : 'mb-3 w-full')}>
       <Pressable
-        class="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
+        class="inline-flex h-control-sm items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
         aria-expanded={unfolded}
         aria-controls={unfolded ? `${id}-details` : undefined}
         onclick={() => (unfolded = !unfolded)}
@@ -95,7 +95,7 @@
       {#if unfolded}
         <div id="{id}-details" class="relative mt-1 rounded-md border border-line surface-card text-left">
           <pre
-            class="max-h-60 overflow-auto px-[13px] py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
+            class="max-h-60 overflow-auto px-card-in py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
           <span class="absolute top-1 right-1">
             <CopyButton text={details} words="ghost" size="sm" />
           </span>

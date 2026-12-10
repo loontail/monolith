@@ -96,16 +96,17 @@
           >
             <!-- It stands on the frost as the side bar on the frame: its words a step stronger, and
                  under glass the page it is on the frame's chosen plate, a row under the pointer the
-                 frame's faint veil. -->
+                 frame's faint veil. Its rows stand 8 in and 2 apart, as the side bar's, its title's
+                 words over theirs and as far from the top as a dialog's title. -->
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none glass:[--hover:var(--hover-frame-glass)]"
+              class="flex w-nav shrink-0 flex-col gap-rows overflow-y-auto px-inset py-dialog-top outline-none glass:[--hover:var(--hover-frame-glass)]"
               data-on-frame
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
               <!-- 44 high in every text size, so the rows under it stand on whole pixels. -->
-              <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-[26px]">{title}</div>
+              <div class="shrink-0 px-row-x pt-0.5 pb-4 text-title leading-window">{title}</div>
               {@render nav()}
             </div>
             {@render navEdge?.()}
@@ -131,7 +132,7 @@
                   icon={X}
                   tip={false}
                   corner="xs"
-                  class="absolute top-[10px] right-[10px] z-bar"
+                  class="absolute top-2.5 right-2.5 z-bar"
                   onclick={() => onclose('button')}
                   data-window-close
                 />

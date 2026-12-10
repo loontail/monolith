@@ -68,7 +68,7 @@ describe('what stands inset in a box with round corners', () => {
     // The Settings window's page: an island of 14, 8 px in; its close button 10 px into that.
     expect(source('Window.svelte')).toMatch(/py-2 pr-2/u);
     expect(radius('lg')).toBe(radius('window') - 8);
-    expect(source('Window.svelte')).toMatch(/corner="xs"\s+class="absolute top-\[10px\] right-\[10px\]/u);
+    expect(source('Window.svelte')).toMatch(/corner="xs"\s+class="absolute top-2\.5 right-2\.5/u);
     expect(radius('xs')).toBe(radius('lg') - 10);
     // A floating plate's buttons: 8 in its 10, 2 px in.
     expect(radius('md')).toBe(radius('pop') - 2);

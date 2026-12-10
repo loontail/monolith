@@ -593,7 +593,7 @@ describe('a card', () => {
 describe('a bar', () => {
   it('is a pane’s head, 44 px high with no line of its own; `line` asks for its foot line', () => {
     const bar = show(Bar, { inset: 'chat', title: 'One' });
-    expect(classes(bar)).toContain('h-[44px]');
+    expect(classes(bar)).toContain('h-bar');
     expect(classes(bar)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^border/)]));
     expect(tag(bar)).toHaveProperty('data-pane-head');
     expect(tag(bar)).not.toHaveProperty('data-line');
