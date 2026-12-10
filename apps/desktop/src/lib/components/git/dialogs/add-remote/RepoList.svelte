@@ -205,7 +205,7 @@
         : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
-      'mx-1.5 flex min-h-[44px] w-[calc(100%-2*--spacing(1.5))] min-w-0 items-center gap-icon rounded-nested px-[5px] py-[5px] text-left text-row first:mt-1.5 focus-inset row-press',
+      'mx-1.5 flex min-h-row-2 w-[calc(100%-2*--spacing(1.5))] min-w-0 items-center gap-icon rounded-nested px-[5px] py-1 text-left text-row first:mt-1.5 focus-inset row-press',
       on ? 'row-chosen' : remote === null && 'over:bg-hover',
     )}
     pressed={on}
@@ -216,7 +216,7 @@
     <span class={cn('flex shrink-0', remote !== null && 'grayscale')}>
       <HostLogo kind={listed.host.kind} size={14} />
     </span>
-    <!-- Lines of whole pixels (20 and the caption's 18), so every row stands on them: 48 px. -->
+    <!-- Lines of whole pixels (20 and the caption's 18), so every row stands on them in its 48. -->
     <span class={cn('grid min-w-0 flex-1', remote !== null && 'disabled-ink')}>
       <span class="flex min-w-0 items-center gap-1.5 leading-name">
         <!-- The owner gives way before the repository's name does, at its start, as a path does. -->
