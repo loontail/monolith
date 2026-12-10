@@ -2426,7 +2426,7 @@ export const scenes = {
       await page.locator('[data-ref-row="addRemote"]').click();
       await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
       await pause(page, 400);
-    }),
+    }, 'remote'),
     sizes: {
       'the row of tabs': { at: '[data-remote-tabs]', of: '[data-add-remote]', h: 41, x: 1, right: 1 },
       'the first tab': { at: '[data-remote-tabs] > :first-child', of: '[data-add-remote]', h: 40, x: 11 },
