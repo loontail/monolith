@@ -63,7 +63,8 @@
     'flex items-center outline-none select-none',
     rowBox,
     ROW_GAP,
-    sub && 'py-[7px]',
+    // Of two lines, a menu's 48; in the command bar (a list of its own padding) 7 over and under them.
+    sub && 'min-h-row-2 [[data-pick-inset]_&]:py-[7px]',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
     rowPressed.option,
     muted && 'text-muted aria-selected:text-fg',
@@ -81,7 +82,7 @@
   {#if checked !== undefined}
     <span
       class={cn(
-        'grid size-[15px] shrink-0 place-items-center rounded-2xs border-[1.5px] transition-colors',
+        'grid size-check shrink-0 place-items-center rounded-2xs border-[1.5px] transition-colors',
         checked ? 'border-primary bg-primary text-on-primary' : 'border-edge',
       )}
       aria-hidden="true"
@@ -97,7 +98,7 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <!-- With a second line 50 high, as a menu's row. -->
+  <!-- With a second line 48 high, as a menu's row. -->
   <span class={menuLines}>
     <span class="flex min-w-0 gap-1">
       <!--

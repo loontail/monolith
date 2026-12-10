@@ -52,13 +52,14 @@
   data-pick-add
   data-value={value}
   class={cn(
-    'group relative pt-[11px] text-muted outline-none select-none aria-selected:text-fg',
+    // Under the line's room: 6 over the line, its pixel, 6 under it (`ADD_PX`).
+    'group relative pt-[calc(--spacing(3)+1px)] text-muted outline-none select-none aria-selected:text-fg',
     '[:root:not([data-glass])_[data-pick-scroll]_&]:sticky [:root:not([data-glass])_[data-pick-scroll]_&]:bottom-0',
     '[:root:not([data-glass])_[data-pick-scroll]_&]:rounded-b-sm [:root:not([data-glass])_[data-pick-scroll]_&]:surface-card',
-    // The line, as a menu's: from the panel's one edge to the other (through the list's padding
-    // where the list takes the panel's), 5 under the row before it.
-    'before:absolute before:-inset-x-1.5 before:top-[5px] before:h-px before:bg-line glass:before:-inset-x-[3px] glass:before:bg-rim',
-    '[[data-pick-add]+&]:pt-0.5 [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
+    // The line, as a menu's: through the panel's padding to a pixel from its edges (through the
+    // list's padding where the list takes the panel's), 6 under the row before it.
+    'before:absolute before:-inset-x-[calc(var(--space-inset)-1px)] before:top-1.5 before:h-px before:bg-line glass:before:bg-rim',
+    '[[data-pick-add]+&]:pt-rows [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
     disabled && 'disabled-ink',
   )}
   onclick={(e) => {

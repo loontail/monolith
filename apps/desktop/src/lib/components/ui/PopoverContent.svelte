@@ -108,7 +108,7 @@
           class={cn(
             menuPanel,
             'max-h-(--bits-popover-content-available-height) origin-(--bits-popover-content-transform-origin)',
-            pad === 'list' ? 'flex flex-col' : 'p-3.5 wrap-anywhere select-auto glass:p-3.5',
+            pad === 'list' ? 'flex flex-col' : 'p-pop wrap-anywhere select-auto',
             className,
           )}
           data-overlay="popover"

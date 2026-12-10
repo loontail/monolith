@@ -10,9 +10,9 @@
 </script>
 
 <div role="group" aria-labelledby={id}>
-  <!-- The words over a group are a menu's; the command bar's (`strong`) start where its rows' words
-       do, 12 px in. -->
-  <div class={cn('flex items-center gap-2', menuLabel, strong && 'px-3')}>
+  <!-- The words over a group are a menu's; the command bar's (`strong`) stand 6 under the rows
+       before them. -->
+  <div class={cn(menuLabel, 'items-center gap-2', strong && 'pt-1.5')}>
     <CutText {id} text={label} tip />
     {@render right?.()}
   </div>

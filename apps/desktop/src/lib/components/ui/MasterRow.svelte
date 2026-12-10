@@ -52,7 +52,7 @@
 <!-- The list scrolls in a box of its own in the panel: the line spans that box, and the panel's padding
      too where the box takes it in (`data-menu-scroll`), so it never widens what scrolls. -->
 {#if menu && add && line}<div
-    class={cn(menuLine, 'mx-0 [[data-menu-scroll]_&]:-mx-1.5')}
+    class={cn(menuLine, 'mx-0 [[data-menu-scroll]_&]:-mx-[calc(var(--space-inset)-1px)]')}
     aria-hidden="true"
   ></div>{/if}
 <Pressable
@@ -64,12 +64,12 @@
       ? [
           'flex w-full min-w-0 items-center text-left focus-visible:outline-none over:bg-hover keys:focus-visible:bg-hover',
           rowBox,
-          detail && 'py-[7px]',
+          detail && 'min-h-row-2',
           add ? 'text-muted over:text-fg keys:focus-visible:text-fg' : MENU_TONE[tone],
         ]
       : [
-          'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left row-press',
-          add ? 'h-10 text-fg' : ['h-12', LIST_TONE[tone]],
+          'flex w-full min-w-0 items-center gap-icon rounded-sm px-2.5 text-left row-press',
+          add ? 'min-h-10 text-fg' : ['min-h-row-2', LIST_TONE[tone]],
           selected ? 'row-chosen text-fg' : 'row-hover over:text-fg',
         ],
     className,
@@ -91,7 +91,7 @@
   {:else if Icon}
     <Icon size={menu ? 16 : iconSize} class="shrink-0 text-muted" />
   {/if}
-  <span class={menu ? menuLines : 'grid min-w-0 flex-1 leading-[1.35]'}>
+  <span class={menu ? menuLines : 'grid min-w-0 flex-1 leading-row'}>
     <CutText text={label} tip />
     {#if detail}<CutText
         text={detail}

@@ -449,16 +449,16 @@ describe('a place', () => {
   });
 
   it('of a list is higher, and the row that adds one is lower', () => {
-    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('h-12');
+    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('min-h-row-2');
     expect(classes(show(MasterRow, { add: true, label: 'Link account', onclick: nothing }))).toContain(
-      'h-10',
+      'min-h-10',
     );
   });
 
   it('of a list that opens is a menu row: the chosen one checked, not filled, and no ring under the keys', () => {
     const chosen = show(MasterRow, { label: 'atlas', selected: true, menu: true, onclick: nothing });
     const row = classes(chosen, '<button');
-    expect(row).toContain('min-h-8');
+    expect(row).toContain('min-h-row');
     expect(row).not.toContain('bg-selected');
     expect(row).not.toContain('focus-inset');
     expect(row).toContain('keys:focus-visible:bg-hover');
@@ -614,9 +614,14 @@ describe('a menu’s line', () => {
     const line = classes(html.replaceAll('&amp;', '&'));
     // A negative margin in a box that scrolls without the padding would widen it: it scrolls sideways.
     expect(line).toEqual(
-      expect.arrayContaining(['h-px', 'bg-line', 'mx-0', '[[data-menu-scroll]_&]:-mx-1.5']),
+      expect.arrayContaining([
+        'h-px',
+        'bg-line',
+        'mx-0',
+        '[[data-menu-scroll]_&]:-mx-[calc(var(--space-inset)-1px)]',
+      ]),
     );
-    expect(line).not.toContain('-mx-1.5');
+    expect(line).not.toContain('-mx-[calc(var(--space-inset)-1px)]');
   });
 });
 
