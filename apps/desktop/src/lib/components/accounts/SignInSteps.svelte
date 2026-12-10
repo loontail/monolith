@@ -58,7 +58,7 @@
 
 <!-- What went wrong is read in full. -->
 <div
-  class="flex min-w-0 items-center gap-[13px] px-3.5 py-[11px]"
+  class="flex min-h-row-setting min-w-0 items-center gap-3 px-card py-2.5"
   role="status"
   aria-live="polite"
   data-link-state={link.state}
@@ -98,9 +98,12 @@
 </div>
 {#if link.slow}
   <!-- The question is read whole: where it and its ways do not fit on one line, the ways go under it. -->
-  <div class="flex min-w-0 flex-wrap items-center gap-x-[13px] gap-y-2 px-3.5 py-[11px]" data-link-slow>
+  <div
+    class="flex min-h-row-setting min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-card py-2.5"
+    data-link-slow
+  >
     <span class="max-w-full min-w-0 grow wrap-anywhere">{t('link.account.slow')}</span>
-    <span class="ml-auto flex shrink-0 items-center gap-[13px]">
+    <span class="ml-auto flex shrink-0 items-center gap-3">
       <Button variant="ghost" size="sm" onclick={() => void link.openAgain()}>
         {t('link.account.openAgain')}
       </Button>

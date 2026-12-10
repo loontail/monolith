@@ -6,6 +6,7 @@
   import { X } from '$lib/components/ui/icons';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import type { ServerAdd } from '$lib/tools/add.svelte';
   import { failureText } from '$lib/tools/errors';
 
@@ -32,7 +33,7 @@
       </Button>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content width={320} pad="info" align="end" label={t('tools.server.registries')}>
+  <Popover.Content width={POP_WIDTH.md} pad="info" align="end" label={t('tools.server.registries')}>
     <div class="grid gap-2" data-tools-registries-list>
       {#each flow.registries ?? [] as registry (registry.id)}
         {@const name = visibleLine(registry.name)}

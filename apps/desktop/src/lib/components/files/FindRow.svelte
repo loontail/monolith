@@ -153,12 +153,18 @@
 {/snippet}
 
 {#if row.kind === 'label'}
-  <div class="flex h-7 items-center pl-2.5 text-label font-semibold text-muted" data-find-label={row.label}>
+  <div
+    class="flex h-row-tree items-center pl-row-x text-label font-semibold text-muted"
+    data-find-label={row.label}
+  >
     {t(row.label === 'names' ? 'find.names' : 'find.text')}
   </div>
 {:else if row.kind === 'name'}
   {@const parts = splitPath(row.item.path)}
-  <div class="flex h-7 items-center gap-[9px] pr-2.5 pl-2.5 text-row text-fg" data-find-name={row.item.path}>
+  <div
+    class="flex h-row-tree items-center gap-icon pr-2.5 pl-row-x text-row text-fg"
+    data-find-name={row.item.path}
+  >
     <FileTypeIcon name={parts.name} />
     <CutParts
       parts={nameParts(parts.name, row.item.positions, parts.dir.length).map((part) => ({
@@ -171,10 +177,18 @@
     {#if letter}<StatusLetter status={LETTER[letter]} />{/if}
   </div>
 {:else if row.kind === 'more'}
-  <div class="flex h-7 items-center pl-[34px] text-row text-muted" data-find-more>{t('find.more')}</div>
+  <div
+    class="flex h-row-tree items-center pl-[calc(var(--space-row-x)+--spacing(4)+var(--space-icon))] text-row text-muted"
+    data-find-more
+  >
+    {t('find.more')}
+  </div>
 {:else if row.kind === 'file'}
   {@const parts = splitPath(row.file.path)}
-  <div class="flex h-7 items-center gap-[9px] pr-1.5 pl-2.5 text-row text-fg" data-find-file={row.file.path}>
+  <div
+    class="flex h-row-tree items-center gap-icon pr-1.5 pl-row-x text-row text-fg"
+    data-find-file={row.file.path}
+  >
     <ChevronRight size={14} class="shrink-0 text-muted chevron-turn" data-open={row.open || undefined} />
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
@@ -212,7 +226,7 @@
   <div class="h-2" aria-hidden="true"></div>
 {:else if row.kind === 'note' && note}
   <div
-    class="flex h-7 items-center gap-2 pr-1.5 pl-2.5 text-label text-muted"
+    class="flex h-row-tree items-center gap-2 pr-1.5 pl-row-x text-label text-muted"
     data-find-note={row.note satisfies NoteKind}
   >
     <CutText text={note.text} tip />

@@ -94,7 +94,7 @@
       <SettingRow label={t('tools.plugin.addMarketplace')}>
         <Input
           size="sm"
-          class="w-[250px]"
+          class="w-field"
           mono
           autofocus
           spellcheck="false"

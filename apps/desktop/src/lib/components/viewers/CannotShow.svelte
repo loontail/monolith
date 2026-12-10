@@ -64,7 +64,7 @@
   >
     <FileOff size={40} class="ui-plate" />
   </div>
-  <div class="mt-[18px] max-w-full text-title font-semibold wrap-anywhere" data-cannot-show-title>
+  <div class="mt-section max-w-full text-title font-semibold wrap-anywhere" data-cannot-show-title>
     {t('preview.cannot.title', { name })}
   </div>
   <div class="mt-1 max-w-[340px] text-balance wrap-anywhere text-muted">{text}</div>
@@ -72,7 +72,7 @@
     <div class="mt-0.5 text-label text-faint tabular-nums" data-cannot-show-facts>{facts}</div>
   {/if}
   {#if action || root}
-    <div class="mt-[18px] flex flex-wrap items-center justify-center gap-2">
+    <div class="mt-section flex flex-wrap items-center justify-center gap-2">
       {#if action}
         <Button variant="primary" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
       {/if}

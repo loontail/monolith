@@ -235,7 +235,7 @@ const theme = EditorView.theme({
     width: `${EDGE_PX + BLAME_PX}px`,
     marginLeft: `-${EDGE_PX}px`,
     marginRight: `${EDGE_PX}px`,
-    fontFamily: 'var(--font-sans)',
+    fontFamily: 'var(--ui-font)',
     fontSize: 'var(--fs-label)',
   },
   '.cm-blameGutter .cm-gutterElement': { padding: `0 0 0 ${EDGE_PX}px`, whiteSpace: 'nowrap' },

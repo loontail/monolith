@@ -57,7 +57,7 @@
               {:else}
                 <Input
                   size="sm"
-                  class="w-[250px]"
+                  class="w-field"
                   disabled={saving}
                   type={o.sensitive ? 'password' : 'text'}
                   autocomplete={o.sensitive ? 'new-password' : 'off'}

@@ -41,7 +41,7 @@
 </script>
 
 <div
-  class="flex h-[46px] shrink-0 items-center gap-3 border-b border-line surface-card pr-3 pl-[18px]"
+  class="flex h-[46px] shrink-0 items-center gap-3 border-b border-line surface-card pr-3 pl-glyph"
   role="search"
   data-browser-find
   data-measure="browser-find"

@@ -173,7 +173,7 @@
      from its ends as from its top and foot (its border's pixel in it): its 8 less 4 round. -->
 <div
   bind:this={box}
-  class="relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-[3px] has-[[data-browser-address]:focus]:border-edge-focus keys:has-[[data-browser-address]:focus]:border-focus"
+  class="relative mx-2 flex h-control-md min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-[3px] has-[[data-browser-address]:focus]:border-edge-focus keys:has-[[data-browser-address]:focus]:border-focus"
   data-browser-field={site}
   data-measure="browser-field"
 >
@@ -184,7 +184,7 @@
         <Pressable
           {...props}
           class={cn(
-            'grid h-6 w-[26px] shrink-0 place-items-center rounded-xs text-muted over:bg-hover over:text-fg',
+            'grid h-6 w-control-sm shrink-0 place-items-center rounded-xs text-muted over:bg-hover over:text-fg',
             (site === 'http' || site === 'certificate') && 'text-attention over:text-attention',
           )}
           aria-label={t('browser.bar.site')}
@@ -198,7 +198,7 @@
       {/snippet}
     </Tip>
   {:else}
-    <span class="grid h-6 w-[26px] shrink-0 place-items-center text-muted" aria-hidden="true">
+    <span class="grid h-6 w-control-sm shrink-0 place-items-center text-muted" aria-hidden="true">
       <Search size={16} />
     </span>
   {/if}

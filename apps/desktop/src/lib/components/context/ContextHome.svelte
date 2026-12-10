@@ -244,7 +244,7 @@
                 <Pressable
                   {...props}
                   inset
-                  class="flex h-[30px] min-w-0 items-center gap-2.5 rounded-sm px-2 text-left over:bg-hover"
+                  class="flex min-h-row min-w-0 items-center gap-icon rounded-sm px-2 text-left over:bg-hover"
                   onclick={() => press(row)}
                   data-size={row.key}
                   data-reveals={action.kind === 'reveal' ? `size:${row.key}` : undefined}
@@ -254,7 +254,7 @@
               {/snippet}
             </Tip>
           {:else}
-            <div class="flex h-[30px] min-w-0 items-center gap-2.5 px-2" data-size={row.key}>
+            <div class="flex min-h-row min-w-0 items-center gap-icon px-2" data-size={row.key}>
               {@render content(row, low)}
             </div>
           {/if}
@@ -282,12 +282,12 @@
   {/if}
 
   {#if problems.length > 0}
-    <h3 class="mt-[18px] flex items-baseline text-row font-semibold" data-group="attention">
+    <h3 class="mt-section flex items-baseline text-row font-semibold" data-group="attention">
       {t('ctx.needs.title')}<span class="ml-2 font-normal text-muted tabular-nums">{problems.length}</span>
     </h3>
     <div class="mt-1.5 -mx-2 flex flex-col">
       {#each problems as p (p.item)}
-        <div class="flex h-[38px] min-w-0 items-center gap-2.5 px-2" data-attention={p.item}>
+        <div class="flex h-[38px] min-w-0 items-center gap-icon px-2" data-attention={p.item}>
           <StateMark state={p.mark} />
           <!-- What it says gives way before its name. -->
           <span class="flex min-w-0 flex-1 gap-1.5 text-row">

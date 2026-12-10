@@ -101,8 +101,8 @@
     {#each shown as file (file.path)}
       {@const parts = splitPath(file.path)}
       {@const line = lines[pathKey(file.path)]}
-      <div class="flex min-w-0 flex-col gap-0.5 px-[13px] py-2" data-replace-file={file.path}>
-        <span class="flex min-w-0 items-center gap-2">
+      <div class="flex min-w-0 flex-col gap-0.5 px-card-in py-2" data-replace-file={file.path}>
+        <span class="flex min-w-0 items-center gap-icon">
           <FileTypeIcon name={parts.name} />
           <CutText text={visibleText(parts.name)} tip />
           <CutText
@@ -113,7 +113,7 @@
           />
         </span>
         {#if regex && line !== undefined}
-          <!-- Under the name, past the 16 px icon and its 8 px gap. -->
+          <!-- Under the name, past the 16 px icon and its gap. -->
           <CutParts
             parts={[
               ...(line.cut ? [{ text: ELLIPSIS, class: 'text-faint' }] : []),
@@ -121,14 +121,14 @@
             ]}
             pre
             tip
-            class="pl-6 font-mono text-code text-muted"
+            class="pl-[calc(--spacing(4)+var(--space-icon))] font-mono text-code text-muted"
             data-replace-line
           />
         {/if}
       </div>
     {/each}
     {#if count > SHOWN}
-      <div class="px-[13px] py-2 text-muted">{t('find.confirm.more', { n: count - SHOWN })}</div>
+      <div class="px-card-in py-2 text-muted">{t('find.confirm.more', { n: count - SHOWN })}</div>
     {/if}
   </CardList>
   {#if plan && plan.leftOut > 0}

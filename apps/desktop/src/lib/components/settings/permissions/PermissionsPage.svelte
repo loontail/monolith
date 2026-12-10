@@ -58,9 +58,9 @@
     return rules.error ? { groups: [], whole: false, problems: [], truncated: false } : null;
   });
   /** Between the groups of the page. */
-  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-[22px]';
+  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-page-gap';
 
-  const STATE = 'in-data-card:min-h-[42px] in-data-card:px-3.5';
+  const STATE = 'in-data-card:min-h-[42px] in-data-card:px-card';
   let retrying = $state(false);
 
   /**

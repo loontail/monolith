@@ -211,9 +211,9 @@
                       style={[
                         `font-family: "${family}"`,
                         `font-size: ${px}px`,
-                        'font-weight: 400',
+                        'font-weight: var(--weight-normal)',
                         `font-variation-settings: ${variation ?? 'normal'}`,
-                        'line-height: 1.35',
+                        'line-height: var(--lh-row)',
                       ].join('; ')}
                     />
                   </div>

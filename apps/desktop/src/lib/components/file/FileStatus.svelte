@@ -10,6 +10,7 @@
   import { Check, Pilcrow, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
+  import { POP_WIDTH } from '$lib/sizes';
   import { keymap, lsp, settings, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import type { Buffer } from '$lib/workspace/editor/buffer';
@@ -74,7 +75,7 @@
    */
   const item = (on: boolean, more?: string) =>
     cn(
-      'inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-nested px-1.5',
+      'inline-flex h-chip shrink-0 items-center gap-1.5 rounded-nested px-1.5',
       on ? 'row-chosen text-fg' : 'over:bg-hover over:text-fg',
       more,
     );
@@ -241,7 +242,7 @@
 <div
   bind:this={line}
   bind:clientWidth={width}
-  class="flex h-[35px] shrink-0 items-center gap-0.5 border-t border-line px-1.5 text-caption whitespace-nowrap text-muted nested-1.5"
+  class="flex h-[calc(var(--space-chip)+--spacing(3)+1px)] shrink-0 items-center gap-0.5 border-t border-line px-1.5 text-caption whitespace-nowrap text-muted nested-1.5"
   role="group"
   aria-label={t('file.status.label')}
   data-file-status
@@ -285,7 +286,7 @@
         </Tip>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content side="top" align="end" offset={OVER} width={200} label={t('file.status.indent')}>
+    <Menu.Content side="top" align="end" offset={OVER} width={POP_WIDTH.sm} label={t('file.status.indent')}>
       <Menu.Picks value={indentId} onchange={indent} label={t('file.status.indent')}>
         {#each INDENTS as one (one.id)}
           <Menu.Pick value={one.id}>{t('file.status.nSpaces', { size: one.indent.size })}</Menu.Pick>
@@ -330,7 +331,13 @@
           </Tip>
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content side="top" align="end" offset={OVER} width={200} label={t('file.status.encoding')}>
+      <Menu.Content
+        side="top"
+        align="end"
+        offset={OVER}
+        width={POP_WIDTH.sm}
+        label={t('file.status.encoding')}
+      >
         {#if !unsaved}
           <Menu.Item
             more
@@ -405,7 +412,13 @@
         </Tip>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content side="top" align="end" offset={OVER} width={300} label={t('file.status.highlightAs')}>
+    <Menu.Content
+      side="top"
+      align="end"
+      offset={OVER}
+      width={POP_WIDTH.md}
+      label={t('file.status.highlightAs')}
+    >
       <Menu.Label>{t('file.status.highlightAs')}</Menu.Label>
       <Menu.Picks value={pick} onchange={highlight}>
         <Menu.Pick value="auto" detail={autoText(standIn)}>
@@ -560,7 +573,7 @@
     side="top"
     align="end"
     offset={OVER}
-    width={300}
+    width={POP_WIDTH.md}
     label={listTitle}
     data-file-status-list={list}
   >

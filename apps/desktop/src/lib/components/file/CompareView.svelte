@@ -108,7 +108,7 @@
     <!-- On the disk's edge, clear of the arrows between the sides. -->
     <ResizeHandle
       axis="x"
-      class="absolute inset-y-0 -ml-[3px]"
+      class="absolute inset-y-0 -translate-x-1/2"
       style="left: calc({share / 10}% - 0.8em)"
       label={t('file.compare.width')}
       value={px(share)}

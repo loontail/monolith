@@ -16,7 +16,7 @@
 
 {#snippet said()}
   <div
-    class="flex min-h-[26px] flex-wrap items-center gap-x-2 text-label text-muted"
+    class="flex min-h-control-sm flex-wrap items-center gap-x-2 text-label text-muted"
     data-notify-state={state}
   >
     {#if state === 'offInWindows'}

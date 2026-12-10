@@ -49,7 +49,7 @@
     <!-- The CLI said it has none to give: asking again would say the same. -->
     {#if limits.loaded && !unreported}
       {#if checking}
-        <span class="grid h-[26px] w-[52px] place-items-center"><Spinner /></span>
+        <span class="grid h-control-sm w-[52px] place-items-center"><Spinner /></span>
       {:else}
         <Button variant="ghost" size="sm" onclick={check} data-limits-check>
           {failed ? t('ui.tryAgain') : t('limit.check')}

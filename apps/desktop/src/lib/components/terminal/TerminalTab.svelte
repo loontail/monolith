@@ -30,7 +30,7 @@
   aria-label={name}
   aria-keyshortcuts="Delete"
   class={cn(
-    'group/tab relative flex h-[26px] max-w-[230px] shrink-0 items-center rounded-md px-[9px] text-label font-medium whitespace-nowrap focus-inset select-none row-press corner-md nested-[3px]',
+    'group/tab relative flex h-control-sm max-w-[230px] shrink-0 items-center rounded-md px-[9px] text-label font-medium whitespace-nowrap focus-inset select-none row-press corner-md nested-[3px]',
     active ? 'row-chosen text-fg' : 'text-muted hover:bg-hover hover:text-fg',
   )}
   data-measure="terminal-tab"

@@ -10,9 +10,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: var(--ground);
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
+  font: var(--weight-normal) var(--fs-caption) / var(--lh-frame) var(--ui-font);
   color: var(--fg-muted);
 }
 
@@ -58,7 +56,7 @@ body.with-thumbs #viewerContainer {
   background: none;
   color: var(--fg-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-label);
 }
 
 .thumb canvas {
