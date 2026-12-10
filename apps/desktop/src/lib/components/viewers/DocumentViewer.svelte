@@ -211,7 +211,7 @@
           >
             {#each headings as heading (heading.id)}
               <Pressable
-                class="flex h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-fg over:bg-hover focus-inset"
+                class="flex min-h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-fg over:bg-hover focus-inset"
                 style="padding-left: {8 + 15 * heading.depth}px"
                 onclick={() => void go(heading)}
               >

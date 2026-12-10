@@ -196,7 +196,7 @@
             {#each book.chapters as item, i (i)}
               <Pressable
                 class={cn(
-                  'flex h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset row-press',
+                  'flex min-h-row-tree w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset row-press',
                   i === chapter ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
                 )}
                 style="padding-left: {8 + item.depth * 15}px"
