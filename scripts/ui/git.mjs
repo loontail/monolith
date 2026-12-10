@@ -702,7 +702,7 @@ export const scenes = {
     // The refs give way to what the row showed.
     await press(page, 'Escape');
     await pause(page, 300);
-  }),
+  }, 'stashes'),
   // A stash's actions in the column's head, after its title, worded as the graph's tools: Apply a
   // ghost, Pop the main button, then More actions, whose menu has Drop (red), Rename and the rest;
   // the same in Fog and in the narrowest window, where the graph's row picks the stash.
@@ -2335,10 +2335,10 @@ export const scenes = {
     same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     await pause(page, 300);
   }),
-  'git-menu-remote': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
+  'git-menu-remote': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]')), 'remote'),
   'git-menu-remotes': refsTab('', (page) => remotesMenu(page)),
-  'git-menu-pr': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
-  'git-menu-worktree': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
+  'git-menu-pr': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first()), 'prs'),
+  'git-menu-worktree': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first()), 'worktrees'),
   // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
   // the graph goes to it.
   'git-stash-orphan': refsTab('git-stash-orphan', async (page) => {
@@ -2349,7 +2349,7 @@ export const scenes = {
     const picked = page.locator('[data-git-stash-row][aria-selected="true"]');
     same('the stash row is picked and drawn', await picked.count(), 1);
     await picked.scrollIntoViewIfNeeded();
-  }),
+  }, 'stashes'),
   // Sam's picture from the connected host stands in the ring of its line's colour; Kim, who has none
   // there, keeps the letters on her own colour.
   'git-avatars': tab('', async (page) => {
@@ -2376,8 +2376,8 @@ export const scenes = {
     );
     same('each ring in its line’s colour', rings, true);
   }),
-  'git-menu-stash': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
-  'git-menu-tag': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
+  'git-menu-stash': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]')), 'stashes'),
+  'git-menu-tag': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]')), 'tags'),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-new-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'resize.rs'))),
   'git-menu-ignore': tab('', async (page) => {
@@ -2548,11 +2548,11 @@ export const scenes = {
   'git-dialog-rename-stash': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
     await choose(page, 'Rename');
-  }),
+  }, 'stashes'),
   'git-dialog-drop': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
     await choose(page, 'Drop');
-  }),
+  }, 'stashes'),
   'git-dialog-tag': tab('', async (page) => {
     await menuOf(page, row(page, 3));
     await choose(page, 'Tag here');
@@ -2560,7 +2560,7 @@ export const scenes = {
   'git-dialog-delete-tag': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="tag"]'));
     await choose(page, 'Delete');
-  }),
+  }, 'tags'),
   // Move main here: beside its row, what becomes of the changes, each with a line of its own.
   'git-menu-move': tab('', async (page) => {
     await menuOf(page, row(page, 3));
@@ -2888,7 +2888,7 @@ export const scenes = {
     await choose(page, 'New chat here');
     await page.locator('[data-new-chat]').waitFor();
     await pause(page, 600);
-  }),
+  }, 'worktrees'),
   // Changes beside that New chat shows the worktree it starts in, as Files and its branch plate do.
   'git-worktree-new-chat-changes': checked(
     'git-worktree-new-chat-changes',
@@ -2919,7 +2919,7 @@ export const scenes = {
     await choose(page, 'Remove…');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
-  }),
+  }, 'worktrees'),
   // A worktree Monolith did not make: the core asks with its checks, and the click answers them.
   'git-remove-worktree': refsTab('', async (page) => {
     const rows = page.locator('[data-ref-row^="worktree"]');
@@ -2931,9 +2931,9 @@ export const scenes = {
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await page.locator('[data-worktree-remove]').waitFor({ state: 'detached', timeout: 5000 });
     await pause(page, 500);
-    await openRefs(page);
+    await openRefs(page, 'worktrees');
     same('one worktree left', await rows.count(), 1);
-  }),
+  }, 'worktrees'),
 
   // ---- What the controls do ----
   'git-controls': tab('', async (page) => {
