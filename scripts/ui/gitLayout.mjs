@@ -1,8 +1,8 @@
 // Scenes of the Git tab's layout: the head of tools (each group a plate from its start, Filters and
 // Find one field at its end), and each shape of it in the variant lab (`gittoolbar`, `gl-head-<v>`: a
 // plates, b one main action, c tiles, d a command bar) at 1440, at 1120 and at 900 with the column
-// open beside the graph, with Filters open, b with its sync menu open; Filters' popover in each of the
-// lab's designs (`gitfilters`, `gl-filters-<a|b|c>`); the Changes head's repository chip (its sign,
+// open beside the graph, with Filters open, b with its sync menu open; Filters' popover
+// (`gl-filters-a…`); the Changes head's repository chip (its sign,
 // its name and its branch) and its menu, the project's repositories alone and the same beside the
 // chat, the chip without a chevron where there is one repository, a worktree shown from Filters at
 // the top of the menu; a commit's file opened over the whole island, and a commit's files in compact
@@ -100,7 +100,6 @@ const shape = (v) =>
   });
 
 async function filters(page, { shot }, v) {
-  await lab(page, 'gitfilters', v);
   const pop = page.locator('[data-git-refs-pop]');
   await page.locator('[data-git-toolbar] [data-git-tool="filters"]').click();
   await pop.locator('[data-git-refs]').waitFor();
@@ -162,19 +161,18 @@ export const scenes = {
     await shot('gl-filters');
     same('one list', await page.locator('[data-git-refs-side]').count(), 1);
   }),
-  // Each of the lab's designs of Filters' popover (`gitfilters`): opened, a branch under the pointer
+  // Filters' popover: opened, a branch under the pointer
   // with its Solo and Hide, two branches in Solo and the foot that says so, the filter typed, the
   // keys in its list, and in the smallest window.
   ...Object.assign(
     {},
-    ...['a', 'b', 'c'].map((v) => both(`gl-filters-${v}`, '', (page, tools) => filters(page, tools, v))),
+    ...['a'].map((v) => both(`gl-filters-${v}`, '', (page, tools) => filters(page, tools, v))),
   ),
   // Hundreds of tags and branches: the popover at its 70 % of the window, its list scrolling.
   ...Object.assign(
     {},
-    ...['a', 'b', 'c'].map((v) =>
+    ...['a'].map((v) =>
       both(`gl-filters-${v}-many`, 'git-refs-many', async (page, { shot }) => {
-        await lab(page, 'gitfilters', v);
         await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
         await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
         await pause(page, 400);
@@ -188,9 +186,8 @@ export const scenes = {
   // checkout with no remote (Add a remote).
   ...Object.assign(
     {},
-    ...['a', 'b', 'c'].map((v) =>
+    ...['a'].map((v) =>
       both(`gl-filters-${v}-wait`, 'git-prs:loading', async (page, { shot }) => {
-        await lab(page, 'gitfilters', v);
         await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
         await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
         const prs = page.locator('[data-git-refs-pop] [data-git-refs-group="prs"]');
@@ -202,9 +199,8 @@ export const scenes = {
   ),
   ...Object.assign(
     {},
-    ...['a', 'b', 'c'].map((v) =>
+    ...['a'].map((v) =>
       both(`gl-filters-${v}-local`, 'git-local', async (page, { shot }) => {
-        await lab(page, 'gitfilters', v);
         await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
         await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
         const remote = page.locator('[data-git-refs-pop] [data-git-refs-group="remote"]');
@@ -216,9 +212,8 @@ export const scenes = {
   ),
   ...Object.assign(
     {},
-    ...['a', 'b', 'c'].map((v) =>
+    ...['a'].map((v) =>
       both(`gl-filters-${v}-narrow`, 'narrow', async (page, { shot }) => {
-        await lab(page, 'gitfilters', v);
         await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
         await page.locator('[data-git-refs-pop] [data-git-refs]').waitFor();
         await pause(page, 400);
