@@ -67,7 +67,7 @@
         icon={source.kind === 'host' && host ? undefined : Layers}
         leading={source.kind === 'host' && host ? chosen : undefined}
         chevron
-        class="max-w-[220px] min-w-0 shrink"
+        class="max-w-pick min-w-0 shrink"
         aria-label={`${t('git.addRemote.sources')}: ${shown}`}
         data-remote-sources
       >
@@ -116,7 +116,7 @@
             {#each owners as owner (owner)}
               {@const mine = owner.toLowerCase() === one.login.toLowerCase()}
               {#snippet face()}
-                <span class="flex pl-[30px]">
+                <span class="flex pl-[calc(var(--spacing)*5+var(--space-icon))]">
                   <HostAccount
                     name={owner}
                     picture={mine ? model.picture(one) : null}

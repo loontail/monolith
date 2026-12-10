@@ -264,7 +264,7 @@
   {@attach passWheel}
   in:pop={{ going: false }}
   out:pop={{ going: true }}
-  class="absolute top-1 right-1.5 z-float flex w-[420px] max-w-[calc(100%-2*--spacing(1.5))] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong p-1 frost-lifted"
+  class="absolute top-1 right-1.5 z-float flex w-find max-w-[calc(100%-2*--spacing(1.5))] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong p-1 frost-lifted"
   role="search"
   aria-label={t('git.find.title', { repo: visibleText(name) })}
   {onkeydown}

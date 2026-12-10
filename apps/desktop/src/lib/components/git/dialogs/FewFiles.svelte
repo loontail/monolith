@@ -23,7 +23,7 @@
   bind:this={box}
   class={[
     'overflow-hidden rounded-md border border-line [&>*+*]:border-t [&>*+*]:border-line',
-    all && 'max-h-[264px] overflow-y-auto focus-inset',
+    all && 'max-h-list overflow-y-auto focus-inset',
   ]}
   {@attach scrollStop}
   data-few-files

@@ -74,7 +74,7 @@
   class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-glyph py-10"
   data-merge-card={read.kind}
 >
-  <div class="flex w-full max-w-[460px] flex-col gap-4 rounded-md border border-line surface-card p-5">
+  <div class="flex w-full max-w-state flex-col gap-4 rounded-md border border-line surface-card p-5">
     <div class="flex items-start gap-3">
       <Icon size={20} class="mt-px shrink-0 text-muted" />
       <p class="min-w-0 flex-1 wrap-anywhere">{card.text}</p>

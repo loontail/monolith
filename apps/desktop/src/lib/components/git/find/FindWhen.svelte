@@ -347,7 +347,7 @@
       <Input
         value={count}
         size="xs"
-        class={['shrink-0', count.length > 2 ? 'w-[42px]' : count.length > 1 ? 'w-9' : 'w-[30px]']}
+        class={['shrink-0', count.length > 2 ? 'w-11' : count.length > 1 ? 'w-9' : 'w-control']}
         inputmode="numeric"
         style="text-align: center"
         aria-label={t('git.find.lastCount')}

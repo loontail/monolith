@@ -127,7 +127,7 @@
   </div>
   {#if shown?.kind === 'reachable'}
     <div
-      class="flex items-start gap-icon rounded-md border border-line px-pop py-[9px] text-row"
+      class="flex items-start gap-icon rounded-md border border-line px-pop py-box text-row"
       role="status"
       data-remote-access="ok"
     >
@@ -144,7 +144,7 @@
     </div>
   {:else if shown?.kind === 'failed'}
     <div
-      class="flex items-start gap-icon rounded-md border border-line px-pop py-[9px] text-row"
+      class="flex items-start gap-icon rounded-md border border-line px-pop py-box text-row"
       role="alert"
       data-remote-access="failed"
     >

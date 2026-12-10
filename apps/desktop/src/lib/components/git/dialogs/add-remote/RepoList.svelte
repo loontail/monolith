@@ -104,15 +104,17 @@
 {#if blocked}
   {@render blocked()}
 {:else}
-  <!-- Its rows stand 6 px in from its border, as its notices do, its foot 6 under the last; a picked
-       one is a plate round in its corners, its 8 less those 6 (`nested-1.5`). The rows' words stay
-       on the heads' line, 11 px in. -->
-  <div
-    class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-1.5 corner-md nested-1.5"
-    data-remote-list
-  >
+  <!-- A list as a menu is: its rows 8 px in from its border, as its notices are, its foot 8 under the
+       last; a picked one is a plate 6 round, as a menu's row, too far in for the border's corner to
+       bend it. Its heads are a menu's, 22 high and quiet, 8 under its border or 12 under the rows
+       before them; their words, the rows' icons and the notices' stand on one line, 18 px in. -->
+  <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-inset" data-remote-list>
     {#if suggested}
-      <div class="px-[11px] pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.suggested')}</div>
+      <div
+        class="flex h-row-label items-end px-glyph pb-1 text-caption text-muted first:mt-inset not-first:mt-groups"
+      >
+        {t('git.addRemote.suggested')}
+      </div>
       {@render row(
         suggested,
         t('git.addRemote.parentOf', {
@@ -123,7 +125,11 @@
     {/if}
     {#if rest.length > 0}
       {#if suggested || (source.kind === 'all' && onsource)}
-        <div class="px-[11px] pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.onIntegrations')}</div>
+        <div
+          class="flex h-row-label items-end px-glyph pb-1 text-caption text-muted first:mt-inset not-first:mt-groups"
+        >
+          {t('git.addRemote.onIntegrations')}
+        </div>
       {/if}
       {#each rest as listed (listed.key)}
         {@render row(listed, null)}
@@ -138,7 +144,7 @@
       </p>
     {/if}
     {#each reading as host (host.hostId)}
-      <div class="flex items-center gap-2 px-[11px] py-2 text-label text-faint" role="status">
+      <div class="flex items-center gap-2 px-glyph py-2 text-label text-faint" role="status">
         <Spinner size={12} />
         {t('git.addRemote.reading', { login: visibleText(host.login), host: host.name })}
       </div>
@@ -146,7 +152,7 @@
     {#each cut as host (host.hostId)}
       {@const searching = model.searches.get(host.hostId)}
       <div
-        class="mx-1.5 mt-1.5 flex items-center gap-2 rounded-sm bg-info-soft px-2.5 py-[7px] text-label text-muted"
+        class="mx-inset mt-inset flex items-center gap-2 rounded-sm bg-info-soft px-row-x py-2 text-label text-muted"
       >
         <HostLogo kind={host.kind} size={14} />
         <span class="min-w-0 flex-1">
@@ -165,7 +171,7 @@
     {/each}
     {#each skipped as { host, list } (host.hostId)}
       <div
-        class="mx-1.5 mt-1.5 mb-0.5 flex items-center gap-2 rounded-sm bg-attention-soft px-2.5 py-[7px] text-label text-attention"
+        class="mx-inset mt-inset mb-0.5 flex items-center gap-2 rounded-sm bg-attention-soft px-row-x py-2 text-label text-attention"
         data-remote-skipped={host.hostId}
       >
         <HostLogo kind={host.kind} size={14} />
@@ -205,7 +211,7 @@
         : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
-      'mx-1.5 flex min-h-row-2 w-[calc(100%-2*--spacing(1.5))] min-w-0 items-center gap-icon rounded-nested px-[5px] py-1 text-left text-row first:mt-1.5 focus-inset row-press',
+      'mx-inset flex min-h-row-2 w-[calc(100%-2*var(--space-inset))] min-w-0 items-center gap-icon rounded-sm ps-row-x pe-row-end py-1 text-left text-row first:mt-inset focus-inset row-press',
       on ? 'row-chosen' : remote === null && 'over:bg-hover',
     )}
     pressed={on}
