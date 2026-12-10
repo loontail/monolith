@@ -57,7 +57,7 @@
   </Popover.Root>
 {:else}
   <Dialog {open} title={t('git.dialog.chooseRemote')} size="lg" {onclose}>
-    <div class="flex min-h-0 flex-col rounded-md border border-line p-1">{@render list()}</div>
+    <div class="flex min-h-0 flex-col rounded-lg border border-line p-inset">{@render list()}</div>
     {#snippet actions()}
       <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
     {/snippet}
