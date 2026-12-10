@@ -20,3 +20,5 @@ export const FRAME_GAP = 8;
 export const PANEL_RADIUS = 14;
 /** A popover's widths (`w-pop-sm`, `w-pop-md`, `w-pop-lg`). */
 export const POP_WIDTH = { sm: 240, md: 300, lg: 340 } as const;
+/** The tile of a sign in the mark editor (`size-sign`): its grid counts rows of them. */
+export const SIGN = 38;

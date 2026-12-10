@@ -13,6 +13,7 @@ import {
   ROW_2,
   ROW_GAP,
   ROW_LABEL,
+  SIGN,
 } from './sizes';
 import { canvasFont, familyFont, TERMINAL_LEADING, TEXT_ROLES, WEIGHTS } from './typography';
 
@@ -43,6 +44,7 @@ describe('the sizes JavaScript knows', () => {
     expect(INSET).toBe(px(tokens, 'space-inset'));
     expect(FRAME_GAP).toBe(px(tokens, 'space-frame-gap'));
     expect(PANEL_RADIUS).toBe(px(theme, 'radius-lg'));
+    expect(SIGN).toBe(px(tokens, 'space-sign'));
     expect(POP_WIDTH).toEqual({
       sm: px(tokens, 'w-pop-sm'),
       md: px(tokens, 'w-pop-md'),

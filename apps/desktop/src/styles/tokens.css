@@ -847,6 +847,8 @@
      a step under the words around them, never under 12 px. */
   --fs-mono: max(12px, 0.92em);
   --fs-code-span: max(12px, 0.9em);
+  /* A mark drawn by a character (the editor's ×): as large as an icon, not a text size. */
+  --mark-glyph: 16px;
 
   /*
    * Type: every size, family, weight, line height and tracking the app draws text with. Two
@@ -941,10 +943,81 @@
   --space-control: 30px;
   --space-control-md: 32px;
   --space-control-lg: 40px;
-  /* Glyphs: a check box's box, a state's dot, a meter's bar. */
+  /* Glyphs: a check box's box (and the larger one's), a state's dot, a meter's bar. */
   --space-check: 15px;
+  --space-check-md: 17px;
   --space-dot: 7px;
   --space-meter: 5px;
+  /* After a name on its line: where it comes from (its folder, its project, its remote). */
+  --space-source: 7px;
+  /* A card's row of words: over and under them (a line of 20 in a row of 36). */
+  --space-card-y: 8px;
+  /* A box of words (a notice, a toast, a status card, a note): over, under and after them; they
+     start at `--space-pop`. */
+  --space-box: 12px;
+  /* The title band's room before its first button and after its last: their icons on the side
+     bar's line of icons (a 16 px icon in a control of 30). */
+  --space-title-x: calc(var(--space-glyph) - (var(--space-control) - 16px) / 2);
+  /* The macOS window's own buttons, and a gap after them as wide as the one after the side bar's
+     toggle. */
+  --space-traffic-lights: 96px;
+  /* A chat's head over its transcript's column: from the column's end to the glyph of the ghost
+     button over it (7 px of its 30 past it). */
+  --space-bar-end: 17px;
+  /* A plate or a line that holds controls of 30, 2 px round them. */
+  --space-plate: calc(var(--space-control) + 4px);
+  /* How high a thing that scrolls grows before it does: a list in a dialog or a popover; a
+     terminal's sign-in or a command's output (and a sign-in's console, as high); details unfolded
+     under a failure, or shown over the code; a dialog's pane that changes with its tab, as high
+     whatever it shows, and the least a pane that can be resized keeps. */
+  --space-list: 280px;
+  --space-console: 420px;
+  --space-details: 240px;
+  --space-pane: 300px;
+  --space-pane-min: 128px;
+  /* The commit's message as it is typed; a picture of a choice in a tile; three queued messages and
+     half the next; a plan's excerpt in its card; a page's dialog's words in its strip; a local
+     image in Markdown; a card docked over the composer; the bar in the composer's place. */
+  --space-message: 92px;
+  --space-picture: 92px;
+  --space-queue: 147px;
+  --space-excerpt: 132px;
+  --space-ask: 120px;
+  --space-md-image: 360px;
+  --space-dock: min(60vh, 560px);
+  --space-composer-bar: 52px;
+  /* The composer's words from its top: their letters as far from it as from its side. */
+  --space-composer-top: 13px;
+  --space-composer-top-tall: 15px;
+  /* The command bar over the page: how far down it stands, and how high it grows. */
+  --space-search-top: 96px;
+  --space-search: min(560px, calc(100vh - 160px));
+  /* The Settings window, and a menu of a right click at its tallest (a long one's taller). */
+  --space-settings-height: min(720px, calc(100vh - 48px));
+  --space-menu-tall: max(60vh, 540px);
+  --space-menu-tallest: max(60vh, 640px);
+  /* The mark editor: its body, as high in every step and tab, and the tile of a sign. */
+  --space-editor-body: 468px;
+  --space-sign: 38px;
+  /* Pictures shown small: what a message carries, what the composer holds, the viewer's strip; a
+     file's mark where it cannot be shown. */
+  --space-thumb: 80px;
+  --space-thumb-sm: 64px;
+  --space-thumb-xs: 56px;
+  --space-big-mark: 72px;
+  /* A switch's track; the room a resize handle takes over its edge, and its width where a 1 px rule
+     runs through its middle; the room of a line between two lists, 6 over and under it. */
+  --space-switch: 34px;
+  --space-handle-out: 3px;
+  --space-handle: 7px;
+  --space-line-room: 13px;
+  /* How far a pencil stands out of its mark's corner. */
+  --space-pen-out: 5px;
+  /* The line from a mark to its children: from the row's side to the line (the middle of a 16 px
+     mark less half the line), how far under the mark's middle it starts, a level's step. */
+  --space-kid-x: 7px;
+  --space-kid-drop: 9px;
+  --space-kid-step: 26px;
 
   /* Widths, px: the side bar, Settings' list of pages, a menu's least, popovers (240, 300, 340), a
      field of a form, a notice, the chat's column, dialogs by kind. */
@@ -964,6 +1037,43 @@
   --w-dialog-xl: 640px;
   --w-dialog-wide: 720px;
   --w-dialog-term: 820px;
+  /* A dialog drawn as one band: its sign, its words, its buttons. */
+  --w-dialog-band: 576px;
+  /* How far a name or a picker's words grow before they are cut: a name in a chip or a line of
+     facts; a picker's button (and one whose names run long); the least such a button keeps where
+     its row runs short; a short field (a name, a number to go to, what to find in a bar); a form's
+     label beside its field. */
+  --w-name: 160px;
+  --w-pick: 220px;
+  --w-pick-lg: 300px;
+  --w-stub: 64px;
+  --w-field-sm: 160px;
+  --w-form-label: 120px;
+  /* A label by the pointer: a tooltip, what is dragged. */
+  --w-tip: 320px;
+  /* A state's words and card, and its details; a document's column (a wide one: a font's samples,
+     a notebook's cells), an archive's overview. */
+  --w-state: 440px;
+  --w-state-details: 640px;
+  --w-doc: 820px;
+  --w-doc-wide: 920px;
+  --w-overview: 600px;
+  /* A right click's menu; a menu whose rows run long, at its widest. */
+  --w-context: 230px;
+  --w-menu-lg: 420px;
+  /* The composer: the chat's column less its 24 px sides. */
+  --w-composer: calc(var(--w-chat) - 48px);
+  /* Filters' rail of groups; a month of the calendar, seven days; Git's Find, and a file's find
+     bar; a hover card over the code; the mark editor; the Settings window; the room that always
+     drags the window. */
+  --w-rail: 148px;
+  --w-calendar: calc(7 * var(--space-control-md));
+  --w-find: 420px;
+  --w-find-bar: 360px;
+  --w-hover-card: 560px;
+  --w-icon-editor: 392px;
+  --w-settings: min(1040px, calc(100vw - 48px));
+  --w-drag: 56px;
 }
 
 /* Settings, Appearance, Size: only text changes, never under 12 px. */

@@ -49,6 +49,12 @@ export type Weight = keyof typeof WEIGHTS;
 /** The terminal's line height, a share of its cell (xterm's `lineHeight`; tokens.css `--lh-terminal`). */
 export const TERMINAL_LEADING = 1.2;
 
+/**
+ * A family xterm.js is told for a moment so that it measures its cells again when it is told its
+ * own once more (it measures only when the family changes): never drawn with.
+ */
+export const REMEASURE_FAMILY = 'monospace';
+
 /** What of an element's computed style makes its font. */
 export type FontStyle = Pick<
   CSSStyleDeclaration,

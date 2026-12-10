@@ -284,7 +284,7 @@ export const editorTheme = EditorView.theme({
     borderRadius: '6px',
     backgroundColor: 'transparent',
     color: 'var(--fg-muted)',
-    fontSize: '16px',
+    fontSize: 'var(--mark-glyph)',
     lineHeight: 'var(--lh-none)',
   },
   [closeMark(':hover')]: { backgroundColor: 'var(--hover)', color: 'var(--fg)' },

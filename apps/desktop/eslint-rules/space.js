@@ -58,10 +58,12 @@ const FAMILY = {
     'scroll-pl',
     'scroll-pr',
   ],
-  /** Between an icon and its words, or what trails them. */
-  gap: ['gap', 'gap-x'],
+  /** Between an icon and its words, or what trails them: a gap, or the margin of what follows. */
+  gap: ['gap', 'gap-x', 'ms', 'ml'],
   /** Down a list or a page: between rows, groups, sections, blocks. */
   flow: ['gap', 'gap-y', 'space-y', 'mt', 'mb', 'my', 'pt', 'pb', 'py', 'scroll-mt', 'scroll-pt'],
+  /** Over and under a row's or a box's words. */
+  ends: ['py', 'pt', 'pb', 'my', 'mt', 'mb'],
   /** All round a box: how far its content stands in, and what stands that far in it. */
   pad: [
     'p',
@@ -149,7 +151,35 @@ export const ROLES = {
   'control-md': 'box',
   'control-lg': 'box',
   check: 'box',
+  'check-md': 'box',
   dot: 'box',
+  plate: 'box',
+  sign: 'box',
+  thumb: 'box',
+  'thumb-sm': 'box',
+  'thumb-xs': 'box',
+  'big-mark': 'box',
+  switch: 'box',
+  handle: 'box',
+  list: 'height',
+  console: 'height',
+  details: 'height',
+  pane: 'height',
+  'pane-min': 'height',
+  message: 'height',
+  picture: 'height',
+  queue: 'height',
+  excerpt: 'height',
+  ask: 'height',
+  'md-image': 'height',
+  dock: 'height',
+  'composer-bar': 'height',
+  search: 'height',
+  'settings-height': 'height',
+  'menu-tall': 'height',
+  'menu-tallest': 'height',
+  'editor-body': 'height',
+  'line-room': 'height',
   'row-x': 'side',
   'row-end': 'side',
   glyph: 'side',
@@ -157,8 +187,18 @@ export const ROLES = {
   'card-in': 'side',
   panel: 'side',
   'page-x': 'side',
+  'title-x': 'side',
+  'traffic-lights': 'side',
+  'bar-end': 'side',
+  'handle-out': 'side',
+  'kid-x': 'side',
+  'kid-step': 'side',
   icon: 'gap',
   trail: 'gap',
+  source: 'gap',
+  'card-y': 'ends',
+  'composer-top': 'ends',
+  'composer-top-tall': 'ends',
   rows: 'flow',
   groups: 'flow',
   section: 'flow',
@@ -167,16 +207,20 @@ export const ROLES = {
   'page-y': 'flow',
   inset: 'pad',
   pop: 'pad',
+  box: 'pad',
   dialog: 'pad',
   'dialog-top': 'pad',
+  'search-top': 'pad',
+  'pen-out': 'pad',
+  'kid-drop': 'pad',
   'frame-gap': 'frame',
   'float-room': 'room',
   'state-lift': 'room',
 };
 
 /**
- * Files whose `<style>` draws a glyph (a track, a mark, a ring, a line of the graph, a tab's curve):
- * their lengths are its geometry, not space.
+ * Files that draw a glyph (a track, a mark, a ring, a pill, a line of the graph, a tab's curve):
+ * their lengths, in `<style>` and in their classes, are its geometry, not space.
  */
 export const DRAWN = [
   'components/ui/Slider.svelte',
@@ -198,7 +242,10 @@ export const DRAWN = [
   'components/git/GraphGap.svelte',
   'components/git/GraphRefs.svelte',
   'components/git/LaneLines.svelte',
-  'components/git/RefRow.svelte',
+  // The count pill and the due dot over a tool's icon, by its corner.
+  'components/git/ToolButton.svelte',
+  // An identity's signs as round tiles of 34 or 42, a caption under each.
+  'components/ui/GlyphTiles.svelte',
   'components/context/SpaceBar.svelte',
   'components/context/Swatch.svelte',
   'components/shell/Tab.svelte',
@@ -218,6 +265,8 @@ export const TYPE_FREE = [
   'lib/typography.ts',
   'lib/palette.ts',
   'components/viewers/FontViewer.svelte',
+  // The 3D cube's faces: their letters sized in the cube's own picture, not in the page's px.
+  'components/viewers/ViewCube.svelte',
 ];
 
 /** The roots of utilities that space or size, longest first. */
@@ -495,13 +544,13 @@ export default {
       }
       if (WORDS.has(value) || /^\d+\/\d+$/.test(value) || value.startsWith('(')) return;
       if (value.startsWith('[')) {
-        // A drawing's glyphs have sizes of their own.
-        if (ownLength(value) && !(drawn && SIZING.has(root)))
+        // A drawing's glyphs have lengths of their own.
+        if (ownLength(value) && !drawn)
           report(node, SIZING.has(root) ? 'dimension' : 'arbitrary', { name: token });
         return;
       }
       if (/^\d*\.?\d+$/.test(value)) {
-        if (!STEPS.has(value)) report(node, 'step', { name: token });
+        if (!STEPS.has(value) && !drawn) report(node, 'step', { name: token });
         return;
       }
       if (SPACES.has(value)) {

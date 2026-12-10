@@ -662,7 +662,9 @@ test("space and sizes by name pass", () => {
         "p-0 p-px p-0.5 p-1.5 p-2.5 p-4.5 gap-12 h-full w-1/2 -translate-y-1/2 inset-0 mx-auto " +
         "max-h-[50%] w-[60ch] h-[1lh] top-[calc(100%-1px)] px-(--row-side) top-[calc(100%+--spacing(1))] " +
         "w-[calc(100%-var(--end))] leading-row leading-line leading-none font-semibold font-mono text-heading " +
-        "text-[HighlightText] tracking-(--ls-title) leading-(--lh-code)",
+        "text-[HighlightText] tracking-(--ls-title) leading-(--lh-code) " +
+        "gap-source ms-source py-card-y py-box pe-box max-h-list h-console size-thumb w-switch " +
+        "-right-pen-out -left-handle-out pl-title-x max-w-pick min-w-stub w-field-sm max-w-state w-context",
     ),
     [],
   );
@@ -689,7 +691,7 @@ test("a length of its own does not pass: a space, a size, a step off the scale",
 });
 
 test("a space keeps to its role, and a glass twin does not pass", () => {
-  for (const name of ["gap-row", "h-inset", "w-card", "leading-inset", "w-row", "h-side", "p-icon"])
+  for (const name of ["gap-row", "h-inset", "w-card", "leading-inset", "w-row", "h-side", "p-icon", "gap-card-y", "w-list", "h-pick"])
     assert.deepEqual(spacedClass(name), ["role"], name);
   for (const name of ["glass:p-1", "glass:-mx-[3px]", "glass:h-8"])
     assert.deepEqual(spacedClass(name), ["twin"], name);
@@ -745,6 +747,10 @@ test("a stylesheet and a style name tokens too; the tokens and drawings are free
     spaced(`<i></i><style>i { width: 6px; top: 3px; line-height: 18px; }</style>`),
     ["stylePx", "stylePx", "type"],
   );
+  // Its classes too: a pill's padding, a tile's size, a step off the scale; a glass twin is still one.
+  const drawnClasses = '<i class="pl-[5px] gap-[3px] size-[42px] w-16 glass:p-1"></i>';
+  assert.deepEqual(spaced(drawnClasses, "src/lib/components/ui/RefPill.svelte"), ["twin"]);
+  assert.deepEqual(spaced(drawnClasses), ["arbitrary", "arbitrary", "dimension", "step", "twin"]);
   assert.deepEqual(
     spaced(
       `<p style="padding: 4px; font-size: 13px" style:width="12px" style:font-weight="600" style:height="{h}px" style:font-size="{px}px">x</p>` +

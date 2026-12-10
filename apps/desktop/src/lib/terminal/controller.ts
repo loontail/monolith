@@ -13,7 +13,7 @@ import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xte
 import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
 import { onLook } from '$lib/theme.svelte';
-import { familyFont } from '$lib/typography';
+import { familyFont, REMEASURE_FAMILY } from '$lib/typography';
 import { frameOrTimer, OutputBatcher, soon } from './batch';
 import { fixContrast } from './contrast';
 import type { InputGate } from './input';
@@ -181,7 +181,7 @@ export class TerminalController {
       ?.load(familyFont(fontFamily, fontSize))
       .then(() => {
         if (this.#disposed) return;
-        this.term.options.fontFamily = 'monospace';
+        this.term.options.fontFamily = REMEASURE_FAMILY;
         this.term.options.fontFamily = terminalLook().fontFamily;
         this.fit();
       })
