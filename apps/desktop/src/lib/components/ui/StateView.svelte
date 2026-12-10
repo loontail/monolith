@@ -18,8 +18,8 @@
           text: 'mt-1 mb-3 wrap-anywhere',
         },
         row: {
-          // A row of a card, as high as its rows, a plain line elsewhere.
-          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-row-card in-data-card:px-[var(--row-x,var(--space-card-in))]',
+          // A row of a card, a plain line elsewhere.
+          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,var(--space-card-in))]',
           text: 'min-w-0 truncate',
         },
       },

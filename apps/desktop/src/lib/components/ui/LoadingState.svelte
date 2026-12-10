@@ -38,7 +38,7 @@
   style:--late="{after}ms"
   class={cn(
     row
-      ? 'flex min-w-0 items-center text-muted in-data-card:min-h-row-card in-data-card:px-[var(--row-x,var(--space-card-in))]'
+      ? 'flex min-w-0 items-center text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,var(--space-card-in))]'
       : 'flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center-safe self-stretch p-4 text-center text-muted',
     // Alone, the spinner stands in the middle of its line too.
     row && text === undefined && 'justify-center',
