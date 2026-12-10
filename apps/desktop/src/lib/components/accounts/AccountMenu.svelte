@@ -18,6 +18,7 @@
   import { CutText, Menu, type Align } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId, ProfileView, SessionId } from '$lib/runtime/types';
+  import { POP_WIDTH } from '$lib/sizes';
   import { accounts, continuing, limits, link, linkAccount, sessions, ui } from '$lib/stores';
   import AccountCard from './AccountCard.svelte';
   import AccountMark from './AccountMark.svelte';
@@ -142,13 +143,7 @@
   <Menu.Trigger>
     {#snippet child({ props })}{@render chip(props)}{/snippet}
   </Menu.Trigger>
-  <Menu.Content
-    width={mode === 'chat' ? 340 : 344}
-    {align}
-    {offset}
-    {alignOffset}
-    label={t('account.account')}
-  >
+  <Menu.Content width={POP_WIDTH.lg} {align} {offset} {alignOffset} label={t('account.account')}>
     {#if mode === 'chat'}
       {@const condition = conditionOf(current)}
       {@const own = stepOf(current, condition, false)}

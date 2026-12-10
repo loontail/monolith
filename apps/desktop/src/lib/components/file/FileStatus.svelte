@@ -286,7 +286,7 @@
         </Tip>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content side="top" align="end" offset={OVER} width={200} label={t('file.status.indent')}>
+    <Menu.Content side="top" align="end" offset={OVER} width={POP_WIDTH.sm} label={t('file.status.indent')}>
       <Menu.Picks value={indentId} onchange={indent} label={t('file.status.indent')}>
         {#each INDENTS as one (one.id)}
           <Menu.Pick value={one.id}>{t('file.status.nSpaces', { size: one.indent.size })}</Menu.Pick>
@@ -331,7 +331,13 @@
           </Tip>
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content side="top" align="end" offset={OVER} width={200} label={t('file.status.encoding')}>
+      <Menu.Content
+        side="top"
+        align="end"
+        offset={OVER}
+        width={POP_WIDTH.sm}
+        label={t('file.status.encoding')}
+      >
         {#if !unsaved}
           <Menu.Item
             more
@@ -406,7 +412,13 @@
         </Tip>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content side="top" align="end" offset={OVER} width={300} label={t('file.status.highlightAs')}>
+    <Menu.Content
+      side="top"
+      align="end"
+      offset={OVER}
+      width={POP_WIDTH.md}
+      label={t('file.status.highlightAs')}
+    >
       <Menu.Label>{t('file.status.highlightAs')}</Menu.Label>
       <Menu.Picks value={pick} onchange={highlight}>
         <Menu.Pick value="auto" detail={autoText(standIn)}>
