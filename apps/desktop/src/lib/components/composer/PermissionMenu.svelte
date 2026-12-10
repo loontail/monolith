@@ -15,6 +15,7 @@
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
   import { autoAvailable, modelTitle } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { modeOff } from '$lib/policy/model';
   import {
     BYPASS_MODE,
@@ -155,7 +156,13 @@
     {/snippet}
   </Menu.Trigger>
   <!-- Over its plate, its left at the plate's: a dropdown that opens up (down where that has no room). -->
-  <Menu.Content width={300} side="top" align="start" label={t('mode.label')} focusBack={() => !asking}>
+  <Menu.Content
+    width={POP_WIDTH.md}
+    side="top"
+    align="start"
+    label={t('mode.label')}
+    focusBack={() => !asking}
+  >
     <Menu.Label>{t('mode.label')}</Menu.Label>
     <Menu.Picks value={mode} onchange={pick}>
       {#each PERMISSION_MODES as m (m)}

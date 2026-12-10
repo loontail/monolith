@@ -109,7 +109,7 @@
 </script>
 
 {#if empty}
-  <div class="p-2 pt-[calc(var(--head-room,0px)+8px)]" data-agents-state="empty">
+  <div class="p-2 pt-[calc(var(--head-room,0px)+--spacing(2))]" data-agents-state="empty">
     <p class="px-2 py-2 text-muted">{t('agents.empty')}</p>
   </div>
 {:else}
@@ -272,7 +272,7 @@
 {#snippet more(onclick: (event: MouseEvent) => void)}
   <Pressable
     inset
-    class="flex min-h-9 w-full items-center px-[var(--row-x,13px)] text-left text-muted over:bg-hover over:text-fg glass:px-[var(--row-x,14px)]"
+    class="flex min-h-row-card w-full items-center px-[var(--row-x,var(--space-card))] text-left text-muted over:bg-hover over:text-fg"
     {onclick}
     data-agents-all
   >

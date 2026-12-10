@@ -265,7 +265,7 @@
   <!-- What the pointer lights and presses starts after the sign: the line and the sign stay as they
        are. What opens under the row starts where its words do. -->
   <div
-    class="group/step @container/step relative flex min-h-[30px] min-w-0 items-center gap-2.5 pr-1.5 text-row whitespace-nowrap"
+    class="group/step @container/step relative flex min-h-row min-w-0 items-center gap-icon pr-1.5 text-row whitespace-nowrap"
     data-step-row
     {@attach figured && fades}
   >
@@ -376,7 +376,7 @@
         </span>
         {#if agent}
           <Pressable
-            class="relative -mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg"
+            class="relative -mr-1 inline-flex h-control-sm shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg"
             onclick={openAgent}
             data-step-agent
           >
@@ -413,7 +413,7 @@
     {/if}
   </div>
   {#if open && opens}
-    <div class="mt-1.5 mb-1.5 ml-[26px]" data-step-opened>
+    <div class="mt-1.5 mb-1.5 ml-[calc(--spacing(4)+var(--space-icon))]" data-step-opened>
       <StepBody {step} {cwd} {whole} {onWhole} {why} />
     </div>
   {/if}

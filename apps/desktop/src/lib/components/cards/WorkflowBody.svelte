@@ -43,12 +43,12 @@
   {#if plan.phases}
     <CardList label={t('card.workflow.phases')} data-workflow-phases>
       {#each plan.phases as phase, i (i)}
-        <div class="flex min-h-9 items-center px-[13px] py-2 leading-5 wrap-anywhere glass:px-3.5">
+        <div class="flex min-h-row-card items-center px-card py-2 leading-name wrap-anywhere">
           <VisibleText text={phase} />
         </div>
       {/each}
       {#if plan.morePhases > 0}
-        <div class="flex min-h-9 items-center px-[13px] py-2 leading-5 text-muted glass:px-3.5">
+        <div class="flex min-h-row-card items-center px-card py-2 leading-name text-muted">
           {t('card.workflow.phases.more', { count: plan.morePhases })}
         </div>
       {/if}
@@ -60,7 +60,7 @@
   {#if script || args !== null}
     <div class="grid gap-2">
       <Pressable
-        class="flex min-h-[26px] w-fit items-center gap-[9px] rounded-sm text-muted over:text-fg"
+        class="flex min-h-control-sm w-fit items-center gap-icon rounded-sm text-muted over:text-fg"
         aria-expanded={open}
         onclick={() => (open = !open)}
         data-workflow-script-toggle

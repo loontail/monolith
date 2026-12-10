@@ -41,6 +41,7 @@
   } from '$lib/chat/models';
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
   import { composerWidth, NARROW } from './width';
 
@@ -373,7 +374,7 @@
   </Menu.Trigger>
   <!-- Over its plate, its left at the plate's: a dropdown that opens up (down where that has no room). -->
   <Menu.Content
-    width={under ? 390 : 300}
+    width={under ? 390 : POP_WIDTH.md}
     side="top"
     align="start"
     maxPicks={under ? undefined : 8}

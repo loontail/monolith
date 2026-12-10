@@ -14,6 +14,7 @@
     Trash2,
   } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -88,7 +89,7 @@
       <IconButton {...props} label={t('shell.chat.menu')} icon={Ellipsis} tip={false} data-chat-menu-button />
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content align="end" width={200} label={t('shell.chat.menu')}>
+  <Menu.Content align="end" width={POP_WIDTH.sm} label={t('shell.chat.menu')}>
     {#each entries as entry (entry.id)}
       {#if entry.divider}<Menu.Divider />{/if}
       <Menu.Item

@@ -70,11 +70,11 @@
     <div class="min-h-0 flex-1 overflow-y-auto">
       {#if plan}
         <!-- In the chat's column: its text starts and ends where the dock's card does. -->
-        <article class="mx-auto w-full max-w-[748px] px-6 py-[26px] select-text" data-plan-text>
+        <article class="mx-auto w-full max-w-chat px-6 py-page-y select-text" data-plan-text>
           <Markdown text={plan.text} />
         </article>
       {:else if failed}
-        <div class="mx-auto w-full max-w-[748px] px-6 py-[26px]">
+        <div class="mx-auto w-full max-w-chat px-6 py-page-y">
           <ErrorState
             scale="panel"
             title={t('chat.failed')}
@@ -91,10 +91,7 @@
     <EmptyState scale="page" text={t('card.doc.empty')} />
   {/if}
   {#if session && open}
-    <div
-      class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] px-6 pb-[18px]"
-      data-dock
-    >
+    <div class="mx-auto grid w-full max-w-chat shrink-0 grid-cols-[minmax(0,1fr)] px-6 pb-section" data-dock>
       <CardDock {session} entry={open} {visible} />
     </div>
   {/if}

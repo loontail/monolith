@@ -1,6 +1,6 @@
 <script lang="ts">
   // One agent of a workflow's phase, the same row in the list's branch and in the workflow's view:
-  // it hangs off its phase by the tree's lines, 34 px high as a kid row, its mark, its label and its
+  // it hangs off its phase by the tree's lines, 36 px high as a kid row, its mark, its label and its
   // tokens; why it failed on a second line. The rows of a phase that stand for several agents ("5
   // finished", "3 more") are drawn the same way, muted.
   import type { HTMLAttributes } from 'svelte/elements';
@@ -49,7 +49,7 @@
   // 26 px on (KidRow's).
   let root = $derived(
     cn(
-      'relative grid min-w-0 pr-(--row-side) text-row [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
+      'relative grid min-w-0 pr-(--row-side) text-row [--row-side:var(--row-x,var(--space-card))]',
       tone === 'quiet' ? 'text-muted' : 'text-fg',
     ),
   );
@@ -76,7 +76,7 @@
 
 {#snippet content()}
   <TreeLines {level} {bars} {last} />
-  <span class="flex h-[34px] min-w-0 items-center gap-2.5">
+  <span class="flex min-h-row-card min-w-0 items-center gap-icon">
     <StateMark state={mark} label={markLabel} />
     <CutText text={title} tip class="flex-1" />
     {#if value}<CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />{/if}
@@ -87,6 +87,11 @@
       />{/if}
   </span>
   {#if detail}
-    <CutText text={detail} tip class="-mt-1.5 pb-2 pl-[26px] text-label text-error" />
+    <!-- On the label: past the mark's 16 and the gap after it. -->
+    <CutText
+      text={detail}
+      tip
+      class="-mt-1.5 pb-2 pl-[calc(--spacing(4)+var(--space-icon))] text-label text-error"
+    />
   {/if}
 {/snippet}

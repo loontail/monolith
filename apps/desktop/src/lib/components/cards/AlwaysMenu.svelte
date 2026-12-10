@@ -6,6 +6,7 @@
   import type { AlwaysGroup, AlwaysRow, RowWords } from '$lib/cards/decision';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     groups: readonly AlwaysGroup[];
@@ -40,7 +41,7 @@
       <Button {...props} variant="quiet" {busy} data-always>{t('card.button.always')}</Button>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={344} side="top" align="start" label={t('card.always.label')}>
+  <Menu.Content width={POP_WIDTH.lg} side="top" align="start" label={t('card.always.label')}>
     {#each groups as group, g (g)}
       {#if g > 0}<Menu.Divider />{/if}
       <Menu.Label>

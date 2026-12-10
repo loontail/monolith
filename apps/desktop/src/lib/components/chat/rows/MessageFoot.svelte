@@ -119,7 +119,7 @@
   <div
     class={cn(
       'flex items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums',
-      compact ? 'h-6' : 'mt-[3px] min-h-[26px]',
+      compact ? 'h-6' : 'mt-[3px] min-h-control-sm',
     )}
     data-message-foot
     {@attach arm}

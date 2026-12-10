@@ -22,6 +22,7 @@
   } from '$lib/cards/model';
   import { autoAvailable, findModel, modelTitle } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import { app, keymap, layout, policy, sessions } from '$lib/stores';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardProps } from './frame';
@@ -138,7 +139,7 @@
 >
   <div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
     <div
-      class="relative max-h-[132px] overflow-hidden rounded-md border border-line surface-ground px-[13px] py-2.5"
+      class="relative max-h-[132px] overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
       inert
     >
       <Markdown text={plan} />
@@ -146,7 +147,7 @@
         class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
       ></div>
     </div>
-    <div class="flex min-h-[26px] items-center gap-[9px] text-muted group-hover/plan:text-fg">
+    <div class="flex min-h-control-sm items-center gap-icon text-muted group-hover/plan:text-fg">
       <ClipboardList size={16} class="shrink-0" />
       <span>{t('card.plan.open')}</span>
       <ChevronRight size={14} class="shrink-0" />
@@ -181,7 +182,7 @@
           </Button>
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content width={200} side="top" align="start" label={t('card.plan.thenLabel')}>
+      <Menu.Content width={POP_WIDTH.sm} side="top" align="start" label={t('card.plan.thenLabel')}>
         <Menu.Picks
           value={draft.planMode}
           onchange={(mode: string) => {
