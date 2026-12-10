@@ -108,7 +108,7 @@
       class={cn('flex min-w-0 flex-1 items-center gap-2.5', extras.length > 0 && FADE)}
       style:--over={extras.length > 0 ? over : undefined}
     >
-      <span class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-row-words>
+      <span class="flex min-w-0 flex-1 items-baseline gap-source" data-row-words>
         <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
              start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
         <CutText text={name} tip class="flex-[0_1_auto]" />

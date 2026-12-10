@@ -27,7 +27,7 @@
 <Pressable
   inset
   class={cn(
-    'flex min-h-[58px] w-full min-w-0 items-center gap-3 py-2.5 ps-3 pe-card-in text-left over:bg-hover',
+    'flex min-h-row-card-2 w-full min-w-0 items-center gap-3 py-2.5 ps-3 pe-card-in text-left over:bg-hover',
     className,
   )}
   {...rest}

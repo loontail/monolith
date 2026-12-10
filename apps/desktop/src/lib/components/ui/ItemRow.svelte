@@ -14,9 +14,13 @@
     },
     variants: {
       size: {
-        // 56: its name's line of 20 over a second of 18, 9 over and under them.
-        two: { root: `min-h-row-card-2 gap-icon py-[9px] ${SIDES}`, text: 'leading-name', value: 'text-row' },
-        one: { root: `min-h-row-card gap-icon py-2 ${SIDES}`, text: 'leading-name', value: 'text-row' },
+        // 56: its name's line of 20 over a second of 18, in its middle.
+        two: {
+          root: `min-h-row-card-2 gap-icon py-card-y ${SIDES}`,
+          text: 'leading-name',
+          value: 'text-row',
+        },
+        one: { root: `min-h-row-card gap-icon py-card-y ${SIDES}`, text: 'leading-name', value: 'text-row' },
         compact: { root: `min-h-row-card gap-icon ${SIDES}`, value: 'text-label' },
         /** A row of a list in a popover (webi, webn): a menu's row, its words as the popover's. */
         popover: { root: 'min-h-row gap-icon ps-row-x pe-row-end text-base', value: 'text-label' },
@@ -113,13 +117,13 @@
   <span class={s.text()} data-item-text>
     {#if typeof title !== 'string'}
       <span class={cn('truncate', mono && 'mono')} use:fullText>
-        {@render title()}{#if source}<span class="ml-[7px] font-sans text-label text-muted">
+        {@render title()}{#if source}<span class="ms-source font-sans text-label text-muted">
             {source}
           </span>{/if}
       </span>
     {:else if source}
       <!-- Where it comes from gives way before its name. -->
-      <span class="flex min-w-0 items-baseline gap-[7px]">
+      <span class="flex min-w-0 items-baseline gap-source">
         <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
         <CutText text={source} {tip} class="shrink-[999] font-sans text-label text-muted" />
       </span>
@@ -168,7 +172,7 @@
     <!-- Where the line to its children starts: 3 px under what its mark draws (a spinner's ring), under
          the middle of its mark. -->
     <span
-      class="absolute top-[calc(50%+9px)] bottom-0 left-[calc(var(--row-side)+7px)] w-0.5 bg-line-strong"
+      class="absolute top-[calc(50%+var(--space-kid-drop))] bottom-0 left-[calc(var(--row-side)+var(--space-kid-x))] w-0.5 bg-line-strong"
       aria-hidden="true"
     ></span>
   {/if}
