@@ -1,6 +1,9 @@
 <script lang="ts" module>
-  /** The message's height, px: it grows with what is typed from the least to the most. */
-  export const MESSAGE = { min: 70, max: 218 } as const;
+  /**
+   * The message's height, px: it grows with what is typed from the least to the most. With 12 over
+   * and under it its box is 92 at the least (`min-h-message`) and 240 at the most.
+   */
+  export const MESSAGE = { min: 68, max: 216 } as const;
 </script>
 
 <script lang="ts">
