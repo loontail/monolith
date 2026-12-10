@@ -52,7 +52,7 @@
         <span
           class={cn(
             'grid place-items-center border-[1.5px] transition-colors',
-            size === 'sm' ? 'size-[15px] rounded-2xs' : 'size-[17px] rounded-xs',
+            size === 'sm' ? 'size-check rounded-2xs' : 'size-[17px] rounded-xs',
             marked
               ? 'border-primary bg-primary text-on-primary glass-bead group-hover/box:bg-primary-hover group-disabled/box:text-disabled group-data-why/box:text-disabled'
               : 'border-edge glass-well',

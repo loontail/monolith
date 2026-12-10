@@ -90,7 +90,7 @@
   /** A step's switch, 3 px into its track's 8: 4 round. */
   const stepClass = (on: boolean) =>
     cn(
-      'flex h-[42px] min-w-0 items-center gap-[9px] rounded-xs pr-2.5 pl-2 text-left transition-colors',
+      'flex h-[42px] min-w-0 items-center gap-icon rounded-xs pr-2.5 pl-2 text-left transition-colors',
       on ? 'surface-card text-fg inset-ring inset-ring-line-strong' : 'text-muted over:bg-hover over:text-fg',
     );
 </script>
@@ -139,7 +139,7 @@
               'size-[22px]',
               swatch ? 'identity-tile' : 'bg-selected inset-ring-1 inset-ring-line-strong',
             )}
-            style:border-radius={kind === 'account' ? '999px' : '6px'}
+            style:border-radius={kind === 'account' ? '999px' : 'var(--radius-sm)'}
             style:--tile-from-light={swatch?.tile.light.from}
             style:--tile-to-light={swatch?.tile.light.to}
             style:--tile-from-dark={swatch?.tile.dark.from}

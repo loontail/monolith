@@ -80,7 +80,7 @@
     {@const on = color.value === chosen}
     <Pressable
       class={cn(
-        'group grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-4 text-muted transition-colors over:bg-hover over:text-fg focus-visible:bg-hover',
+        'group grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-mark text-muted transition-colors over:bg-hover over:text-fg focus-visible:bg-hover',
         on && 'font-semibold text-fg',
       )}
       tabindex={color.value === tabColor ? 0 : -1}

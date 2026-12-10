@@ -65,12 +65,12 @@
           {...props}
           {...tipProps({ text: more, side: 'top' })}
           aria-label={more}
-          class="relative inline-grid size-8 shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint glass-plate"
+          class="relative inline-grid size-control-md shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint glass-plate"
           data-split-more
         >
           <ChevronDown size={14} />
           {#if marked}
-            <span class="dot-attention absolute top-1 right-1 size-[7px] rounded-full" aria-hidden="true"
+            <span class="dot-attention absolute top-1 right-1 size-dot rounded-full" aria-hidden="true"
             ></span>
           {/if}
         </Pressable>

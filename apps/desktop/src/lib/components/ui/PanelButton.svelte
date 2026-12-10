@@ -21,7 +21,7 @@
   {...tipProps({ text: label })}
   {...rest}
   class={cn(
-    'relative inline-grid size-[30px] shrink-0 place-items-center rounded-md border border-transparent select-none transition-colors glass-ghost',
+    'relative inline-grid size-control shrink-0 place-items-center rounded-md border border-transparent select-none transition-colors glass-ghost',
     on ? 'bg-selected text-fg' : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
     className,
   )}

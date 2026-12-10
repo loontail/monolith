@@ -2,7 +2,7 @@
   // A folder that is picked, not typed: its label over one field that shows the path, cut on the left
   // where it says least, with the button that opens the system's picker inside it at the right; what
   // the folder makes, under it. Under glass the field's plate (theme.css `glass-field`), its border
-  // gone and the padding a pixel more. The button stands 4 px into the field's 8: 4 round.
+  // gone. The button stands 4 px into the field's 8: 4 round.
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import CutText from './CutText.svelte';
@@ -33,7 +33,7 @@
 >
   <span id="{uid}-label" class="text-label font-medium wrap-anywhere text-muted">{label}</span>
   <div
-    class="flex h-8 min-w-0 items-center gap-2 rounded-md border border-line-strong pr-[3px] pl-2.5 glass-field glass:pr-1 glass:pl-[11px]"
+    class="flex h-control-md min-w-0 items-center gap-2 rounded-md border border-line-strong pr-1 pl-[11px] glass-field"
   >
     <Folder size={16} class="shrink-0 text-muted" />
     {#if path}

@@ -45,8 +45,8 @@
     border-radius: var(--radius-xs);
     font-family: inherit;
     font-size: var(--fs-base);
-    font-weight: 400;
-    line-height: 20px;
+    font-weight: var(--weight-normal);
+    line-height: var(--lh-name);
     text-align: center;
     white-space: nowrap;
     isolation: isolate;
@@ -56,14 +56,14 @@
     height: 18px;
     padding: 0 4px;
     font-size: var(--fs-caption);
-    line-height: 18px;
+    line-height: var(--lh-line);
   }
   [data-keys='xs'] kbd {
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
     font-size: var(--fs-caption);
-    line-height: 16px;
+    line-height: var(--lh-mark);
   }
   /* Its ground and the edge under it, of its words' colour: faint, under the words. */
   kbd::before,

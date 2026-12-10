@@ -26,7 +26,7 @@
   {...rest}
   class={cn(
     'inline-flex shrink-0',
-    tile && 'size-[26px] items-center justify-center bg-selected',
+    tile && 'size-control-sm items-center justify-center bg-selected',
     !plain && TONE[kind],
     className,
   )}
