@@ -9,6 +9,7 @@
   import { chipFace, drifted, menuRows } from '$lib/git-profiles/model';
   import type { RepoLike } from '$lib/git-profiles/store.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import GitProfileMark from './GitProfileMark.svelte';
   import ProfileMenu from './ProfileMenu.svelte';
 
@@ -103,9 +104,9 @@
       </Button>
     {/snippet}
   </Menu.Trigger>
-  <!-- Compact (230), wider where the current row says it is not as written. -->
+  <!-- Compact, wider where the current row says it is not as written. -->
   <Menu.Content
-    width={rows.some((row) => row.tone !== 'faint') ? 280 : 230}
+    width={rows.some((row) => row.tone !== 'faint') ? 280 : POP_WIDTH.sm}
     align="end"
     label={t('settings.projects.git.menu', { repo: name })}
   >

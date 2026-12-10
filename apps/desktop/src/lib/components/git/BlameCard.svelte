@@ -8,6 +8,7 @@
   import type { BlameCommit } from '$lib/git/api';
   import { openCommit } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
 
   interface Props {
@@ -30,7 +31,7 @@
 <Popover.Root bind:open>
   <Popover.Content
     {anchor}
-    width={320}
+    width={POP_WIDTH.md}
     pad="info"
     side="bottom"
     align="start"

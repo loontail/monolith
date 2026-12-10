@@ -6,6 +6,7 @@
   import { Cloud } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     open: boolean;
@@ -49,7 +50,7 @@
       }
     }
   >
-    <Popover.Content width={240} {anchor} align="center" label={t('git.dialog.chooseRemote')}>
+    <Popover.Content width={POP_WIDTH.sm} {anchor} align="center" label={t('git.dialog.chooseRemote')}>
       <Popover.Head title={t('git.dialog.chooseRemote')} />
       {@render list()}
     </Popover.Content>

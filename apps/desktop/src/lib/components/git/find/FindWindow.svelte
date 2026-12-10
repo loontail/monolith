@@ -46,6 +46,7 @@
   import { ease, easeExit, outMs } from '$lib/motion';
   import { isMac } from '$lib/platform';
   import { scrollsForUser } from '$lib/scrollbars';
+  import { POP_WIDTH } from '$lib/sizes';
   import FindAuthors from './FindAuthors.svelte';
   import FindBranches from './FindBranches.svelte';
   import FindChip from './FindChip.svelte';
@@ -362,7 +363,7 @@
       <!-- The app's menu, 6 px under the plate, its right edge on the plate's. -->
       <Popover.Content
         label={t('git.find.filters')}
-        width={240}
+        width={POP_WIDTH.sm}
         side="bottom"
         align="end"
         offset={6}

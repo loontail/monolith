@@ -12,6 +12,7 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { newPullUrl } from '$lib/git/urls';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
   const t = i18n.t;
@@ -60,7 +61,7 @@
       />
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={240} align="start" label={t('git.ref.create')}>
+  <Menu.Content width={POP_WIDTH.sm} align="start" label={t('git.ref.create')}>
     <Menu.Item icon={GitBranchPlus} disabled={at === null} onselect={branch}>
       {t('git.ref.newBranch')}
     </Menu.Item>

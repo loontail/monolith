@@ -17,6 +17,7 @@
   import { Branch, Check, Cloud, GitCommitHorizontal, Tag } from '$lib/components/ui/icons';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     repo: RepoState;
@@ -86,7 +87,7 @@
 
 <Popover.Root bind:open>
   <Popover.Content
-    width={320}
+    width={POP_WIDTH.md}
     {anchor}
     align="start"
     label={t('git.newBranch.startFrom')}
