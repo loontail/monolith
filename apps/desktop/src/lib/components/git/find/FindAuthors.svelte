@@ -80,7 +80,7 @@
     {#if me && query === ''}
       {@const self = me}
       <div
-        class="-mx-1.5 my-[5px] h-px bg-line glass:-mx-[3px] glass:bg-rim"
+        class="-mx-[calc(var(--space-inset)-1px)] my-1.5 h-px bg-line glass:bg-rim"
         aria-hidden="true"
         data-find-me-line
       ></div>
@@ -99,10 +99,10 @@
 </PickList.Root>
 
 <style>
-  /* The list takes the panel's padding (6 px) into its box, as a menu's own scroller does: the line
-     over Me goes through it to the panel's border, and widens nothing that scrolls. */
+  /* The list takes the panel's padding into its box, as a menu's own scroller does: the line over Me
+     goes through it to the panel's border, and widens nothing that scrolls. */
   :global([data-find-authors-list]) {
-    margin-inline: -6px;
-    padding-inline: 6px;
+    margin-inline: calc(var(--space-inset) * -1);
+    padding-inline: var(--space-inset);
   }
 </style>

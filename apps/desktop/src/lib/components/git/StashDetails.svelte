@@ -73,7 +73,7 @@
          line. -->
     <div class="group-section gap-0.5 text-row text-fg" data-group-section data-git-facts>
       {#if made.branch !== null || made.base}
-        <div class="flex h-[30px] min-w-0 items-center gap-2 px-2" data-git-fact="on">
+        <div class="flex min-h-row min-w-0 items-center gap-icon px-2" data-git-fact="on">
           {@render icon(Branch, t('git.stash.on'))}
           <span class="flex min-w-0 flex-1 items-center gap-1.5 text-muted" data-git-stash-on>
             {#if made.branch !== null && made.base}
@@ -94,7 +94,7 @@
           </span>
         </div>
       {/if}
-      <div class="flex h-[30px] min-w-0 items-center gap-2 px-2" data-git-fact="made">
+      <div class="flex min-h-row min-w-0 items-center gap-icon px-2" data-git-fact="made">
         {@render icon(Clock, t('git.stash.made'))}
         <Tip text={fullTime(made.at)}>
           {#snippet children({ props })}

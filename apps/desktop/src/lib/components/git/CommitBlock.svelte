@@ -185,7 +185,10 @@
       <Textarea value={given} bare readonly minHeight={MESSAGE.min} maxHeight={most} data-git-message />
     {/if}
   </label>
-  <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
+  <div
+    bind:this={foot}
+    class="flex min-h-[calc(var(--space-row-card)+1px)] items-center gap-1 py-1 pr-card-in pl-1"
+  >
     <span class="flex min-w-0 flex-1"><IdentityPicker {repo} anchor={card} /></span>
   </div>
 </CardList>

@@ -230,6 +230,6 @@
     align-items: center;
     padding: 0 5px;
     border-radius: var(--radius-xs);
-    line-height: 1;
+    line-height: var(--lh-none);
   }
 </style>

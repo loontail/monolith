@@ -46,6 +46,7 @@
   import { ease, easeExit, outMs } from '$lib/motion';
   import { isMac } from '$lib/platform';
   import { scrollsForUser } from '$lib/scrollbars';
+  import { POP_WIDTH } from '$lib/sizes';
   import FindAuthors from './FindAuthors.svelte';
   import FindBranches from './FindBranches.svelte';
   import FindChip from './FindChip.svelte';
@@ -263,7 +264,7 @@
   {@attach passWheel}
   in:pop={{ going: false }}
   out:pop={{ going: true }}
-  class="absolute top-1 right-1.5 z-float flex w-[420px] max-w-[calc(100%-12px)] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong p-[3px] frost-lifted glass:p-1"
+  class="absolute top-1 right-1.5 z-float flex w-[420px] max-w-[calc(100%-2*--spacing(1.5))] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong p-1 frost-lifted"
   role="search"
   aria-label={t('git.find.title', { repo: visibleText(name) })}
   {onkeydown}
@@ -362,7 +363,7 @@
       <!-- The app's menu, 6 px under the plate, its right edge on the plate's. -->
       <Popover.Content
         label={t('git.find.filters')}
-        width={240}
+        width={POP_WIDTH.sm}
         side="bottom"
         align="end"
         offset={6}

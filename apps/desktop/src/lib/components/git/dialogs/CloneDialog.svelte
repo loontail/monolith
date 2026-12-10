@@ -132,7 +132,7 @@
       {#if progress.percent !== null}
         <ProgressBar value={progress.percent} width="full" label={phase} />
       {:else}
-        <span class="h-[5px]" aria-hidden="true"></span>
+        <span class="h-meter" aria-hidden="true"></span>
       {/if}
     </div>
   {:else if failure?.code === 'nameTaken'}

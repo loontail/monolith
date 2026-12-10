@@ -8,6 +8,7 @@
   import type { Source } from '$lib/git/addRemote';
   import type { AddRemote } from '$lib/git/addRemote.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { POP_WIDTH } from '$lib/sizes';
 
   interface Props {
     model: AddRemote;
@@ -74,7 +75,7 @@
       </Button>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content label={t('git.addRemote.sources')} align="end" width={300} maxPicks={10}>
+  <Menu.Content label={t('git.addRemote.sources')} align="end" width={POP_WIDTH.md} maxPicks={10}>
     <Menu.Picks value={keyOf(source)} label={t('git.addRemote.sources')} onchange={pick}>
       <Menu.Pick value="all" icon={Layers} detail={count(total)} beside>
         {t('git.addRemote.allIntegrations')}

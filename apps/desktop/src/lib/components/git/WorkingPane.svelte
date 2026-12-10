@@ -58,10 +58,10 @@
   let body = $state<HTMLElement | null>(null);
   /**
    * Stage all, Unstage all: a ghost with words that fills its section's head row, 30 high, 2 px from
-   * the section's top and end, a plate as its rows are, 6 round; its words 8 px in (the border's pixel
-   * in that at rest), so they end on the panel's 16 px line.
+   * the section's top and end, a plate as its rows are, 6 round; its words 8 px in, so they end on the
+   * panel's 16 px line.
    */
-  const HEAD_GHOST = 'px-[7px] glass:px-2';
+  const HEAD_GHOST = 'px-2';
   let groups = $derived(repo.groups);
 
   // ---- The room of the lists ----

@@ -52,7 +52,7 @@
 <Dialog {open} title={t('git.dialog.upstream', { branch: visibleText(name) })} size="lg" {onclose}>
   <PickList.Root bind:value={typed} label={t('git.dialog.upstream', { branch: visibleText(name) })}>
     <PickList.Field placeholder={t('git.dialog.upstreamField')} maxlength={255} class="mb-2.5 shrink-0" />
-    <div class="flex min-h-0 flex-col rounded-md border border-line p-1">
+    <div class="flex min-h-0 flex-col rounded-lg border border-line p-inset">
       <PickList.List max={listPx}>
         {#if repo.refs === null && repo.refsError}
           <PickList.Failed text={repo.refsError.message} onretry={() => void repo.needRefs()} />

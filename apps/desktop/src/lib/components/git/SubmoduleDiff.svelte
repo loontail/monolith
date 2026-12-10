@@ -33,7 +33,7 @@
   }
 </script>
 
-<div class="flex flex-col items-start gap-1 px-[18px] py-2.5" data-git-submodule>
+<div class="flex flex-col items-start gap-1 px-glyph py-2.5" data-git-submodule>
   <span class="font-semibold wrap-anywhere">{visibleText(diff.path)}</span>
   <span class="text-muted">
     {t('git.diff.submodule', { from: short(diff.submodule?.from), to: short(diff.submodule?.to) })}

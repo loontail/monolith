@@ -232,7 +232,7 @@
 {#if open && !disabled}
   <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the row it is in) -->
   <div
-    class="grid pt-0.5 pr-3.5 pb-3.5 pl-[53px]"
+    class="grid pt-0.5 pr-card pb-3.5 pl-[calc(var(--space-card)+var(--space-control-sm)+--spacing(3))]"
     data-attached
     data-host-open={host.id}
     onkeydown={closeOnEsc}
@@ -278,7 +278,7 @@
           spellcheck={false}
           invalid={typedProblem !== null}
           aria-label={t('gitProfiles.host.commitEmail')}
-          class="w-[250px] shrink"
+          class="w-field shrink"
           oninput={() => (typedProblem = null)}
           onkeydown={typedKeys}
           onblur={() => void saveTyped()}

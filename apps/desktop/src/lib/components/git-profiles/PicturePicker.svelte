@@ -60,7 +60,7 @@
 {/snippet}
 
 {#snippet colour(color: string)}
-  <span class="block size-[26px]"><IdentityPicture email={profile.authorEmail} {color} /></span>
+  <span class="block size-control-sm"><IdentityPicture email={profile.authorEmail} {color} /></span>
 {/snippet}
 
 <span class="relative inline-flex shrink-0" data-profile-picture>

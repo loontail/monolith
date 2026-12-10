@@ -659,14 +659,14 @@
         <LineStrip>{@render lineButtons(true)}</LineStrip>
       {/if}
       {#if failed}
-        <div class="shrink-0 px-[18px] pt-2.5">
+        <div class="shrink-0 px-glyph pt-2.5">
           <Notice icon={Ban} tone="error" role="alert" onclose={() => repo?.dismiss()} data-git-lines-failed>
             {visibleText(failureText(failed.failure, failed.op, repo))}
           </Notice>
         </div>
       {/if}
       {#if diff === null && doc.error}
-        <div class="px-[18px] py-2.5">
+        <div class="px-glyph py-2.5">
           <ErrorState
             scale="row"
             text={t('git.diff.failed', { reason: doc.error.message })}
@@ -680,7 +680,7 @@
       {:else if diff.what === 'submodule'}
         <SubmoduleDiff {repoId} {diff} />
       {:else if diff.what !== 'text' || rows.length === 0}
-        <div class="px-[18px] py-2.5">
+        <div class="px-glyph py-2.5">
           {#if diff.what === 'binary'}
             <EmptyState scale="row" text={t('git.diff.binary')} />
           {:else if diff.what === 'protected'}
@@ -729,7 +729,7 @@
               >
                 {#each notes.filter((n) => n !== 'truncated') as note (note)}
                   <div
-                    class="flex h-7 items-center px-[18px] font-sans text-label text-muted"
+                    class="flex h-7 items-center px-glyph font-sans text-label text-muted"
                     data-git-note={note}
                   >
                     {note === 'renamed'
@@ -808,7 +808,7 @@
                           <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
                           <!-- svelte-ignore a11y_no_static_element_interactions (the option is the control) -->
                           <div
-                            class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg down:veil-pressed"
+                            class="sticky left-0 flex h-control-sm w-full max-w-[min(100%,100cqw)] items-center gap-2 px-glyph text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg down:veil-pressed"
                             onclick={() => unfold(row)}
                             data-press
                             data-git-fold={row.count}
@@ -825,7 +825,7 @@
                 </div>
                 {#if notes.includes('truncated')}
                   <div
-                    class="sticky left-0 flex h-7 items-center gap-3 px-[18px] font-sans text-label text-muted"
+                    class="sticky left-0 flex h-7 items-center gap-3 px-glyph font-sans text-label text-muted"
                   >
                     {t('git.diff.truncated')}
                     {#if onopen}
@@ -867,7 +867,7 @@
           <!-- Over the list, beside its rows: a separator is no option of the list. -->
           <ResizeHandle
             axis="x"
-            class="absolute bottom-0 -ml-[3px]"
+            class="absolute bottom-0 -translate-x-1/2"
             style="left: {px(share)}px; height: {height}px"
             label={t('git.diff.splitWidth')}
             value={px(share)}
@@ -882,7 +882,7 @@
         {/if}
         {#if firstPicked >= 0 && actions !== 'none'}
           <div
-            class="absolute right-[18px] z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"
+            class="absolute right-glyph z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"
             style="top: {barTop}px"
             data-git-linebar-float
           >

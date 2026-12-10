@@ -168,7 +168,7 @@
   const sideName = (i: number) => t(i === 0 ? 'git.diff.imageOld' : 'git.diff.imageNew');
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-auto p-[18px]" data-git-image>
+<div class="flex min-h-0 flex-1 flex-col overflow-auto p-(--space-glyph)" data-git-image>
   {#if pictures === null}
     <LoadingState scale="page" />
   {:else if failure}
@@ -180,7 +180,7 @@
   {:else if pictures.every((got) => got.kind !== 'shown')}
     <EmptyState scale="row" text={t(large ? 'git.diff.imageTooLarge' : 'git.diff.binary')} />
   {:else}
-    <div class="grid min-h-0 flex-1 grid-cols-2 gap-[18px]">
+    <div class="grid min-h-0 flex-1 grid-cols-2 gap-(--space-glyph)">
       {#each pictures as shown, i (i)}
         <figure class="flex min-h-0 min-w-0 flex-col gap-2" data-git-image-side={i === 0 ? 'old' : 'new'}>
           {#if shown.kind === 'shown'}
