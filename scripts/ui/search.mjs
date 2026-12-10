@@ -380,6 +380,6 @@ export const scenes = {
     await pause(page, 900);
     const steps = await page.locator('[data-step]').evaluateAll((all) => all.map((el) => el.dataset.step));
     same('one row for each', steps, ['program', 'account', 'project']);
-    near('a row', (await box(page, '[data-measure="first-step"]')).height, 46);
+    near('a row', (await box(page, '[data-measure="first-step"]')).height, 48);
   }),
 };

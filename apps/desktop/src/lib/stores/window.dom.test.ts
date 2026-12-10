@@ -91,10 +91,10 @@ describe("the room of the system's buttons", () => {
     show(TitleBar as unknown as Component<Record<string, never>>, {});
     await settle();
     const band = $('[data-measure="title-left"]');
-    expect(band.className).toContain('pl-[96px]');
+    expect(band.className).toContain('pl-traffic-lights');
     expect(document.querySelector('[data-brand]')).toBeNull();
     win.fullscreen = true;
     await settle();
-    expect(band.className).toContain('pl-[11px]');
+    expect(band.className).toContain('pl-title-x');
   });
 });
