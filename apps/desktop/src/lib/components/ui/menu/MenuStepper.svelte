@@ -62,7 +62,7 @@
       {@render step(less, Minus, onless)}
       {#if reset}
         <Pressable
-          class="h-control-sm w-[46px] rounded-xs text-center tabular-nums over:bg-hover"
+          class="h-control-sm w-12 rounded-xs text-center tabular-nums over:bg-hover"
           tabindex={-1}
           aria-label="{value}, {reset.label}"
           {disabled}
@@ -71,7 +71,7 @@
           {value}
         </Pressable>
       {:else}
-        <span class="w-[46px] text-center tabular-nums">{value}</span>
+        <span class="w-12 text-center tabular-nums">{value}</span>
       {/if}
       {@render step(more, Plus, onmore)}
     </div>

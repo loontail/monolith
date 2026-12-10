@@ -326,7 +326,7 @@
             (look.letters ?? '') === letters.toLocaleUpperCase() && !look.emoji && look.glyph === 'initial'}
           <Pressable
             class={cn(
-              'grid justify-items-center gap-0.5 rounded-md pt-[5px] pb-1.5 text-caption leading-mark text-muted over:bg-hover over:text-fg',
+              'grid justify-items-center gap-0.5 rounded-md py-1.5 text-caption leading-mark text-muted over:bg-hover over:text-fg',
               on && 'font-semibold text-fg',
             )}
             aria-pressed={on}
@@ -406,7 +406,7 @@
             {#each [null, ...EMOJI_TONES] as each (each ?? 'default')}
               <Pressable
                 class={cn(
-                  'grid size-[38px] place-items-center rounded-md',
+                  'grid size-sign place-items-center rounded-md',
                   each === tone ? 'bg-selected inset-ring-[1.5px] inset-ring-fg' : 'over:bg-hover',
                 )}
                 aria-label={toneName(t, each)}
