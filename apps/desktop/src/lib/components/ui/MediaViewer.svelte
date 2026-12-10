@@ -485,7 +485,7 @@
             >
               {#if why}
                 <span
-                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-pop py-[13px] text-muted shadow-float frost-plate"
+                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-icon rounded-pop border border-line-strong surface-card px-pop py-[13px] text-muted shadow-float frost-plate"
                   role="alert"
                 >
                   <ImageOff size={16} class="shrink-0" />{why}
