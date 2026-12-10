@@ -89,7 +89,7 @@
                 image={a.image}
                 url={a.url}
                 alt={t('user.attachment', { name: a.name })}
-                class="size-20 rounded-md"
+                class="size-thumb rounded-md"
               />
             </Pressable>
           {:else}
@@ -97,16 +97,16 @@
               image={a.image}
               url={a.url}
               alt={t('user.attachment', { name: a.name })}
-              class="size-20 rounded-md"
+              class="size-thumb rounded-md"
             />
           {/if}
         {:else}
           <!-- Its name, whole in its tooltip while it is cut. -->
           <span
-            class="inline-flex h-control-sm max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label forced-colors:outline forced-colors:-outline-offset-1"
+            class="inline-flex h-control-sm items-center gap-1.5 rounded-md bg-selected px-2 text-label forced-colors:outline forced-colors:-outline-offset-1"
           >
             <FileTypeIcon name={a.name} size={14} />
-            <CutText text={a.name} tip class="max-w-[220px]" />
+            <CutText text={a.name} tip class="max-w-name" />
           </span>
         {/if}
       {/each}

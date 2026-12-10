@@ -79,14 +79,14 @@
 <div class="overflow-hidden rounded-md border border-line surface-ground" data-agent-output>
   {#if command !== ''}
     <div
-      class="flex items-start gap-2 border-b border-line py-[9px] pr-2 pl-card-in font-mono text-label leading-name"
+      class="flex items-start gap-2 border-b border-line py-card-y pr-2 pl-card-in font-mono text-label leading-name"
       data-agent-command
     >
       <span class="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap select-text">
         <span class="text-faint select-none" aria-hidden="true">$&nbsp;</span><VisibleText text={command} />
       </span>
       <!-- Centred on the first line; its sign ends where the foot's words do. -->
-      <span class="-my-[3px] flex shrink-0">
+      <span class="flex h-[1lh] shrink-0 items-center">
         <CopyButton size="sm" text={command} label={t('work.copyCommand')} tip="left" />
       </span>
     </div>
@@ -111,7 +111,7 @@
       <pre
         bind:this={box}
         {onscroll}
-        class="max-h-[420px] overflow-auto px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
+        class="max-h-console overflow-auto px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
         data-agent-output-text>{#await import('../chat/rows/cards/OutputText.svelte')}<TerminalText
             {lines}
           />{:then m}<TerminalText {lines} links={m.default} />{/await}</pre>

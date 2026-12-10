@@ -66,7 +66,7 @@
   data-stop-all
 >
   <CardList>
-    <div class="max-h-[280px] overflow-y-auto [&>*+*]:border-t [&>*+*]:border-line" data-stop-all-rows>
+    <div class="max-h-list overflow-y-auto [&>*+*]:border-t [&>*+*]:border-line" data-stop-all-rows>
       {#each rows as row (row.key)}
         <ItemRow size="compact" mark={row.mark} title={row.title} mono={row.mono} value={row.place} />
       {/each}

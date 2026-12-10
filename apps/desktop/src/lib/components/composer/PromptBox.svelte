@@ -461,7 +461,7 @@
           tall ? 'pb-2' : 'pb-1.5',
           // Its files over the text are plates in the card's top corner: as far from its top as
           // from its side, not a line's 13.
-          files.length > 0 ? 'pt-(--space-glyph)' : tall ? 'pt-[15px]' : 'pt-[13px]',
+          files.length > 0 ? 'pt-(--space-glyph)' : tall ? 'pt-composer-top-tall' : 'pt-composer-top',
           dragging && 'opacity-0',
         ]}
       >

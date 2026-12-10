@@ -107,7 +107,7 @@
     {@const target = link.id}
     <!-- The words and the time never wrap; the title gives way, whole in its tooltip. -->
     <div class={LINE} data-measure="chat-divider">
-      <span class="flex max-w-[min(100%,36rem)] min-w-0 items-center gap-1.5 whitespace-nowrap">
+      <span class="flex max-w-[min(100%,46em)] min-w-0 items-center gap-1.5 whitespace-nowrap">
         {#if parts.fork}<GitFork size={12} class="shrink-0 text-faint" />{/if}
         {#if parts.before}<span class="shrink-0">{parts.before}</span>{/if}
         {#if target !== null}

@@ -52,7 +52,7 @@
   <CardList aria-label={t('queue.title')} data-dock-plate>
     <div
       bind:this={list}
-      class="max-h-[147px] overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim"
+      class="max-h-queue overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim"
       data-queue
     >
       {#each queued as item (item.key)}

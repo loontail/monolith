@@ -26,7 +26,7 @@
 {#snippet answers(rows: readonly { question: string; answer: string | null }[])}
   <CardList>
     {#each rows as row, i (i)}
-      <div class="grid gap-0.5 px-card-in py-[9px] select-text" data-record-answer>
+      <div class="grid gap-0.5 px-card-in py-card-y select-text" data-record-answer>
         <span class="text-label wrap-anywhere text-muted"><VisibleText text={row.question} /></span>
         {#if row.answer === null}
           <span class="text-muted">{t('record.skipped')}</span>

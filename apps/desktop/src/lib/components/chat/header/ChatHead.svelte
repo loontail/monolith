@@ -134,7 +134,7 @@
               {...props}
               bind:this={badge}
               class={cn(
-                'flex max-w-40 items-center gap-1.5 text-label text-muted',
+                'flex max-w-name items-center gap-1.5 text-label text-muted',
                 // It gives way after the chip's words.
                 narrow ? 'shrink-0' : 'min-w-0 shrink',
                 removed && 'line-through',

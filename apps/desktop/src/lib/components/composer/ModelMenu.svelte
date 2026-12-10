@@ -361,7 +361,7 @@
             {later}
             busy={pending}
             why={wait}
-            class="max-w-[300px] shrink"
+            class="max-w-pick-lg shrink"
             aria-label={t('model.chip', { model: whole })}
             data-chip="model"
             data-measure="model-chip"

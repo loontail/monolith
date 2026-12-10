@@ -48,7 +48,7 @@
             show(i);
           }}
         >
-          <AttachmentImage {image} alt={label(i)} class="size-20 rounded-md" />
+          <AttachmentImage {image} alt={label(i)} class="size-thumb rounded-md" />
         </Pressable>
       {/snippet}
     </Tip>

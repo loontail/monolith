@@ -72,11 +72,13 @@
   let node = $derived(level === 0);
   let root = $derived(
     node
-      ? `relative flex min-w-0 gap-icon px-(--row-side) pt-[7px] pb-[9px] text-row text-fg ${SIDES}`
+      ? `relative flex min-w-0 gap-icon px-(--row-side) py-card-y text-row text-fg ${SIDES}`
       : `relative flex min-h-row-card min-w-0 items-center gap-icon pr-(--row-side) text-row text-fg ${SIDES}`,
   );
   // A phase's mark on the words of the row it hangs off, a level 26 px on (KidRow's).
-  let pad = $derived(node ? undefined : `padding-left: calc(var(--row-side) + ${26 * level}px)`);
+  let pad = $derived(
+    node ? undefined : `padding-left: calc(var(--row-side) + ${level} * var(--space-kid-step))`,
+  );
 </script>
 
 {#if onclick}
@@ -107,8 +109,19 @@
 
 {#snippet content()}
   {#if node}
-    {#if above}<span class={cn('rail top-0 h-[9px]', abovePast && 'past')} aria-hidden="true"></span>{/if}
-    {#if below}<span class={cn('rail top-[25px] bottom-0', belowPast && 'past')} aria-hidden="true"
+    {#if above}<span
+        class={cn(
+          'rail top-0 h-[calc(var(--space-card-y)+var(--spacing)*2.5-var(--space-kid-drop))]',
+          abovePast && 'past',
+        )}
+        aria-hidden="true"
+      ></span>{/if}
+    {#if below}<span
+        class={cn(
+          'rail top-[calc(var(--space-card-y)+var(--spacing)*2.5+var(--space-kid-drop))] bottom-0',
+          belowPast && 'past',
+        )}
+        aria-hidden="true"
       ></span>{/if}
     <span class="grid h-5 w-4 shrink-0 place-items-center"><StateMark state={mark} label={markLabel} /></span>
     <span class="grid min-w-0 flex-1">
@@ -143,8 +156,8 @@
     {/if}
     {#if hasKids}
       <span
-        class="rail top-[calc(50%+9px)] bottom-0"
-        style:left="calc(var(--row-side) + {7 + 26 * level}px)"
+        class="rail top-[calc(50%+var(--space-kid-drop))] bottom-0"
+        style:left="calc(var(--row-side) + var(--space-kid-x) + {level} * var(--space-kid-step))"
         aria-hidden="true"
       ></span>
     {/if}
@@ -155,8 +168,8 @@
   /* The tree's line (TreeLines): under the middle of the mark it leaves. */
   .rail {
     position: absolute;
-    left: calc(var(--row-side) + 7px);
-    width: 2px;
+    left: calc(var(--row-side) + var(--space-kid-x));
+    width: calc(var(--spacing) * 0.5);
     background: var(--line-strong);
     pointer-events: none;
   }
