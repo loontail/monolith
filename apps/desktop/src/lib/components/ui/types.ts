@@ -496,8 +496,12 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  /** 30, 32 (an island's head, in its corner), 34 (popovers), 48 px over the whole width (Search). */
-  size?: 'md' | 'head' | 'pop' | 'bar';
+  /**
+   * 30, 32 (an island's head, in its corner), 34 (popovers), 48 px over the whole width (Search);
+   * `line`: 40 px, the top line of a popover's list without a box or a line of its own (the line under
+   * it is its head's, which runs from the popover's one edge to the other).
+   */
+  size?: 'md' | 'head' | 'pop' | 'bar' | 'line';
   /**
    * The width of the place its glyph is centred in, px, where it heads a list whose rows have their
    * icons in a place of that width: 8 from its edge and as far from its words as they are from
