@@ -43,7 +43,8 @@
     aria-activedescendant={control.hasField ? undefined : control.activeId}
     data-row-ring
     tabindex={control.hasField ? undefined : 0}
-    class={cn('flex min-h-0 flex-1 flex-col outline-none', inset && 'px-1.5 pb-1.5', className)}
+    data-pick-inset={inset ? '' : undefined}
+    class={cn('flex min-h-0 flex-1 flex-col outline-none', inset && 'px-inset pb-inset', className)}
     style={max === null ? undefined : `max-height: ${max}px`}
     {@attach control.mount}
     {@attach focus}
@@ -68,12 +69,11 @@
     aria-activedescendant={control.hasField ? undefined : control.activeId}
     data-row-ring
     data-pick-scroll
+    data-pick-inset={inset ? '' : undefined}
     tabindex={control.hasField ? undefined : 0}
     class={cn(
       'relative min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
-      inset
-        ? 'px-1.5 pb-1.5'
-        : 'has-data-pick-add:-mx-1.5 has-data-pick-add:px-1.5 glass:has-data-pick-add:-mx-1 glass:has-data-pick-add:px-1',
+      inset ? 'px-inset pb-inset' : 'has-data-pick-add:-mx-inset has-data-pick-add:px-inset',
       className,
     )}
     style={max === null ? undefined : `max-height: ${max}px`}

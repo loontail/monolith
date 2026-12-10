@@ -9,7 +9,7 @@
 <div
   data-attached
   class={cn(
-    'grid grid-cols-[minmax(0,1fr)] gap-[11px] surface-detail px-[13px] pt-[11px] pb-3 text-label',
+    'grid grid-cols-[minmax(0,1fr)] gap-[11px] surface-detail px-card-in pt-[11px] pb-3 text-label',
     className,
   )}
   {...rest}

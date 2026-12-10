@@ -52,10 +52,12 @@
 <RowFrame
   {disabled}
   class={cn(
-    'flex min-w-0 items-center gap-[13px] px-3.5',
+    'flex min-w-0 items-center gap-3 px-card',
     'has-[>[data-row-control]:last-child]:pr-2 has-[>:last-child>[data-row-control]:last-child]:pr-2',
     'has-[>[role=switch]:last-child]:pr-2.5 has-[>:last-child>[role=switch]:last-child]:pr-2.5',
-    detail ? 'py-[9px]' : 'min-h-10 py-[5px] [[data-card]>*+&]:min-h-[41px]',
+    detail
+      ? 'py-[9px]'
+      : 'min-h-row-setting py-[5px] [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]',
     className,
   )}
   {...rest}
@@ -65,7 +67,7 @@
   {:else if Icon}
     <Icon size={16} class="shrink-0" />
   {/if}
-  <span class={cn('grid min-w-0 flex-1', tight ? 'leading-[18px]' : 'leading-5')}>
+  <span class={cn('grid min-w-0 flex-1', tight ? 'leading-line' : 'leading-name')}>
     {#if tip}
       <Tip text={cut ? `${label}\n${tip}` : tip} lines>
         {#snippet children({ props })}
@@ -86,7 +88,7 @@
       <span
         id="{id}-detail"
         role={detailTone === 'error' ? 'alert' : undefined}
-        class={cn('min-w-0 text-label leading-[18px] wrap-anywhere', toneText[detailTone])}
+        class={cn('min-w-0 text-label leading-line wrap-anywhere', toneText[detailTone])}
       >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>

@@ -87,7 +87,7 @@ describe('what stands inset in a box with round corners', () => {
       expect(source(file)).toMatch(/nested: 'rounded-nested'/u);
     // A pane's head: its controls 6 px into the island's corners, so 8.
     expect(source('Bar.svelte')).toMatch(/base: '[^']*\bnested-1\.5\b/u);
-    expect(source('SearchField.svelte')).toMatch(/size === 'head' && 'h-8 rounded-nested'/u);
+    expect(source('SearchField.svelte')).toMatch(/size === 'head' && 'h-control-md rounded-nested'/u);
     expect(radius('lg') - 6).toBe(radius('md'));
     // A tab's close mark 6 px into it; a row's action 4 px into it: the least, 3.
     expect(source('TabClose.svelte')).toMatch(/\brounded-nested\b/u);

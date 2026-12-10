@@ -10,25 +10,26 @@ import { tv } from '../tv';
  * that faces what opened it and shrinks a little toward it as it fades going, alike on every system
  * (theme.css `pop-motion`; the origin is each content's `origin-(…)`). Going it takes no click: one
  * meant for what is under it reaches that, and a second click on a row cannot pick it again.
- * `data-quiet`: opened by the pointer, the focused pick is not lit yet. Under glass a plate nearly
- * solid with its rim inside its own box (theme.css `frost`, `frost-pop`): no border, its rows 4 px
- * in, 6 round in its 10.
+ * `data-quiet`: opened by the pointer, the focused pick is not lit yet. Its rows stand 8 px in, as
+ * the side bar's do in its pane, 6 round in its 14. Under glass a plate nearly solid with its rim
+ * inside its own box (theme.css `frost`, `frost-pop`): no border.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! pop-motion frost frost-pop glass:p-1';
+  'z-pop min-w-menu overflow-x-hidden overflow-y-auto rounded-lg border border-line-strong surface-card p-inset text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! pop-motion frost frost-pop';
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind
  * of row has it, and so has a group of picks, so it holds between any two of them.
  */
-export const ROW_GAP = '[&+&]:mt-0.5';
+export const ROW_GAP = '[&+&]:mt-rows';
 
 /**
- * What a row of a menu and of a pick list is: inside the panel's padding, rounded, 32 high, its words
- * 8 from its edge and 10 from its mark. Its line height comes after any size of its words (a size
- * given later would drop it in the merge).
+ * What a row of a menu and of a pick list is: inside the panel's padding, rounded, 30 high as the
+ * side bar's, its words 10 from its start, 8 from its end and 10 from its mark. Its padding over and
+ * under leaves the height to the least (a mark of 24 fills it); words of a larger size grow it. Its
+ * line height comes after any size of its words (a size given later would drop it in the merge).
  */
-export const rowBox = 'min-h-8 gap-2.5 rounded-sm px-2 py-1.5 leading-[1.35]';
+export const rowBox = 'min-h-row gap-icon rounded-sm ps-row-x pe-row-end py-0.5 leading-row';
 
 /** What `rowBox` and `ROW_GAP` come to, px: a row of one line, and the space before the next. */
 export const ROW_PX = ROW;
@@ -69,7 +70,7 @@ export const rowPressed = {
 } as const;
 
 /**
- * A row. `tall` ones have a second line (50 high). The row the keys or the pointer are at is lit, by
+ * A row. `tall` ones have a second line (48 high). The row the keys or the pointer are at is lit, by
  * its ground alone, without a ring: under the pointer, or with the focus of the keys. A menu that
  * opens on its pick by a click lights nothing until one of them comes; the row of a submenu that is
  * open stays lit. Pressed it is shaded at once (`rowPressed`). A row that is off is all in the colour
@@ -78,7 +79,7 @@ export const rowPressed = {
 export const menuRow = tv({
   base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:disabled-ink [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:active:not([data-why],[data-disabled],[aria-disabled=true])]:[--veil:var(--row-pressed,var(--pressed))] data-[state=open]:bg-hover data-why:disabled-ink data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
   variants: {
-    tall: { true: 'py-[7px]' },
+    tall: { true: 'min-h-row-2' },
     danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error-soft' },
     /** The last row, under a line of its own: "Link an AI account". Muted until it is lit. */
     add: {
@@ -88,35 +89,37 @@ export const menuRow = tv({
 });
 
 /**
- * The words over a group of rows: "Commit and push as". Its lines are 18 high whatever the size of
- * the words, so a list of a group's rows can end at a row's foot (`LABEL_PX`).
+ * The words over a group of rows: "Commit and push as", as the side bar's: 22 high, on its rows'
+ * line of words, 4 over the first of them. Its lines are 18 high whatever the size of the words, so
+ * a list of a group's rows can end at a row's foot (`LABEL_PX`); words that wrap make it higher.
  */
-export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-muted';
+export const menuLabel =
+  'flex min-h-row-label items-end px-row-x pb-1 text-caption leading-line text-muted wrap-anywhere';
 
 /**
- * The line between groups, and over the row that adds: through the panel's padding, from its one edge
- * to the other, so it ends on the panel's border and not short of it (under glass on the inner side of
- * its rim, in the rim's tone: drawn over the rim its ends would double it). It stands in that padding:
- * in the panel, or in a scroller of the panel that takes the padding into its box (`menuScroll`); in
- * a box that scrolls without it, the line would widen what scrolls.
+ * The line between groups, and over the row that adds: through the panel's padding to a pixel from
+ * its edges, on the inner side of the glass's rim, in the rim's tone (drawn over the rim its ends
+ * would double it); 6 over and under it. It stands in that padding: in the panel, or in a scroller
+ * of the panel that takes the padding into its box (`menuScroll`); in a box that scrolls without it,
+ * the line would widen what scrolls.
  */
-export const menuLine = '-mx-1.5 my-[5px] h-px bg-line glass:-mx-[3px] glass:bg-rim';
+export const menuLine = '-mx-[calc(var(--space-inset)-1px)] my-1.5 h-px bg-line glass:bg-rim';
 
 /**
  * A part of the panel that scrolls alone (`data-menu-scroll`): it takes the panel's padding into its
  * box, so a line in it still runs from the panel's one edge to the other and its scroll bar stands at
- * the panel's edge (under glass 4, the rim inside the panel's own box).
+ * the panel's edge.
  */
-export const menuScroll = '-mx-1.5 min-h-0 overflow-y-auto px-1.5 glass:-mx-1 glass:px-1';
+export const menuScroll = '-mx-inset min-h-0 overflow-y-auto px-inset';
 
 /**
  * The two lines of a row: the name, and under it what it says more. Their lines are 18 and 17 high
- * whatever the size of the words, so a row of two stands on whole pixels (50, a pick list's 48).
+ * whatever the size of the words, so a row of two stands on whole pixels (48, `min-h-row-2`).
  */
-export const menuLines = 'grid min-w-0 flex-1 gap-px leading-[18px]';
+export const menuLines = 'grid min-w-0 flex-1 gap-px leading-line';
 
 /** The second line of a row: smaller, as close to the name as the name's own lines. */
-export const menuSecond = 'text-label leading-[17px]';
+export const menuSecond = 'text-label leading-second';
 
 /**
  * The second line of a row, by what it says. A quiet one is in the secondary tone: the frost of a

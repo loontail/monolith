@@ -7,18 +7,18 @@
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       action: 'flex shrink-0 items-center',
-      fold: 'flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left',
+      fold: 'flex min-h-control-sm min-w-0 items-center gap-2.5 rounded-sm text-left',
       card: '',
     },
     variants: {
       density: {
         // A ghost button's words end on the panel's line, its padding out.
-        panel: { root: 'gap-2', head: 'min-h-[26px] gap-2', action: 'has-[>.glass-ghost]:-mr-2.5' },
+        panel: { root: 'gap-2', head: 'min-h-control-sm gap-2', action: 'has-[>.glass-ghost]:-mr-2.5' },
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
-        page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-2.5' },
+        page: { root: 'gap-2', head: 'min-h-control gap-[9px]', action: '-mr-2.5' },
         // Its label's line 20 px, so the card under it stands on whole pixels.
-        settings: { root: 'gap-2', head: 'min-h-5 gap-2 leading-5', action: '-mr-2.5' },
+        settings: { root: 'gap-2', head: 'min-h-5 gap-2 leading-name', action: '-mr-2.5' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
@@ -32,8 +32,8 @@
       section: {
         true: {
           root: 'group-section gap-0',
-          head: 'h-[30px] gap-2 px-2 leading-5 has-[[role=radiogroup]]:h-[34px]',
-          fold: 'h-[30px] min-h-0 pl-2',
+          head: 'h-row gap-2 px-2 leading-name has-[[role=radiogroup]]:h-[34px]',
+          fold: 'h-row min-h-0 pl-2',
           action: 'has-[>.glass-ghost]:-mr-2 has-[>.glass-ghost]:self-stretch has-[[role=radiogroup]]:-mr-1',
           card: 'mt-0.5',
         },
@@ -258,7 +258,7 @@
       {#if busy}<Spinner />{/if}
       {#if hint || action}
         <span class="min-w-2 flex-1"></span>
-        {#if hint}<span class="shrink-0 pr-[13px] text-label text-muted">{hint}</span>{/if}
+        {#if hint}<span class="shrink-0 pe-card-in text-label text-muted">{hint}</span>{/if}
         {#if action}<span class={s.action()}>{@render action()}</span>{/if}
       {/if}
     </div>

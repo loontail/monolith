@@ -2,9 +2,8 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'flex w-full min-w-0 items-center rounded-sm pr-2 pl-2.5 text-left row-press',
+    base: 'flex min-h-row w-full min-w-0 items-center gap-icon rounded-sm ps-row-x pe-row-end text-left row-press',
     variants: {
-      size: { nav: 'h-[30px] gap-2.5', master: 'h-12 gap-[11px]', add: 'h-10 gap-[11px]' },
       tone: { fg: 'text-fg', muted: 'text-muted', faint: 'text-faint', error: 'text-error' },
       selected: {
         true: 'row-chosen text-fg',
@@ -71,7 +70,7 @@
   inset
   aria-current={selected ? 'page' : undefined}
   aria-keyshortcuts={ariaKeys(caps)}
-  class={cn(look({ size: 'nav', tone, selected: selected === true, corner }), className)}
+  class={cn(look({ tone, selected: selected === true, corner }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
   {...caps ? tipProps({ text: label, keys: caps }) : {}}
   {...rest}

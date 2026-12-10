@@ -161,7 +161,7 @@ describe('a row', () => {
       extra: edit,
       onclick: nothing,
     });
-    const end = ['[--end:var(--row-x,13px)]', 'glass:[--end:var(--row-x,14px)]', 'pr-(--end)'];
+    const end = ['[--end:var(--row-x,var(--space-card))]', 'pr-(--end)'];
     expect(classes(plain, '<button')).toEqual(expect.arrayContaining(end));
     // As the plain row at rest and under the pointer: no room comes or goes.
     for (const html of [hidden, both])
@@ -179,7 +179,7 @@ describe('a row', () => {
     // sharpness, which a mask takes.
     for (const [html, at, over] of [
       [hidden, 'right-1', '--over: calc(34px - var(--end));'],
-      [both, 'right-[34px]', '--over: 26px;'],
+      [both, 'right-[calc(var(--space-control)+--spacing(1))]', '--over: 26px;'],
     ] as const) {
       const extras = classes(html, 'absolute');
       expect(extras).toEqual(
@@ -264,16 +264,16 @@ describe('an item', () => {
 
   it('is as high as what it holds: one line, two, or a compact one', () => {
     // Its sides a card's, or those a card that is no card gives its rows (`--row-x`).
-    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-9', 'px-(--row-side)', 'py-2']));
-    expect(classes(item({}))).toEqual(
-      expect.arrayContaining(['[--row-side:var(--row-x,13px)]', 'glass:[--row-side:var(--row-x,14px)]']),
-    );
-    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-9');
+    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-row-card', 'px-(--row-side)', 'py-2']));
+    expect(classes(item({}))).toContain('[--row-side:var(--row-x,var(--space-card))]');
+    expect(classes(item({}))).not.toContain('glass:[--row-side:var(--row-x,14px)]');
+    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-row-card');
     expect(classes(item({ detail: 'x' }))).toContain('py-[9px]');
-    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-9');
-    // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is (16).
+    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('min-h-row-card');
+    // In a popover's list (webi): a menu's row, its words as the popover's, the icon in a column as
+    // wide as it is (16).
     expect(classes(item({ size: 'popover' }))).toEqual(
-      expect.arrayContaining(['h-[38px]', 'px-3', 'text-row']),
+      expect.arrayContaining(['min-h-row', 'ps-row-x', 'pe-row-end', 'text-base']),
     );
     expect(classes(item({ size: 'popover' }))).not.toContain('px-(--row-side)');
     expect(item({ size: 'popover', icon: Clock })).toContain('w-4');
@@ -413,7 +413,11 @@ describe('a changed file', () => {
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
     expect(classes(plain, '<button')).toEqual(
-      expect.arrayContaining(['pl-[var(--row-x,13px)]', '[--end:var(--row-x,13px)]', 'pr-(--end)']),
+      expect.arrayContaining([
+        'pl-[var(--row-x,var(--space-card))]',
+        '[--end:var(--row-x,var(--space-card))]',
+        'pr-(--end)',
+      ]),
     );
     expect(classes(plain)).not.toContain('pr-1');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
@@ -449,16 +453,16 @@ describe('a place', () => {
   });
 
   it('of a list is higher, and the row that adds one is lower', () => {
-    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('h-12');
+    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('min-h-row-2');
     expect(classes(show(MasterRow, { add: true, label: 'Link account', onclick: nothing }))).toContain(
-      'h-10',
+      'min-h-10',
     );
   });
 
   it('of a list that opens is a menu row: the chosen one checked, not filled, and no ring under the keys', () => {
     const chosen = show(MasterRow, { label: 'atlas', selected: true, menu: true, onclick: nothing });
     const row = classes(chosen, '<button');
-    expect(row).toContain('min-h-8');
+    expect(row).toContain('min-h-row');
     expect(row).not.toContain('bg-selected');
     expect(row).not.toContain('focus-inset');
     expect(row).toContain('keys:focus-visible:bg-hover');
@@ -614,9 +618,14 @@ describe('a menu’s line', () => {
     const line = classes(html.replaceAll('&amp;', '&'));
     // A negative margin in a box that scrolls without the padding would widen it: it scrolls sideways.
     expect(line).toEqual(
-      expect.arrayContaining(['h-px', 'bg-line', 'mx-0', '[[data-menu-scroll]_&]:-mx-1.5']),
+      expect.arrayContaining([
+        'h-px',
+        'bg-line',
+        'mx-0',
+        '[[data-menu-scroll]_&]:-mx-[calc(var(--space-inset)-1px)]',
+      ]),
     );
-    expect(line).not.toContain('-mx-1.5');
+    expect(line).not.toContain('-mx-[calc(var(--space-inset)-1px)]');
   });
 });
 
