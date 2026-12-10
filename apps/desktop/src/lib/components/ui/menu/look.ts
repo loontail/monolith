@@ -2,6 +2,7 @@
 // panel, its rows, the row at the end that adds something, the words over a group, the line between
 // groups. A menu that opens from a button and the menu of a right click look the same.
 
+import { ROW, ROW_GAP as ROW_GAP_SIZE, ROW_LABEL } from '$lib/sizes';
 import { tv } from '../tv';
 
 /**
@@ -30,12 +31,15 @@ export const ROW_GAP = '[&+&]:mt-0.5';
 export const rowBox = 'min-h-8 gap-2.5 rounded-sm px-2 py-1.5 leading-[1.35]';
 
 /** What `rowBox` and `ROW_GAP` come to, px: a row of one line, and the space before the next. */
-export const ROW_PX = 32;
-export const ROW_GAP_PX = 2;
-/** A pick list's row that adds, with the line over it and the space above that (`PickListAdd`). */
-export const ADD_PX = 5 + 6 + ROW_PX;
+export const ROW_PX = ROW;
+export const ROW_GAP_PX = ROW_GAP_SIZE;
+/**
+ * A pick list's row that adds, with the line over it and the space above that (`PickListAdd`): the
+ * line's 6 px over and under it (`menuLine`'s `my-1.5`).
+ */
+export const ADD_PX = 6 + 1 + 6 + ROW_PX;
 /** The words over a group (`menuLabel`) of one line, at every size of the words. */
-export const LABEL_PX = 6 + 18 + 4;
+export const LABEL_PX = ROW_LABEL;
 
 /** How high `count` rows of one line stand, from the top of the first to the foot of the last. */
 export function rowsPx(count: number): number {

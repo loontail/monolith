@@ -685,7 +685,7 @@ describe('what floats over a scroller', () => {
     // A pane whose own head stands over its scroller gives the scroller its height (`--head-room`);
     // a pane inside it (the Files panel's) measures its own.
     expect(theme).toMatch(
-      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: 44px;/u,
+      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: var\(--space-bar\);/u,
     );
     // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
     // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.

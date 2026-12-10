@@ -30,13 +30,13 @@ const LINK = {
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
   // The chosen design (item 22, A): 20 px wider than before, for a label column of 76 px.
-  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
-  'the card of its own account': { at: '[data-account-card]', w: 332, radius: 6, pad: '12px 10px 12px 12px' },
+  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
+  'the card of its own account': { at: '[data-account-card]', w: 324, radius: 6, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
   'a window’s name': { at: '[data-account-limits] > span:first-child', w: 76 },
   'a window’s bar': { at: '[data-account-limits] [role="meter"]', h: 5 },
-  // A plain menu row: 6 px above and below its avatar in the menu's place for a mark (20), on one line.
-  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 332, h: 32, radius: 6 },
+  // A plain menu row, a row's 30 with its avatar in the menu's place for a mark (20), on one line.
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 324, h: 30, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14 } };
 

@@ -2,10 +2,12 @@
 // everywhere, without exceptions: colours, text sizes, radii, layers, shadows and times have
 // names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-colours`
 // keeps every colour in the palette, in components, scripts and stylesheets (./colours.js).
-// `ui-classes` keeps what the primitives draw in the primitives (./primitives.js).
+// `ui-classes` keeps what the primitives draw in the primitives (./primitives.js). `ui-space` keeps
+// space, sizes and type to their tokens too (./space.js).
 
 import uiColours from './colours.js';
 import cutText from './cut-text.js';
+import uiSpace from './space.js';
 import { known } from './tailwind.js';
 import uiClasses from './ui-classes.js';
 import { utilityOf } from './utility.js';
@@ -31,7 +33,7 @@ const FORBIDDEN = [
   ['old', /^(?:eyebrow|ease-standard|shadow-popover)$/],
   ['size', /^text-\[(?:length:)?[0-9.]+(?:px|r?em|%|pt|ch|vw|vh)\]/],
   ['size', /^text-(?:xs|sm|lg|xl|[2-9]xl)(?:\/.+)?$/],
-  ['radius', /^rounded(?:-(?:[trblse]|[trbl][trbl]|[se][se]))?-(?:\[|[23]xl$|4xl$)/],
+  ['radius', /^rounded(?:-(?:[trblse]|[trbl][trbl]|[se][se]))?-(?:\[|[234]?xl$)/],
   ['layer', /^-?z-(?:\d+$|\[)/],
   ['motion', /^duration-/],
   ['motion', /^ease-\[/],
@@ -66,7 +68,7 @@ const uiTokens = {
       alpha: '"{{name}}": a colour at a share of its own; use a named token (a soft ground: --*-soft).',
       old: '"{{name}}" is a name from before the redesign (design-system.md 5.9 has the new one).',
       size: '"{{name}}": use a named text size (text-caption to text-hero, text-code).',
-      radius: '"{{name}}": use rounded-2xs, -xs, -sm, -md, -lg, -pop, -xl or -full.',
+      radius: '"{{name}}": use rounded-2xs, -xs, -sm, -md, -lg, -pop, -float, -window, -nested or -full.',
       layer: '"{{name}}": use a named layer (z-over to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',
@@ -137,5 +139,11 @@ const uiTokens = {
 
 export default {
   meta: { name: 'monolith' },
-  rules: { 'ui-tokens': uiTokens, 'ui-classes': uiClasses, 'ui-colours': uiColours, 'cut-text': cutText },
+  rules: {
+    'ui-tokens': uiTokens,
+    'ui-classes': uiClasses,
+    'ui-colours': uiColours,
+    'ui-space': uiSpace,
+    'cut-text': cutText,
+  },
 };

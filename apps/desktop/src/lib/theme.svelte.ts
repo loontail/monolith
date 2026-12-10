@@ -3,6 +3,7 @@
 // `applyLook` puts it on <html>, where styles/tokens.css reads it, and into `look`, which is
 // what is applied now: xterm.js, CodeMirror and the viewer frames follow it.
 
+import { familyFont } from '$lib/typography';
 import { untrack } from 'svelte';
 
 export type ThemeSetting = 'dark' | 'light' | 'system'; // stored; shown as Dusk, Fog, System
@@ -80,7 +81,7 @@ function canvasWidth(): ((family: string) => number) | null {
       : document.createElement('canvas').getContext('2d', { alpha: false });
   if (!context) return null;
   return (family) => {
-    context.font = `32px ${family}`;
+    context.font = familyFont(family, 32);
     return context.measureText(SAMPLE).width;
   };
 }

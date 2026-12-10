@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import Layers from '$lib/components/ui/fixtures/Layers.svelte';
 import { overlays } from '$lib/overlays.svelte';
+import { PANEL_RADIUS } from '$lib/sizes';
 import type { Rect } from './model';
 import { FREEZE_CAP_MS, MAX_HOLES, PaneController } from './pane.svelte';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneHole, type PaneRect } from './port';
@@ -107,7 +108,7 @@ describe('the pane over a live page', () => {
     expect($(`[data-overlay="${kind}"]`)).toBeTruthy();
     expect(pane.covered).toBe(false);
     expect(captures).toBe(0);
-    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...OVER, radius: 10 }] });
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...OVER, radius: PANEL_RADIUS }] });
     expect(document.documentElement.hasAttribute('data-pane-live')).toBe(true);
     await press('Escape');
     await settle();

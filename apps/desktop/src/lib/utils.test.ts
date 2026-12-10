@@ -53,6 +53,24 @@ describe('the merge configuration', () => {
     );
   });
 
+  it('knows every named space, width and line height of the theme', () => {
+    const known = twMergeExtension.extend.theme;
+    expect([...known.spacing].sort()).toEqual(names('spacing').sort());
+    expect([...known.container].sort()).toEqual(names('container').sort());
+    expect([...known.leading].sort()).toEqual(names('leading').sort());
+    expect(cn('px-3', 'px-card')).toBe('px-card');
+    expect(cn('h-row', 'h-8')).toBe('h-8');
+    expect(cn('min-h-row', 'min-h-row-2')).toBe('min-h-row-2');
+    expect(cn('w-full', 'w-pop-md')).toBe('w-pop-md');
+    expect(cn('max-w-chat', 'max-w-none')).toBe('max-w-none');
+    expect(cn('leading-row', 'leading-line')).toBe('leading-line');
+    expect(cn('text-base leading-row', 'leading-none')).toBe('text-base leading-none');
+    expect(cn('gap-2', 'gap-icon')).toBe('gap-icon');
+    expect(cn('p-1.5', 'p-inset')).toBe('p-inset');
+    expect(cn('font-medium', 'font-semibold')).toBe('font-semibold');
+    expect(cn('text-title', 'text-heading')).toBe('text-heading');
+  });
+
   it('knows every surface, dot, chosen row and layer', () => {
     const utilities = [...theme.matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
     const groups = twMergeExtension.extend.classGroups;

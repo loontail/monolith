@@ -22,18 +22,27 @@ function constant(file: string, name: string): number {
   return Number(found[1]);
 }
 
+describe('a menu, a popover and a pick list', () => {
+  it('is a panel as round as an island, its rows 8 px in, so 6 round', () => {
+    // Their panel, rounded-lg, registered with that radius; rows inside its 8 px (`p-inset`).
+    expect(PANEL_RADIUS).toBe(radius('lg'));
+    expect(source('menu/look.ts')).toMatch(/export const menuPanel =[^;]*\brounded-lg\b/u);
+    expect(source('menu/look.ts')).toMatch(/menuPanel =[^;]*\bp-inset\b/u);
+    expect(source('menu/look.ts')).not.toMatch(/menuPanel =[^;]*\bglass:p-/u);
+    expect(source('menu/look.ts')).toMatch(/rowBox = '[^']*\brounded-sm\b/u);
+    expect(radius('sm')).toBe(radius('lg') - 8);
+  });
+});
+
 describe('an overlay', () => {
   it('registers the radius it is drawn with', () => {
-    // Menus and popovers: their panel, rounded-pop.
-    expect(PANEL_RADIUS).toBe(radius('pop'));
-    expect(source('menu/look.ts')).toMatch(/export const menuPanel =[^;]*\brounded-pop\b/u);
     // A toast.
     expect(constant('NoticeCard.svelte', 'RADIUS')).toBe(radius('pop'));
     expect(source('NoticeCard.svelte')).toMatch(/'[^']*\brounded-pop\b[^']*'/u);
     // A dialog, and the command bar over the page.
-    expect(constant('Dialog.svelte', 'RADIUS')).toBe(radius('xl'));
+    expect(constant('Dialog.svelte', 'RADIUS')).toBe(radius('lg'));
     expect(constant('Dialog.svelte', 'RADIUS_TOP')).toBe(radius('float'));
-    expect(source('Dialog.svelte')).toMatch(/'flex max-w-full flex-col rounded-xl\b/u);
+    expect(source('Dialog.svelte')).toMatch(/'flex max-w-full flex-col rounded-lg\b/u);
     expect(source('Dialog.svelte')).toMatch(/top: '[^']*\brounded-float\b/u);
     // The Settings window, a tooltip.
     expect(constant('Window.svelte', 'RADIUS')).toBe(radius('window'));
@@ -45,10 +54,6 @@ describe('an overlay', () => {
 
 describe('what stands inset in a box with round corners', () => {
   it('takes its radius less the inset', () => {
-    // A menu's row, 4 px into its panel (under glass, with no border: `glass:p-1`).
-    expect(source('menu/look.ts')).toMatch(/menuPanel =[^;]*\bglass:p-1\b/u);
-    expect(source('menu/look.ts')).toMatch(/rowBox = '[^']*\brounded-sm\b/u);
-    expect(radius('sm')).toBe(radius('pop') - 4);
     // A segment, 2 px into its groove; in a settings row the groove 6 round, its segments 4.
     expect(source('Segmented.svelte')).toMatch(/'h-\[30px\] rounded-md p-0\.5'/u);
     expect(source('Segmented.svelte')).toMatch(/'h-6 rounded-sm p-0\.5'/u);

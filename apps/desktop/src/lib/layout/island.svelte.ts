@@ -8,10 +8,11 @@
 // and says where its main island stands in the row (`islands.claim`): how far its edges are from the
 // row's, which is where the shell puts the terminal. Nothing is fixed to the window's edges.
 
+import { FRAME_GAP } from '$lib/sizes';
 import { untrack } from 'svelte';
 
 /** The frame between two islands, px. */
-export const ISLAND_GAP = 8;
+export const ISLAND_GAP = FRAME_GAP;
 
 /** Where the main island stands in the row: its edges' distance from the row's, px. */
 export interface IslandSpan {

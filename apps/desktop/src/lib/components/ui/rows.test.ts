@@ -479,13 +479,13 @@ describe('a place', () => {
   });
 
   it('of a menu: a list as high as some of them ends at the foot of the last', () => {
-    expect(rowsPx(1)).toBe(32);
-    expect(rowsPx(8)).toBe(8 * 32 + 7 * 2);
-    expect(ADD_PX).toBe(5 + 6 + 32);
-    expect(LABEL_PX).toBe(6 + 18 + 4);
+    expect(rowsPx(1)).toBe(30);
+    expect(rowsPx(8)).toBe(8 * 30 + 7 * 2);
+    expect(ADD_PX).toBe(6 + 1 + 6 + 30);
+    expect(LABEL_PX).toBe(22);
     expect(listPx({ rows: 8 })).toBe(rowsPx(8));
     // The project list: the words of its group, eight rows, then two rows that add under one line.
-    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(28 + 270 + 43 + 2 + 32);
+    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(22 + 254 + 43 + 2 + 30);
   });
 });
 

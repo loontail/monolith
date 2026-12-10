@@ -117,7 +117,7 @@
 }
 .md :is(.md-math-source, .md-raw) {
   font-family: var(--font-mono);
-  font-size: max(12px, 0.9em);
+  font-size: var(--fs-code-span);
   color: var(--fg-muted);
   white-space: pre-wrap;
 }

@@ -91,6 +91,15 @@ export default defineConfig(
     rules: { 'monolith/ui-colours': 'error' },
   },
   {
+    // Space, sizes and type by name (src/styles/tokens.css): components, scripts and stylesheets, the
+    // viewer pages too. A warning while the tree moves to the tokens. Free: the tokens themselves,
+    // the dev mocks and gallery, the generated bindings, and tests.
+    files: ['src/**/*.{svelte,ts,css}', 'src-viewers/**/*.{ts,css}'],
+    ignores: ['src/styles/tokens.css', 'src/lib/ipc/bindings.ts', 'src/lib/dev/**', '**/*.test.ts'],
+    plugins: { monolith: uiRules },
+    rules: { 'monolith/ui-space': 'warn' },
+  },
+  {
     // Primitives only, without exceptions: only the primitives themselves and the gallery of them
     // are free.
     files: ['src/**/*.svelte'],

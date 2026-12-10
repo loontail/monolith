@@ -126,7 +126,7 @@
                   // 40 on one line of 20, 10 over and under it. Under glass a plate of the light over
                   // the pane's frost; forced colours take its ground: a line round it keeps it a message
                   // of its own.
-                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
+                  'max-w-[78%] rounded-lg bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
                 tabindex="-1"

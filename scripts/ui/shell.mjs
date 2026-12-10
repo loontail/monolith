@@ -74,24 +74,25 @@ const BUTTONS = { 'panel-button': HEADER['panel-button'] };
 const PANEL = { panel: { w: 392, h: 848 }, 'panel-header': { h: 44 } };
 const PLUS_ROW = {
   at: '[data-measure="plus-menu"] [data-pick-row]:not([data-pick-add])',
-  h: 32,
+  h: 30,
   radius: 6,
 };
-// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in. Every
-// step is as wide: a step that leads to another never changes its width.
+// Under glass a menu has no border, its rim inside it: 14 round, its rows and field 8 px in. Every
+// step is as wide: a step that leads to another never changes its width. Three rows, 2 apart, and
+// 8 over and under them.
 const PLUS = {
-  'plus-menu': { w: 330, h: 108, radius: 10 },
-  'a row of the + menu': { ...PLUS_ROW, w: 322 },
+  'plus-menu': { w: 330, h: 110, radius: 14 },
+  'a row of the + menu': { ...PLUS_ROW, w: 314 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 327, radius: 10 },
-  'plus-field': { w: 322, h: 34, radius: 6 },
-  'a row of the + menu': { ...PLUS_ROW, w: 322 },
+  'plus-menu': { w: 330, radius: 14 },
+  'plus-field': { w: 314, h: 30, radius: 6 },
+  'a row of the + menu': { ...PLUS_ROW, w: 314 },
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 330, radius: 10 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 322 },
+  'plus-menu': { w: 330, radius: 14 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 314 },
 };
 
 // ---- A strip with more tabs than fit ----

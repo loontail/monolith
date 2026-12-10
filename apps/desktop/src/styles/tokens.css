@@ -840,6 +840,130 @@
   --fs-display: calc(var(--fs-hero) * 40 / 29);
   --fs-code: 12.5px;
   --lh-code: 21px;
+  /* A dialog's title, and the title of one drawn as a band beside its sign. */
+  --fs-heading: calc(var(--fs-title) - 1px);
+  --fs-band: calc(var(--fs-base) + 1px);
+  /* A path, command or hash inside words (`mono`), and code inside words (Markdown's, `CodeText`):
+     a step under the words around them, never under 12 px. */
+  --fs-mono: max(12px, 0.92em);
+  --fs-code-span: max(12px, 0.9em);
+
+  /*
+   * Type: every size, family, weight, line height and tracking the app draws text with. Two
+   * families: the interface's (`--ui-font`, Geist, which ships with the app) and code's
+   * (`--code-font`, the one Settings, Appearance chose: lib/theme.svelte.ts sets it). Three weights.
+   * The sizes (`--fs-*`) follow Settings' text size (below); theme.css's `text-*` give each role its
+   * size, line height, weight and tracking at once, `leading-*` a line height of its own and
+   * `font-*` a weight or a family; lib/typography.ts gives a canvas the font of a role. A line height
+   * in px is a box that holds at every text size: a list's line (`--lh-line`) and the second line
+   * under it (`--lh-second`), a name over its detail (`--lh-name`), a tile's caption (`--lh-mark`).
+   */
+  --ui-font: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --lh-none: 1;
+  --lh-display: 1.1;
+  --lh-heading: 1.2;
+  --lh-tight: 1.25;
+  --lh-title: 1.3;
+  --lh-row: 1.35;
+  /* A viewer page's own words (src-viewers: its notes, its pages' numbers). */
+  --lh-frame: 1.4;
+  --lh-snug: 1.375;
+  --lh-note: 1.45;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.625;
+  /* The terminal's rows, a share of its cell (xterm's `lineHeight`, lib/typography.ts). */
+  --lh-terminal: 1.2;
+  /* A count on a tool's corner. */
+  --lh-badge: 14px;
+  --lh-mark: 16px;
+  --lh-second: 17px;
+  --lh-line: 18px;
+  --lh-name: 20px;
+  /* The title of a page of Settings, and of the Settings window. */
+  --lh-head: 24px;
+  --lh-window: 26px;
+  /* Tracking: large words are drawn a little closer, the larger the closer. */
+  --ls-subject: -0.005em;
+  --ls-title: -0.01em;
+  --ls-page: -0.015em;
+  --ls-hero: -0.02em;
+  --ls-display: -0.032em;
+
+  /*
+   * Space and size, px. A list's row is 30 high (`--space-row`), two lines 48, its words 10 from its
+   * start and what ends it 8 from its end, 10 from its icon, 2 apart from the next row; a list stands
+   * 8 in from its container's edges (`--space-inset`), the side bar's and every menu's, popover's and
+   * pick list's alike; words in a box stand 14 from its sides (`--space-pop`, `--space-card`).
+   * theme.css makes utilities of them (`h-row`, `p-inset`, `gap-icon`, `w-pop-md`, ...);
+   * lib/sizes.ts repeats what JavaScript needs, and sizes.test.ts compares the two.
+   */
+  --space-row: 30px;
+  --space-row-tree: 28px;
+  --space-row-card: 36px;
+  --space-row-setting: 40px;
+  --space-row-2: 48px;
+  --space-row-label: 22px;
+  /* A card's row of two lines: a name of 20 over a second line of 18. */
+  --space-row-card-2: 56px;
+  --space-row-x: 10px;
+  --space-row-end: 8px;
+  /* Where a list's words and icons start, from its container's edge: the inset and a row's start. */
+  --space-glyph: calc(var(--space-inset) + var(--space-row-x));
+  --space-icon: 10px;
+  --space-trail: 8px;
+  --space-rows: 2px;
+  --space-groups: 12px;
+  --space-inset: 8px;
+  --space-pop: 14px;
+  --space-card: 14px;
+  /* Inside a card's 1 px border. */
+  --space-card-in: calc(var(--space-card) - 1px);
+  --space-panel: 16px;
+  --space-dialog: 20px;
+  --space-dialog-top: 18px;
+  --space-section: 18px;
+  --space-stack: 14px;
+  --space-page-x: 34px;
+  --space-page-y: 26px;
+  --space-page-gap: 22px;
+  --space-bar: 44px;
+  /* What parts the islands, and what keeps a menu off the window's edge. */
+  --space-frame-gap: 8px;
+  /* Room under a viewer's last line for its floating bar, and what lifts a state over its middle. */
+  --space-float-room: 72px;
+  --space-state-lift: 60px;
+  --space-control-xs: 20px;
+  --space-chip: 22px;
+  --space-control-sm: 26px;
+  --space-control: 30px;
+  --space-control-md: 32px;
+  --space-control-lg: 40px;
+  /* Glyphs: a check box's box, a state's dot, a meter's bar. */
+  --space-check: 15px;
+  --space-dot: 7px;
+  --space-meter: 5px;
+
+  /* Widths, px: the side bar, Settings' list of pages, a menu's least, popovers (240, 300, 340), a
+     field of a form, a notice, the chat's column, dialogs by kind. */
+  --w-side: 256px;
+  --w-nav: 216px;
+  --w-menu: 200px;
+  --w-pop-sm: 240px;
+  --w-pop-md: 300px;
+  --w-pop-lg: 340px;
+  --w-field: 250px;
+  --w-notice: 320px;
+  --w-chat: 748px;
+  --w-dialog-sm: 420px;
+  --w-dialog-icon: 434px;
+  --w-dialog-md: 480px;
+  --w-dialog-lg: 560px;
+  --w-dialog-xl: 640px;
+  --w-dialog-wide: 720px;
+  --w-dialog-term: 820px;
 }
 
 /* Settings, Appearance, Size: only text changes, never under 12 px. */

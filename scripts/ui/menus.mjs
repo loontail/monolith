@@ -12,7 +12,7 @@ const ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox
 
 /**
  * What the open panel shows of its rows: the space between two rows that follow each other with
- * nothing between them (a label or a line stands 10 px and more apart), their corners, how far in
+ * nothing between them (a label or a line stands 13 px and more apart), their corners, how far in
  * from the panel's edge they stand, and the look of the lit one.
  */
 const measure = (page, panelAt, rowsAt = ROWS) =>
@@ -49,8 +49,8 @@ const measure = (page, panelAt, rowsAt = ROWS) =>
   );
 
 /** Throws where the panel is not drawn as every menu is. */
-// Under glass a panel has no border: its rows stand 4 px in, 6 round in its 10.
-async function expectLook(page, what, { lit, inset = 4, radius = '6px', panel = PANEL, rows = ROWS } = {}) {
+// Under glass a panel has no border: its rows stand 8 px in, 6 round in its 14.
+async function expectLook(page, what, { lit, inset = 8, radius = '6px', panel = PANEL, rows = ROWS } = {}) {
   const seen = await measure(page, panel, rows);
   if (!seen) throw new Error(`${what}: no menu is open`);
   const problems = [];
@@ -514,7 +514,7 @@ export const scenes = {
         };
       }, panel);
       const problems = [];
-      if (look.heights.some((h) => h !== 32)) problems.push(`rows ${look.heights.join(', ')} high, not 32`);
+      if (look.heights.some((h) => h !== 30)) problems.push(`rows ${look.heights.join(', ')} high, not 30`);
       if (look.checked !== 1 || look.right !== 8)
         problems.push(`${look.checked} rows checked, ${look.right} px from the right`);
       if (look.ground && look.ground !== 'rgba(0, 0, 0, 0)') problems.push(`the chosen row has a ground (${look.ground})`);

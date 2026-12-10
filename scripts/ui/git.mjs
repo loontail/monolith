@@ -8,7 +8,7 @@ import { checked, mock, openBranches, openRefs, openSearch, pause, pixel, ref } 
 
 // The row is its button: the letter stands 8 px in, the action 4 px from the edge (DS's FileRow). A
 // panel's rows reach 8 px from its edges, so the letter stands on its line, 16 px in.
-const FILE = { h: 38, pad: '0px 4px 0px 0px' };
+const FILE = { h: 36, pad: '0px 4px 0px 0px' };
 const LETTER = {
   'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 8 },
 };
@@ -354,9 +354,9 @@ export const scenes = {
       await pause(page, 400);
     }),
     sizes: {
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
       // Each its name over its branch, or over what is wrong with it.
-      'a row': { at: '[role="menuitemradio"]', w: 332, h: 50, radius: 6 },
+      'a row': { at: '[role="menuitemradio"]', w: 324, h: 48, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
@@ -372,7 +372,7 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
     },
   }),
   ...ref('gitr', {
