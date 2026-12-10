@@ -95,7 +95,7 @@ describe('what stands inset in a box with round corners', () => {
     expect(Math.max(radius('2xs'), radius('md') - 6, radius('sm') - 4)).toBe(radius('2xs'));
     // The side bar's pane: its rows, the switcher too, 8 px in, so 6.
     const side = readFileSync(new URL('../shell/SideBar.svelte', import.meta.url), 'utf8');
-    expect(side).toMatch(/rounded-lg pt-2 corner-lg nested-2" data-side-pane/u);
+    expect(side).toMatch(/rounded-lg pt-inset corner-lg nested-inset"\s+data-side-pane/u);
     const project = readFileSync(new URL('../shell/ProjectSwitch.svelte', import.meta.url), 'utf8');
     expect(project.match(/\brounded-nested\b/gu)).toHaveLength(2);
     expect(radius('lg') - 8).toBe(radius('sm'));

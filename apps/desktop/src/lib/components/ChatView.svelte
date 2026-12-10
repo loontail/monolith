@@ -108,8 +108,8 @@
       />
     {/if}
     {#if failed && empty}
-      <div class="absolute inset-0 overflow-y-auto pt-[calc(var(--head-room,0px)+20px)]">
-        <div class="mx-auto w-full max-w-[748px] px-6">
+      <div class="absolute inset-0 overflow-y-auto pt-[calc(var(--head-room,0px)+--spacing(5))]">
+        <div class="mx-auto w-full max-w-chat px-6">
           <ErrorState
             scale="panel"
             title={t('chat.failed')}
@@ -133,7 +133,7 @@
         solid
         label={t('chat.toEnd')}
         icon={ArrowDown}
-        class="absolute bottom-[calc(var(--dock-room)+12px)] left-1/2 z-sticky -translate-x-1/2"
+        class="absolute bottom-[calc(var(--dock-room)+--spacing(3))] left-1/2 z-sticky -translate-x-1/2"
         onclick={() => transcript?.toEnd()}
         data-to-end
       />

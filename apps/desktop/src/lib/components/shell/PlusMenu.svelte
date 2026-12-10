@@ -176,7 +176,7 @@
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
+            class="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
             data-measure="tab-plus"
           >
             <Plus size={16} />

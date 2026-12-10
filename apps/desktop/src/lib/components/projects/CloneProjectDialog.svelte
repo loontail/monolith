@@ -358,7 +358,7 @@
   >
     <div class="mb-1.5 flex gap-1.5" aria-hidden="true">
       {#each ['github', 'gitlab'] as const as host (host)}
-        <span class="grid size-[26px] place-items-center rounded-sm bg-selected">
+        <span class="grid size-control-sm place-items-center rounded-sm bg-selected">
           <HostLogo kind={host} size={16} />
         </span>
       {/each}
@@ -391,7 +391,7 @@
   onclose={() => void cancel()}
   data-clone-project
 >
-  <form bind:this={formEl} id={form} class="grid gap-3.5" onsubmit={clone}>
+  <form bind:this={formEl} id={form} class="grid gap-stack" onsubmit={clone}>
     <div class="flex min-w-0 items-center gap-2.5" data-clone-head>
       <Segmented
         value={tab}
@@ -540,7 +540,7 @@
       {#if progress.percent !== null}
         <ProgressBar value={progress.percent} width="full" label={phase} />
       {:else}
-        <span class="h-[5px]" aria-hidden="true"></span>
+        <span class="h-meter" aria-hidden="true"></span>
       {/if}
     </div>
   {:else if refused}

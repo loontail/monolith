@@ -94,7 +94,7 @@ describe('the strip', () => {
     expect(tab('chat').classList).toContain('shrink-[8]');
     expect(tab(A).classList).toContain('shrink-0');
     expect(tab('git:p1').classList).toContain('shrink');
-    expect($('[data-tab-docs]').classList).toContain('min-w-[126px]');
+    expect($('[data-tab-docs]').style.minWidth).toBe('126px');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);

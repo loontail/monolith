@@ -81,7 +81,7 @@ describe('a problem', () => {
     await settle();
     const island = $('[data-problems]');
     expect(island.hasAttribute('data-island')).toBe(true);
-    expect(island.className).toContain('mb-2');
+    expect(island.className).toContain('mb-frame-gap');
     expect(island.querySelector('[data-problem]')).not.toBeNull();
     settings.failed.clear();
   });

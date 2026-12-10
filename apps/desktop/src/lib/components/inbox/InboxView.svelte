@@ -264,7 +264,7 @@
 <div class="flex h-full min-h-0 flex-col surface-ground" bind:this={root} {onkeydown} data-inbox>
   <PageBody width={720}>
     <!-- On whole pixels: what stands under it too. -->
-    <h1 class="flex min-h-[26px] items-center text-page text-fg">{t('shell.tab.inbox')}</h1>
+    <h1 class="flex min-h-control-sm items-center text-page text-fg">{t('shell.tab.inbox')}</h1>
 
     <CardList
       density="page"

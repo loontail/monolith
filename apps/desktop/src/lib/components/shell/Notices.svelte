@@ -306,8 +306,8 @@
     place === 'floating' && 'fixed left-4 z-notice max-w-[calc(100vw-32px)] empty:hidden',
     floating && waiting && 'pointer-events-none invisible',
     place === 'side' &&
-      'mt-auto -mx-2 max-h-[60%] shrink-0 scroll-pb-1.5 px-2 [&:has(>*)]:-mb-1.5 [&:has(>*)]:pb-3.5',
-    place === 'window' && 'max-h-[40%] shrink-0 px-[34px] [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',
+      'mt-auto -mx-inset max-h-[60%] shrink-0 scroll-pb-1.5 px-inset [&:has(>*)]:-mb-1.5 [&:has(>*)]:pb-3.5',
+    place === 'window' && 'max-h-[40%] shrink-0 px-page-x [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',
   )}
   style:left={lifted ? `${lifted.left}px` : undefined}
   style:width={floating ? `${lifted?.width ?? NOTICE_WIDTH}px` : undefined}
@@ -321,7 +321,7 @@
       <!-- The card comes in and goes itself: a fade of what holds it would end what its frost sees
            there. What holds it moves to its new place. -->
       <div
-        class={cn(place === 'window' && 'w-[320px] max-w-full')}
+        class={cn(place === 'window' && 'w-notice max-w-full')}
         out:leave={{ duration: outMs() }}
         animate:flip={{ delay: outMs(), duration: moveMs(), easing: ease }}
         {@attach goes(notice)}
@@ -346,7 +346,7 @@
       <div
         class={cn(
           !shown.update && 'animate-in fade-in-0 slide-in-from-bottom-2',
-          place === 'window' && 'w-[320px] max-w-full',
+          place === 'window' && 'w-notice max-w-full',
         )}
         data-update-card
         {@attach () => void (shown.update = true)}

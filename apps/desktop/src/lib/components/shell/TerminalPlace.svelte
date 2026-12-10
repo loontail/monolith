@@ -75,7 +75,7 @@
     <ResizeHandle
       axis="y"
       reverse
-      class="absolute inset-x-0 -top-[3px]"
+      class="absolute inset-x-0 top-0 -translate-y-1/2"
       label={t('shell.window.terminalSize')}
       value={shown}
       min={TERMINAL_HEIGHT.min}
