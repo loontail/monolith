@@ -1,6 +1,9 @@
 <script lang="ts" module>
-  /** A row's height, px: the room of one that scrolls on its own is counted in them. */
-  export const FILE_ROW = 38;
+  /**
+   * A row's height, px (FileRow's `min-h-row-card`): the room of one that scrolls on its own is
+   * counted in them.
+   */
+  export const FILE_ROW = 36;
   /** A compact row's, px: a list of files with no actions on its rows (a commit's), as a tree's rows. */
   export const FILE_ROW_COMPACT = 28;
 </script>
@@ -153,7 +156,7 @@
   {:else}
     {@render rows()}
   {/if}
-  {#if more}<div class="px-[var(--row-x,13px)] py-2 text-label text-muted">{more}</div>{/if}
+  {#if more}<div class="px-[var(--row-x,var(--space-card-in))] py-2 text-label text-muted">{more}</div>{/if}
 </CardList>
 
 {#snippet rows()}

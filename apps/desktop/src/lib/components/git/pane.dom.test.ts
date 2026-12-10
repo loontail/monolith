@@ -14,6 +14,7 @@ import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import FilesOf from './CommitFiles.svelte';
+import { FILE_ROW } from './FileList.svelte';
 import PaneOf from './WorkingPane.svelte';
 
 const WorkingPane = PaneOf as unknown as Component<Record<string, unknown>>;
@@ -162,12 +163,12 @@ describe('the lists of a pane (2.1)', () => {
     const scroller = $('[data-git-files="Changes"] [data-git-scroll]');
     const scrolled = async (top: number) => {
       // The rows' box stands `top` px above the pane's: the list draws the rows seen there.
-      grid.getBoundingClientRect = () => new DOMRect(0, -top, 300, many.length * 38);
+      grid.getBoundingClientRect = () => new DOMRect(0, -top, 300, many.length * FILE_ROW);
       scroller.dispatchEvent(new Event('scroll'));
       await settle();
     };
     rowButton('part_0001.rs').focus();
-    await scrolled(76);
+    await scrolled(2 * FILE_ROW);
     // Drawn still, two rows lower among the drawn ones.
     expect(focusedRow()).toBe('unstaged part_0001.rs');
     await scrolled(800);
