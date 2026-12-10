@@ -255,7 +255,7 @@
 {#snippet workflowMark()}<StateMark state={AGENT_MARK[node.state]} />{/snippet}
 
 {#snippet agentFacts()}
-  <span class="inline-flex min-w-0 items-center gap-[7px]">
+  <span class="inline-flex min-w-0 items-center gap-1.5">
     {#if working}<Spinner size={9} />{:else if node.state === 'done'}<CircleCheck
         size={14}
         class="shrink-0 text-ok"

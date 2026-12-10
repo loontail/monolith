@@ -56,7 +56,7 @@
             corner="nested"
             chevron
             steady
-            class="max-w-[170px] min-w-0"
+            class="max-w-pick min-w-0"
             aria-label={name}
             onfocus={focusAddress}
             data-browser-identity={identityKey(page.identity)}

@@ -54,7 +54,7 @@
   <div class="flex min-w-0 items-center gap-2" data-tools-field={row.name}>
     <Input
       size="sm"
-      class="w-[150px]"
+      class="w-field-sm"
       mono
       value={row.name}
       aria-label={t('tools.server.fieldName')}

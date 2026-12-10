@@ -198,7 +198,7 @@
       <CutText text={problem} tip class="text-caption text-error" />
     </span>
   {:else if branch}
-    <span class="flex min-w-0 items-center gap-[5px] text-caption text-muted" data-project-branch>
+    <span class="flex min-w-0 items-center gap-1 text-caption text-muted" data-project-branch>
       <Branch size={12} class="shrink-0" />
       <CutText text={branch} tip />
     </span>

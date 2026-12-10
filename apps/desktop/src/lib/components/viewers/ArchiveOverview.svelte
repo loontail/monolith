@@ -77,7 +77,7 @@
 </script>
 
 <div class="min-h-0 flex-1 overflow-auto focus-inset" {@attach scrollStop} data-archive-overview>
-  <div class="mx-auto grid max-w-[600px] gap-5 px-8 py-8">
+  <div class="mx-auto grid max-w-overview gap-5 px-8 py-8">
     <div class="flex items-center gap-3">
       <FileTypeIcon {name} class="size-6" />
       <div class="grid min-w-0">

@@ -164,10 +164,10 @@
 
 <div bind:this={root} data-terminal-panel data-pane class="flex h-full min-h-0 flex-col surface-side">
   <!-- A pane's head, 44 high as every pane's. The first tab's name starts 16 px in, where the other
-       panels' titles and the shell's prompt (styles/editor.css) do: the head's 7 and the tab's own 9.
+       panels' titles and the shell's prompt (styles/editor.css) do: the head's 6 and the tab's own 10.
        The close button stands as far in as the first tab, so its cross ends about as far from the
        right edge as that name starts. -->
-  <div class="flex h-bar shrink-0 items-center gap-2 px-[7px]" data-pane-head data-measure="terminal-head">
+  <div class="flex h-bar shrink-0 items-center gap-2 px-1.5" data-pane-head data-measure="terminal-head">
     {#if panel.tabs.length > 0}
       <div
         bind:this={list}

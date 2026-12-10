@@ -61,7 +61,7 @@
 </script>
 
 <div
-  class="flex h-[52px] min-w-0 items-center gap-icon rounded-md border border-line-strong surface-card pr-2.5 pl-pop"
+  class="flex h-composer-bar min-w-0 items-center gap-icon rounded-md border border-line-strong surface-card pr-2.5 pl-pop"
   data-composer-bar
   data-dock-plate
   role="status"

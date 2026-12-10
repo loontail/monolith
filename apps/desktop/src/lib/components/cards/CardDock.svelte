@@ -173,7 +173,7 @@
   {/if}
 {/snippet}
 
-<div bind:this={root} class="flex max-h-[min(60vh,560px)] min-h-0 flex-col" data-card-dock={kind}>
+<div bind:this={root} class="flex max-h-dock min-h-0 flex-col" data-card-dock={kind}>
   {#key entry.request.id}
     {#if kind === 'permission'}
       <PermissionCard bind:this={card} {entry} {gate} context={project} before={pager} after={timeLeft} />

@@ -123,7 +123,7 @@
 {#if missing.length > 0}
   <CardList density="page" aria-label={t('shell.first.label')} data-first-steps>
     {#each rows as step (step.id)}
-      <div class="grid min-h-[46px]" data-step={step.id} data-measure="first-step">
+      <div class="grid min-h-row-2" data-step={step.id} data-measure="first-step">
         {#if step.missing === null}
           <ItemRow icon={Check} title={step.name} />
         {:else}

@@ -32,18 +32,18 @@
       <Tip text={t('attachDoc.tip', { name: file.name, size: formatBytes(file.size), kind: t(HOW[kind]) })}>
         {#snippet children({ props })}
           {#if kind === 'image' && file.url}
-            <span class="block size-16 overflow-hidden rounded-lg border border-line glass-picture">
+            <span class="block size-thumb-sm overflow-hidden rounded-lg border border-line glass-picture">
               <img {...props} src={file.url} alt={file.name} class="block size-full object-cover" />
             </span>
           {:else}
             <span
               {...props}
-              class="flex h-control items-center gap-2 rounded-md border border-line surface-card pr-[13px] pl-[11px] glass-card"
+              class="flex h-control items-center gap-2 rounded-md border border-line surface-card pr-3 pl-2.5 glass-card"
               role="img"
               aria-label={file.name}
             >
               <FileTypeIcon name={file.name} />
-              <CutText text={file.name} class="max-w-[180px]" />
+              <CutText text={file.name} class="max-w-name" />
               <span class="shrink-0 text-label text-muted tabular-nums">{formatBytes(file.size)}</span>
             </span>
           {/if}

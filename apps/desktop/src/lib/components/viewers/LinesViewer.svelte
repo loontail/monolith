@@ -283,7 +283,7 @@
         <BarGap />
         <Input
           size="sm"
-          class="w-28"
+          class="w-field-sm"
           inputmode="numeric"
           bind:value={goTo}
           placeholder={t('viewer.bar.goToLine')}

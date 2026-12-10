@@ -139,7 +139,7 @@
 >
   <div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
     <div
-      class="relative max-h-[132px] overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
+      class="relative max-h-excerpt overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
       inert
     >
       <Markdown text={plan} />

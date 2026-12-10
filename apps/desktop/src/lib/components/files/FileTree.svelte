@@ -1381,7 +1381,7 @@
     {#if drag?.active && archiveDrag.current?.source.kind !== 'files'}
       <CutText
         text={dragLabel}
-        class="pointer-events-none absolute z-tip max-w-60 rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
+        class="pointer-events-none absolute z-tip max-w-tip rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
         style="left: {drag.lx + 14}px; top: {drag.ly + 10}px"
         aria-hidden="true"
         data-drag-label

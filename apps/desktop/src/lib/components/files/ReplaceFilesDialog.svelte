@@ -74,7 +74,7 @@
   {#if count > 0}
     <!-- The card of what goes, a row a file; a long list scrolls in it. -->
     <ul
-      class="max-h-[184px] shrink-0 overflow-y-auto rounded-md border border-line text-row [&>*+*]:border-t [&>*+*]:border-line"
+      class="max-h-list shrink-0 overflow-y-auto rounded-md border border-line text-row [&>*+*]:border-t [&>*+*]:border-line"
       aria-label={heading}
       data-clash-names
     >

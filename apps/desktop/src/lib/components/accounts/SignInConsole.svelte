@@ -23,7 +23,7 @@
 </script>
 
 <p>{t('link.account.console')}</p>
-<div bind:this={box} class="flex h-[420px] min-h-0 min-w-0" data-link-console data-measure="link-console">
+<div bind:this={box} class="flex h-console min-h-0 min-w-0" data-link-console data-measure="link-console">
   {#if link.terminal}
     {#await loadTerminal() then { default: Terminal }}
       <Terminal source={link.terminal} autofocus label={t('link.account.console')} {windowKey} />

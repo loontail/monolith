@@ -144,7 +144,7 @@
             {later}
             busy={pending}
             why={wait}
-            class="max-w-[180px] shrink"
+            class="max-w-pick shrink"
             aria-label={t('mode.chip', { mode: label })}
             data-chip="mode"
             data-mode-chip={bypassed ? 'bypass' : undefined}

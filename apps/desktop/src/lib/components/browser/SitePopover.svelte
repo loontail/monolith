@@ -197,7 +197,7 @@
       <section class="grid" aria-label={t('browser.site.blocked')} data-browser-site-group="blocked">
         <p class="pt-3.5 pb-1.5 text-row font-semibold" aria-hidden="true">{t('browser.site.blocked')}</p>
         <CardList>
-          <div class="max-h-[240px] overflow-y-auto [&>*+*]:border-t" data-measure="browser-site-blocked">
+          <div class="max-h-list overflow-y-auto [&>*+*]:border-t" data-measure="browser-site-blocked">
             {#each never as rule (rule.feature)}
               <ItemRow size="popover" icon={Ban} title={t(FEATURE[rule.feature].text)} data-browser-site-row>
                 {#snippet trailing()}{@render forget(rule)}{/snippet}

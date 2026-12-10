@@ -46,7 +46,7 @@ describe('the frame row', () => {
     await settle();
     // The toggle heads the title bar, open or folded, the tabs right after it.
     const band = $('header [data-measure="title-left"]');
-    expect(band.className).toContain('pl-[11px]');
+    expect(band.className).toContain('pl-title-x');
     expect([...band.children].map((el) => (el as HTMLElement).dataset.sideToggle)).toEqual(['true']);
     expect(band.nextElementSibling?.querySelector('[data-tab-strip]')).not.toBeNull();
     expect(document.querySelector('[data-brand]')).toBeNull();
@@ -66,7 +66,7 @@ describe('the frame row', () => {
     expect(header.className).not.toMatch(ground);
     // The free room drags the window; nothing of a chat's own stands in the row (its head has it).
     const gap = $('[data-drag-gap]');
-    expect(gap.classList).toContain('min-w-14');
+    expect(gap.classList).toContain('min-w-drag');
     expect(
       header.querySelector('[data-account-chip], [data-chat-menu-button], [data-worktree-badge]'),
     ).toBeNull();
@@ -82,7 +82,7 @@ describe('the frame row', () => {
     expect(terminal.getAttribute('aria-pressed')).toBe(String(layout.terminalOpen));
     layout.toggleTerminal();
     await settle();
-    expect(group().className).not.toContain('pr-[11px]');
+    expect(group().className).not.toContain('pr-title-x');
     expect(controls()).toHaveLength(3);
     expect(group().nextElementSibling?.contains(controls()[0] ?? null)).toBe(true);
   });
@@ -92,22 +92,22 @@ describe('the frame row', () => {
     show(SideBar, {});
     show(Bar, {});
     await settle();
-    expect($('[data-measure="title-left"]').className).toContain('pl-[96px]');
+    expect($('[data-measure="title-left"]').className).toContain('pl-traffic-lights');
     expect(document.querySelector('[data-brand]')).toBeNull();
     // The traffic lights leave the switcher its whole row under the band.
     expect(document.querySelector('[data-measure="title-left"] [data-side-row="project"]')).toBeNull();
     expect($('[data-side-bar] [data-side-row="project"]').textContent).toContain('atlas');
     expect(controls()).toHaveLength(0);
-    expect(group().className).toContain('pr-[11px]');
+    expect(group().className).toContain('pr-title-x');
     expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
     // Folded, the title bar's toggle keeps the traffic lights' room; in full screen they are gone.
     layout.setSideBar(false);
     await settle();
     const toggle = $('header [data-side-toggle]').parentElement;
-    expect(toggle?.className).toContain('pl-[96px]');
+    expect(toggle?.className).toContain('pl-traffic-lights');
     win.fullscreen = true;
     await settle();
-    expect(toggle?.className).toContain('pl-[11px]');
+    expect(toggle?.className).toContain('pl-title-x');
   });
 
   it('keeps the layout group for every tab, its panel buttons only where the tab has the column', async () => {

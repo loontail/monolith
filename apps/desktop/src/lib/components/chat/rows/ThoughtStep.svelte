@@ -94,7 +94,7 @@
 <StepLine {first} {last}>
   {#if item.readable}
     <div
-      class="group/message flex gap-icon pt-[5px]"
+      class="group/message flex gap-icon pt-[calc((var(--space-row)-1lh)/2)]"
       data-message-group
       data-thought={streaming ? 'live' : 'done'}
       {@attach fades}

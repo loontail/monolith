@@ -94,7 +94,7 @@
       {#if failed.details || cut || open}
         {#if open && failed.details}
           <span
-            class="mono mt-1 block max-h-60 overflow-y-auto text-label wrap-anywhere whitespace-pre-wrap text-muted select-text"
+            class="mono mt-1 block max-h-details overflow-y-auto text-label wrap-anywhere whitespace-pre-wrap text-muted select-text"
           >
             <VisibleText text={failed.details} />
           </span>

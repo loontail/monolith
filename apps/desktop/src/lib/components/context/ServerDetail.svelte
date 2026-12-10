@@ -142,7 +142,7 @@
         <span class={tool.writes ? 'text-attention' : 'text-muted'}>
           {tool.writes ? t('ctx.tool.writes') : t('ctx.tool.reads')}
         </span>
-        <span class="w-16 shrink-0 text-right text-muted tabular-nums">{tool.calls}</span>
+        <span class="w-[8ch] shrink-0 text-right text-muted tabular-nums">{tool.calls}</span>
       </div>
     {/each}
     {#if tools.length > TOOLS_SHOWN && !allTools}

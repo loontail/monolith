@@ -177,7 +177,7 @@
             bind:ref={plate}
             bind:cut
             chevron
-            class="max-w-[240px] min-w-[68px] shrink-[4]"
+            class="max-w-pick min-w-stub shrink-[4]"
             aria-label={says}
             data-chip="start"
             data-measure="start-plate"

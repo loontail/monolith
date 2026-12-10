@@ -233,7 +233,7 @@
         {#each lines as line (line.key)}
           {#if line.amber}
             <li
-              class="flex items-start gap-icon rounded-md border border-line bg-attention-soft px-pop py-[11px]"
+              class="flex items-start gap-icon rounded-md border border-line bg-attention-soft px-pop py-box"
               data-continue-line={line.key}
             >
               <TriangleAlert size={16} class="mt-0.5 shrink-0 text-attention" />
@@ -245,9 +245,9 @@
           {:else}
             <li class="flex items-start gap-icon px-pop text-muted" data-continue-line={line.key}>
               {#if line.key === 'resent'}
-                <RefreshCw size={14} class="mt-[3px] shrink-0" />
+                <span class="flex h-[1lh] shrink-0 items-center"><RefreshCw size={14} /></span>
               {:else}
-                <Info size={14} class="mt-[3px] shrink-0" />
+                <span class="flex h-[1lh] shrink-0 items-center"><Info size={14} /></span>
               {/if}
               <span class="min-w-0">{line.text}</span>
             </li>
@@ -280,7 +280,7 @@
         busy={working}
         disabled={!ready || !preview?.allowed}
         onclick={() => void continuing.confirm()}
-        class="max-w-[320px]"
+        class="max-w-pick-lg"
         data-continue-yes
       >
         <CutText

@@ -102,7 +102,7 @@
   data-sign-in-dialog
 >
   {#if source}
-    <div class="flex h-[360px] min-h-0 flex-col">
+    <div class="flex h-console min-h-0 flex-col">
       {#await loadTerminal() then { default: Terminal }}
         <Terminal
           {source}

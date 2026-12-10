@@ -291,7 +291,7 @@
 
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
-  <CutText text={projectName(chat)} tip class="max-w-[160px]" />
+  <CutText text={projectName(chat)} tip class="max-w-name" />
   <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. Its room is
        every row's, unseen at rest, so the facts before it stand on one right line and stay there as
        the light moves; the account is read out as words, seen or not. -->

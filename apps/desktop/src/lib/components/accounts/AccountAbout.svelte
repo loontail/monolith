@@ -77,7 +77,7 @@
   <span class="min-w-0">
     {t('account.site.text')}
     <Pressable
-      class="link inline-flex items-center gap-[3px] rounded-xs"
+      class="link inline-flex items-center gap-1 rounded-xs"
       onclick={() => links.request(ACCOUNT_SITE.url, { pane: false })}
     >
       {ACCOUNT_SITE.host}<ExternalLink size={12} />

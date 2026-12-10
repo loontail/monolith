@@ -48,7 +48,7 @@
     {#snippet children({ props })}
       <h3
         {...props}
-        class={cn('mb-[3px] text-title wrap-anywhere select-text', mono && 'font-mono')}
+        class={cn('mb-1 text-title wrap-anywhere select-text', mono && 'font-mono')}
         data-agent-title
       >
         {title}
@@ -64,7 +64,7 @@
   {/if}
   {#if facts}
     <p
-      class={cn('min-w-0 text-label wrap-anywhere text-faint tabular-nums', marked && 'mt-[3px] pl-5')}
+      class={cn('min-w-0 text-label wrap-anywhere text-faint tabular-nums', marked && 'mt-1 pl-5')}
       data-agent-numbers
     >
       {#if typeof facts === 'string'}{facts}{:else}{@render facts()}{/if}

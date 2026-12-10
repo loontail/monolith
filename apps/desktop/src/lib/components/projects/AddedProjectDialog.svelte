@@ -114,7 +114,7 @@
 
 {#snippet accountChip(props: Record<string, unknown>)}
   {#if account}
-    <Button {...props} variant="select" size="sm" chevron class="max-w-[220px] shrink-0" data-added-account>
+    <Button {...props} variant="select" size="sm" chevron class="max-w-pick shrink-0" data-added-account>
       <span class="flex min-w-0 items-center gap-2">
         <AccountMark {account} size={18} />
         <CutText text={visibleText(account.profile.label)} />
@@ -201,7 +201,7 @@
                     variant="select"
                     size="sm"
                     chevron
-                    class="max-w-[220px] shrink-0"
+                    class="max-w-pick shrink-0"
                     data-added-browser={currentBrowser?.id ?? LAST}
                   >
                     <span class="flex min-w-0 items-center gap-2">

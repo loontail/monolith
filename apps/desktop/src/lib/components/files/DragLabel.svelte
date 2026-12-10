@@ -42,7 +42,7 @@
 </script>
 
 <div
-  class="pointer-events-none fixed z-tip flex max-w-[280px] items-center gap-2 rounded-md border border-line-strong surface-card px-2.5 py-1.5 text-label shadow-pop"
+  class="pointer-events-none fixed z-tip flex max-w-tip items-center gap-2 rounded-md border border-line-strong surface-card px-2.5 py-1.5 text-label shadow-pop"
   style:left="{drag.x + 14}px"
   style:top="{drag.y + 12}px"
   aria-hidden="true"

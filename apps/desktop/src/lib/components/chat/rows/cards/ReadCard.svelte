@@ -92,7 +92,7 @@
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
   <div
-    class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
+    class="max-h-console overflow-auto py-1.5 font-mono text-code select-text focus-inset"
     {@attach scrollStop}
     {@attach sideScroll}
   >

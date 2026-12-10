@@ -7,6 +7,6 @@
   let { markdown }: { markdown: string } = $props();
 </script>
 
-<div class="max-h-[320px] max-w-[560px] overflow-auto px-2.5 py-1.5 text-label" data-lsp-hover>
+<div class="max-h-details max-w-hover-card overflow-auto px-2.5 py-1.5 text-label" data-lsp-hover>
   <Markdown text={markdown} />
 </div>

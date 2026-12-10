@@ -170,10 +170,10 @@
 
 <!-- Editing, its edge steps over its resting one (to the focus colour where the keys brought it):
      drawn by the focus itself, so it is there at once. The buttons in it stand in its corners, 4 px
-     from its ends as from its top and foot (its border's pixel in it): its 8 less 4 round. -->
+     from its top and foot and 5 from its ends (its border's pixel in each): its 8 less 4 round. -->
 <div
   bind:this={box}
-  class="relative mx-2 flex h-control-md min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-[3px] has-[[data-browser-address]:focus]:border-edge-focus keys:has-[[data-browser-address]:focus]:border-focus"
+  class="relative mx-2 flex h-control-md min-w-0 flex-1 items-center gap-2 rounded-md border border-line surface-card pr-1 pl-1 has-[[data-browser-address]:focus]:border-edge-focus keys:has-[[data-browser-address]:focus]:border-focus"
   data-browser-field={site}
   data-measure="browser-field"
 >
@@ -255,7 +255,7 @@
   {#if local && browser.status?.capabilities.localWeb}
     <Pressable
       class={cn(
-        '-mr-0.5 flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-[7px] text-label over:bg-hover',
+        'flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-1.5 text-label over:bg-hover',
         web ? 'text-attention' : 'text-muted over:text-fg',
       )}
       aria-haspopup="dialog"
@@ -272,7 +272,7 @@
       {#snippet children({ props })}
         <Pressable
           {...props}
-          class="-mr-0.5 grid h-6 shrink-0 place-items-center rounded-xs px-[7px] text-muted over:bg-hover over:text-fg"
+          class="grid h-6 shrink-0 place-items-center rounded-xs px-1.5 text-muted over:bg-hover over:text-fg"
           aria-label={t('browser.bar.blocked')}
           aria-haspopup="dialog"
           aria-expanded={siteOpen}

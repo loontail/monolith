@@ -30,7 +30,7 @@
   aria-label={name}
   aria-keyshortcuts="Delete"
   class={cn(
-    'group/tab relative flex h-control-sm max-w-[230px] shrink-0 items-center rounded-md px-[9px] text-label font-medium whitespace-nowrap focus-inset select-none row-press corner-md nested-[3px]',
+    'group/tab relative flex h-control-sm max-w-pick shrink-0 items-center rounded-md px-2.5 text-label font-medium whitespace-nowrap focus-inset select-none row-press corner-md nested-0.5',
     active ? 'row-chosen text-fg' : 'text-muted hover:bg-hover hover:text-fg',
   )}
   data-measure="terminal-tab"
@@ -38,11 +38,11 @@
 >
   <!-- The tab is as wide as its name; under the pointer the name ends before the mark. -->
   <CutText text={name} bind:cut={long} class="invisible" aria-hidden="true" />
-  <span class="absolute inset-y-0 right-[9px] left-[9px] flex items-center group-hover/tab:right-[25px]">
+  <span class="absolute inset-y-0 right-2.5 left-2.5 flex items-center group-hover/tab:right-6">
     <CutText text={name} tip={long} data-terminal-name />
   </span>
-  <!-- In its corner, 3 px from its end as from its top: the tab's 8 less 3 round (`nested-[3px]`). -->
-  <span class="absolute top-[3px] right-[3px] hidden group-hover/tab:block">
+  <!-- In its corner, in its middle and 2 from its end: the tab's 8 less 2 round (`nested-0.5`). -->
+  <span class="absolute inset-y-0 right-0.5 hidden items-center group-hover/tab:flex">
     <TabClose {onclose} data-terminal-close />
   </span>
 </div>

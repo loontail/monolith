@@ -159,7 +159,7 @@
 {#snippet rows(menu: boolean)}
   <!-- The bars stand beside the list of tabs, which holds tabs only. -->
   {#if loading && items.length === 0}
-    <div class="flex h-[38px]" data-master-loading><LoadingState scale="row" class="flex-1" /></div>
+    <div class="flex h-row-card" data-master-loading><LoadingState scale="row" class="flex-1" /></div>
   {/if}
   <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
   <div
