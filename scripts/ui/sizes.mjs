@@ -143,7 +143,7 @@ export const DRAWN_SIZES = {
   'drawn-panel-button': { w: 30, h: 30 },
   'drawn-stop-all': { w: 64.6, h: 26, text: true },
   'drawn-project': { w: 86, h: 30, text: true },
-  'drawn-new-account': { w: 159.6, h: 30, text: true },
+  'drawn-new-account': { w: 160.6, h: 30, text: true },
   // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
   // Ultracode, the mode, Bypass.
   'drawn-model': { w: 145.8, h: 28, radius: 8, text: true },
