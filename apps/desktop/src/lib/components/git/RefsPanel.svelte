@@ -126,7 +126,7 @@
   function listPx(group: RefGroup): number {
     const remotes = group.id === 'remote' ? (repo.refs?.remotes.length ?? 0) : 0;
     const note = group.id === 'tags' && repo.refs?.tagsMore ? 2 + 32 : 0;
-    return rowsPx(group.rows.length) + remotes * LABEL_PX + Math.max(0, remotes - 1) * PAD + note;
+    return rowsPx(group.rows.length) + remotes * (LABEL_PX + GAP_PX) + Math.max(0, remotes - 1) * PAD + note;
   }
   /**
    * As high as the tallest group asks, or the rail (six rows while the refs are read): the same
