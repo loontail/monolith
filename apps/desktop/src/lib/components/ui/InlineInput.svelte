@@ -90,14 +90,14 @@
   .inline-input:disabled {
     color: var(--fg-disabled);
   }
-  /* Under glass a small field (6 round) round the text, 2 px over and under it and 5 px beside it
+  /* Under glass a small field (6 round) round the text, 2 px over and under it and 6 px beside it
      (clear of an icon 8 px before it), out of the layout: the text stays where the name stood. Its
      ring is its focus, a step brighter where the pointer put it, the ring's colour where the keys
      did; red where the name is wrong; while it is saved half its plate, the strong line, no light. */
   :global(:root[data-glass]) .inline-input {
-    max-width: calc(100% + 10px);
-    margin: -2px -5px;
-    padding: 2px 5px;
+    max-width: calc(100% + var(--spacing) * 3);
+    margin: calc(var(--spacing) * -0.5) calc(var(--spacing) * -1.5);
+    padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
     border-radius: var(--radius-sm);
     background-color: var(--plate);
     box-shadow: var(--glass-edge), var(--glass-seat);

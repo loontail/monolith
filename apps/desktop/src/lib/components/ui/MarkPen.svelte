@@ -15,7 +15,7 @@
   bind:ref
   {...rest}
   class={cn(
-    'absolute -right-[5px] -bottom-[5px] grid size-chip place-items-center rounded-full border border-line-strong bg-card text-muted ring-2 ring-(--surface) over:border-edge over:bg-selected over:text-fg',
+    'absolute -right-pen-out -bottom-pen-out grid size-chip place-items-center rounded-full border border-line-strong bg-card text-muted ring-2 ring-(--surface) over:border-edge over:bg-selected over:text-fg',
     open && 'border-edge bg-selected text-fg',
     className,
   )}

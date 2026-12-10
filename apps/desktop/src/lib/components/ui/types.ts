@@ -516,9 +516,9 @@ export interface SearchFieldProps extends Omit<
   inset?: 8 | 10;
   /**
    * With `lead`, px from its glyph's place to its words, as the rows' from their icon's: 10, 8 after
-   * Git's refs' group heads, 9 over rows that still keep it.
+   * Git's refs' group heads.
    */
-  gap?: 8 | 9 | 10;
+  gap?: 8 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;

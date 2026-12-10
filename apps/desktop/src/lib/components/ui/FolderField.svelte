@@ -33,7 +33,7 @@
 >
   <span id="{uid}-label" class="text-label font-medium wrap-anywhere text-muted">{label}</span>
   <div
-    class="flex h-control-md min-w-0 items-center gap-2 rounded-md border border-line-strong pr-1 pl-[11px] glass-field"
+    class="flex h-control-md min-w-0 items-center gap-2 rounded-md border border-line-strong pr-1 pl-3 glass-field"
   >
     <Folder size={16} class="shrink-0 text-muted" />
     {#if path}
@@ -55,7 +55,7 @@
     </Button>
   </div>
   {#if hint}
-    <p class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-folder-hint>
+    <p class="flex min-w-0 items-center gap-1 text-caption text-faint" data-folder-hint>
       <CornerDownRight size={12} class="shrink-0" />
       <CutText text={hint} tip />
     </p>

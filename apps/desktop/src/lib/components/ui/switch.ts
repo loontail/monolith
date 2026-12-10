@@ -12,7 +12,7 @@ import { cn } from '$lib/utils';
  */
 export function switchTrack(on: boolean): string {
   return cn(
-    'relative inline-block h-5 w-[34px] shrink-0 rounded-full border transition-colors motion-move',
+    'relative inline-block h-5 w-switch shrink-0 rounded-full border transition-colors motion-move',
     'forced-colors:border-edge forced-colors:bg-ground forced-colors:[&:is(:disabled,[data-why],:disabled_*,[data-why]_*)]:border-[GrayText]',
     on
       ? 'border-transparent bg-primary forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:[&:is(:disabled,[data-why],:disabled_*,[data-why]_*)]:bg-[GrayText] glass-ink-well'
