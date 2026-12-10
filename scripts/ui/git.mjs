@@ -57,25 +57,20 @@ const PANEL = {
   ...COMMIT,
 };
 // The tab's two pane heads of 44, each its pane's: the refs' filter, the graph's tools, the right
-// column's beside them on one line. The graph's is in its island's flow; its first and last plates
-// stand in the island's corners, 6 px from its sides as from its top: each group of tools a plate 32
-// high and the island's 14 less 6 round, its tools segments 2 px in, 28 high, an icon alone 28 wide,
-// one with its name 7 px in before the icon and 8 after the words. How wide the graph's pane is is
-// the sheet's: not measured here.
+// column's beside them on one line. The graph's is in its island's flow; its first and last tools
+// stand in the island's corners, 6 px from its sides as from its top: each tool an icon 32 square
+// and the island's 14 less 6 round. How wide the graph's pane is is the sheet's: not measured here.
 const TOOLBAR = {
   'git-toolbar': { h: 44, pad: '0px 6px' },
-  'git-plate': { h: 32, radius: 8, pad: '2px' },
-  'git-seg': { w: 28, h: 28, radius: 6 },
-  'git-seg-word': { h: 28, radius: 6, pad: '0px 8px 0px 7px' },
-  'git-due': { h: 28, radius: 6 },
+  'git-tool': { w: 32, h: 32, radius: 8 },
 };
-/** The head where nothing is due to sync: no button with words of that to measure. */
-const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
-// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first plate, the sync tools',
-// in the island's corner, 6 px in.
+/** The head where nothing is due to sync: the same tools. */
+const IDLE = TOOLBAR;
+// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first group, the sync
+// tools', in the island's corner, 6 px in.
 const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
-  'the head’s first plate': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
+  'the head’s first group': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
 };
 // The refs in the head's Filters: one panel 560 wide and 10 round, 4 px of padding under glass; its
 // filter and + across its top, 34 high and its 10 less 4 round; under them the groups' rail, each
@@ -487,7 +482,7 @@ export const scenes = {
     const due = page.locator('[data-git-toolbar] [data-git-due]');
     same('Pull is due', [await due.getAttribute('data-git-tool'), await words(page, '[data-git-toolbar] [data-git-due]')], [
       'pull',
-      'Pull 2',
+      '2',
     ]);
     same('its count in ink', await due.locator('[data-git-tool-count]').evaluate((el) => el.classList.contains('ink')), true);
     same('Push with its count', await count(page, 'push'), '2');
@@ -1592,7 +1587,7 @@ export const scenes = {
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
     same('no lines at rest', lines.every((l) => l === 'none'), true);
   }),
-  // At 900 x 560 the graph has the whole tab, its head's first plate in the island's corner (Pull and
+  // At 900 x 560 the graph has the whole tab, its head's first group in the island's corner (Pull and
   // Push carry the counts); the branch menu opens under the Branch tool (shot `git-narrow-branches`);
   // the column floats open beside the graph, which gives it room, its head the repository's chip.
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
@@ -1605,8 +1600,8 @@ export const scenes = {
     same('the repository in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
     same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
-    const first = await page.locator('[data-git-toolbar] .plate').first().boundingBox();
-    same('the first plate leads the head, in the island’s corner', Math.round(first.x - head.x), 6);
+    const first = await page.locator('[data-git-toolbar] [data-git-tools]').first().boundingBox();
+    same('the first group leads the head, in the island’s corner', Math.round(first.x - head.x), 6);
     await page.locator('[data-git-rows]').focus();
     await page.keyboard.press('Alt+b');
     await page.locator('[data-git-branches]').first().waitFor();
@@ -1615,8 +1610,8 @@ export const scenes = {
     await press(page, 'Escape');
     await pause(page, 300);
   }),
-  // Narrow, with a repository to choose as well: the picker is the column's head's, the head's tools
-  // fold into its ⋯ where it is shortest, and nothing runs past the head's end.
+  // Narrow, with a repository to choose as well: the picker is the column's head's, what makes and
+  // the history fold into the head's ⋯ where it is shortest, and nothing runs past the head's end.
   ...Object.fromEntries(
     [
       ['git-narrow-repos', 'narrow'],
@@ -1635,7 +1630,7 @@ export const scenes = {
         same('no picker in the head', await head.locator('[data-git-repository]').count(), 0);
         same('the picker in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
         const room = await head.evaluate((bar) => {
-          const last = [...bar.querySelectorAll('[role="toolbar"] .plate')].at(-1)?.getBoundingClientRect();
+          const last = bar.querySelector('[role="toolbar"] > :last-child')?.getBoundingClientRect();
           return last ? Math.round(bar.getBoundingClientRect().right - last.right) : null;
         });
         // In the head, in the island's corner: 6 px from its end as from its top.
