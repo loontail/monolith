@@ -30,12 +30,12 @@
   class={cn(
     // Its icon 14 px in, as a word box's words, its last button as far from the end as from the top
     // and the foot, 12 (under forced colours the border's pixel more).
-    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-3 ps-pop pe-3 glass-card',
+    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-box ps-pop pe-box glass-card',
     className,
   )}
   {...rest}
 >
-  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-icon">
+  <div class="flex min-w-0 flex-1 basis-[13em] items-center gap-icon">
     <Icon size={16} class={cn('shrink-0', toneText[tone])} />
     <!-- Lines of 20: on one line it is 44 high, on whole pixels. -->
     <span class="min-w-0 flex-1 leading-name wrap-anywhere">{@render children()}</span>

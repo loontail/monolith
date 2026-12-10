@@ -12,13 +12,13 @@
     variants: {
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
-        lg: 'h-control-lg gap-2 px-[17px] text-base leading-none font-medium',
+        lg: 'h-control-lg gap-2 px-4 text-base leading-none font-medium',
         md: 'h-control-md gap-1.5 px-3 text-base leading-none font-medium',
         sm: 'h-control-sm gap-1.5 px-2.5 text-label leading-none font-medium',
         strip: 'h-control gap-1.5 px-2.5 text-label leading-none font-medium',
         /** In an island's head of 44, in its corner: 6 from its top and foot (`Bar`). */
         head: 'h-control-md gap-1.5 px-2.5 text-label leading-none font-medium',
-        chip: 'h-control gap-1.5 px-[7px] text-base leading-none font-normal',
+        chip: 'h-control gap-1.5 px-2 text-base leading-none font-normal',
       },
       variant: {
         // Off, a filled look is a ground a step off the card's, its words dim: seen as a button, not
@@ -57,7 +57,7 @@
       },
       full: { true: 'w-full' },
       /** A pill that starts with a round mark (a chat's account): the mark sits 4 px from its edge. */
-      pill: { true: 'rounded-full pr-[11px] pl-1' },
+      pill: { true: 'rounded-full pr-2.5 pl-1' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
       /**

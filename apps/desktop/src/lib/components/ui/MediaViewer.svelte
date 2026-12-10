@@ -403,7 +403,7 @@
             <div class="flex min-w-0 items-center gap-3 p-3" data-media-beside>
               <div class="flex min-w-0 flex-1" data-media-beside>
                 <p
-                  class="flex h-[34px] min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-card-in shadow-float frost-plate"
+                  class="flex h-plate min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-card-in shadow-float frost-plate"
                 >
                   <CutText text={item?.label ?? ''} tip data-media-label />
                   {#if several}
@@ -427,7 +427,7 @@
                   onclick={() => zoomTo(scale / ZOOM.step)}
                 />
                 <Pressable
-                  class="h-control min-w-[52px] rounded-md px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
+                  class="h-control min-w-12 rounded-md px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
                   aria-label={t('ui.media.actualFrom', { percent })}
                   disabled={!natural}
                   onclick={() => zoomTo(1)}
@@ -485,7 +485,7 @@
             >
               {#if why}
                 <span
-                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-icon rounded-pop border border-line-strong surface-card px-pop py-[13px] text-muted shadow-float frost-plate"
+                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-icon rounded-pop border border-line-strong surface-card px-pop py-box text-muted shadow-float frost-plate"
                   role="alert"
                 >
                   <ImageOff size={16} class="shrink-0" />{why}
@@ -553,7 +553,7 @@
                     <div role="listitem" class="shrink-0" {@attach watchCell} data-media-cell={one.key}>
                       <Pressable
                         class={cn(
-                          'relative block size-14 overflow-hidden rounded-md opacity-60 transition-opacity over:opacity-100',
+                          'relative block size-thumb-xs overflow-hidden rounded-md opacity-60 transition-opacity over:opacity-100',
                           // The one shown ringed in the accent over its picture, inside its own box.
                           'after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:inset-ring-2 after:inset-ring-transparent',
                           i === at &&

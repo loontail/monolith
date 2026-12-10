@@ -76,8 +76,8 @@
             icons
               ? 'hit-area w-6 justify-center rounded-sm'
               : small
-                ? 'hit-area rounded-full px-2 text-caption leading-line first:pl-[9px] last:pr-[9px]'
-                : cn('px-[11px] text-label leading-name', inRow ? 'hit-area rounded-xs' : 'rounded-sm'),
+                ? 'hit-area rounded-full px-2 text-caption leading-line first:pl-2.5 last:pr-2.5'
+                : cn('px-2.5 text-label leading-name', inRow ? 'hit-area rounded-xs' : 'rounded-sm'),
           )}
         >
           {#if item.leading}{@render item.leading()}{:else if Icon}<Icon

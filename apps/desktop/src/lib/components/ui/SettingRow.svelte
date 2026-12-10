@@ -45,10 +45,10 @@
 </script>
 
 <!-- On whole pixels. One line is 40 px high whatever stands at its end (up to 30), 41 with the line
-     over it in a card; with a second line 9 px over and under its lines. Its words 14 px in. The
-     controls at its end are 24 high (`inSettingRow`), so the last stands in the card's corner, as far
-     from its edge as from the row's top and foot: 8, as far in as the card is round; a switch, 20
-     high, 10. -->
+     over it in a card; with a second line 56 (57 with the line over it), its lines in its middle. Its
+     words 14 px in. The controls at its end are 24 high (`inSettingRow`), so the last stands in the
+     card's corner, as far from its edge as from the row's top and foot: 8, as far in as the card is
+     round; a switch, 20 high, 10. -->
 <RowFrame
   {disabled}
   class={cn(
@@ -56,8 +56,8 @@
     'has-[>[data-row-control]:last-child]:pr-2 has-[>:last-child>[data-row-control]:last-child]:pr-2',
     'has-[>[role=switch]:last-child]:pr-2.5 has-[>:last-child>[role=switch]:last-child]:pr-2.5',
     detail
-      ? 'py-[9px]'
-      : 'min-h-row-setting py-[5px] [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]',
+      ? 'min-h-row-card-2 py-card-y [[data-card]>*+&]:min-h-[calc(var(--space-row-card-2)+1px)]'
+      : 'min-h-row-setting py-1 [[data-card]>*+&]:min-h-[calc(var(--space-row-setting)+1px)]',
     className,
   )}
   {...rest}

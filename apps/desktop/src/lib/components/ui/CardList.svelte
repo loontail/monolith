@@ -16,7 +16,7 @@
         panel: { root: 'gap-2', head: 'min-h-control-sm gap-2', action: 'has-[>.glass-ghost]:-mr-2.5' },
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
-        page: { root: 'gap-2', head: 'min-h-control gap-[9px]', action: '-mr-2.5' },
+        page: { root: 'gap-2', head: 'min-h-control gap-2', action: '-mr-2.5' },
         // Its label's line 20 px, so the card under it stands on whole pixels.
         settings: { root: 'gap-2', head: 'min-h-5 gap-2 leading-name', action: '-mr-2.5' },
       },
@@ -32,7 +32,7 @@
       section: {
         true: {
           root: 'group-section gap-0',
-          head: 'h-row gap-2 px-2 leading-name has-[[role=radiogroup]]:h-[34px]',
+          head: 'h-row gap-2 px-2 leading-name has-[[role=radiogroup]]:h-plate',
           fold: 'h-row min-h-0 pl-2',
           action: 'has-[>.glass-ghost]:-mr-2 has-[>.glass-ghost]:self-stretch has-[[role=radiogroup]]:-mr-1',
           card: 'mt-0.5',

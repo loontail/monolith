@@ -37,7 +37,7 @@
   let lead = $derived(bare ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
   /** From its glyph's place to its words, px. */
   let gap = $derived(words ?? 10);
-  const GAP = { 8: 'gap-2', 9: 'gap-[9px]', 10: 'gap-icon' } as const;
+  const GAP = { 8: 'gap-2', 10: 'gap-icon' } as const;
 
   function clear(): void {
     value = '';
@@ -57,10 +57,10 @@
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
-    // The clear button's 20 px as far from the end as from the top: 5 in a field of 30 (8 round: it
-    // is 3; 6 round: past its corner, its own 3), 6 in one of 32 (8 round: 2, so the scale's least,
-    // 3); the toggles' 22 px 4 from it. Under forced colours the border's pixel is in it.
-    toggles || size === 'line' ? 'pr-1' : size === 'head' ? 'pr-1.5' : 'pr-[5px]',
+    // The clear button's 20 px 4 from the end in a field of 30, 5 from its top and foot (8 round: it
+    // is 3, inside the field's curve); 6 in one of 32, as from its top (8 round: 2, so the scale's
+    // least, 3); the toggles' 22 px 4 from it. Under forced colours the border's pixel is in it.
+    !toggles && size === 'head' ? 'pr-1.5' : 'pr-1',
     // Over a list its glyph stands where the rows' icons do, 10 from its edge (8 over rows of that
     // padding), and its words where theirs do: 10 after the place, 8 after the group heads' icons of
     // Git's refs.
@@ -74,9 +74,9 @@
     size === 'head' && 'h-control-md rounded-nested',
     bar &&
       'mx-px h-12 w-auto gap-icon rounded-none border-x-0 border-t-0 border-line pr-3 pl-[calc(var(--space-glyph)-1px)] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:border-b-rim',
-    // The top line of a popover's list, from its one edge to the other: its glyph where the rows'
-    // icons stand under it, and its words where theirs do, 10 after.
-    size === 'line' && 'h-10 gap-icon rounded-none border-0 pl-2.5',
+    // The top line of a popover's list, from rim to rim: its glyph where the rows' icons stand under
+    // it (the inset and a row's start, less the rim's pixel it starts after), its words 10 after.
+    size === 'line' && 'h-10 gap-icon rounded-none border-0 pl-[calc(var(--space-glyph)-1px)]',
     className,
   )}
 >

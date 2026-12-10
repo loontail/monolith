@@ -69,7 +69,7 @@
     <ResizeHandle
       axis="x"
       reverse={at === 'end'}
-      class="absolute inset-y-0 -left-[3px]"
+      class="absolute inset-y-0 -left-handle-out"
       label={edge.label}
       value={inRow}
       min={edge.min}

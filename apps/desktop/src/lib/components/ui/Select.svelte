@@ -105,7 +105,7 @@
     maxPicks={ROWS}
     width={menuWidth}
     class={menuWidth === undefined
-      ? 'max-w-[min(420px,calc(100vw-2*var(--space-frame-gap)))] min-w-[max(var(--w-menu),var(--bits-dropdown-menu-anchor-width))]'
+      ? 'max-w-[min(var(--w-menu-lg),calc(100vw-2*var(--space-frame-gap)))] min-w-[max(var(--w-menu),var(--bits-dropdown-menu-anchor-width))]'
       : 'max-w-[calc(100vw-2*var(--space-frame-gap))]'}
   >
     {#if all.length === 0}

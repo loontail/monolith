@@ -15,8 +15,8 @@
       size: {
         md: 'h-control-md gap-icon rounded-md px-3 text-base',
         sm: 'h-control gap-icon rounded-md px-3 text-base has-data-field-toggle:pr-1',
-        xs: 'h-control-sm gap-1.5 rounded-sm px-[9px] text-row has-data-field-toggle:pr-0.5',
-        row: 'h-6 gap-1.5 rounded-sm px-[9px] text-row has-data-field-toggle:pr-0.5',
+        xs: 'h-control-sm gap-1.5 rounded-sm px-2.5 text-row has-data-field-toggle:pr-0.5',
+        row: 'h-6 gap-1.5 rounded-sm px-2.5 text-row has-data-field-toggle:pr-0.5',
       },
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {

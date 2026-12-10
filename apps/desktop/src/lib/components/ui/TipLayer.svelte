@@ -277,7 +277,7 @@
     bind:this={box}
     role="tooltip"
     class={[
-      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards py-1 pl-2 text-caption leading-mark break-words text-fg shadow-tip frost',
+      'pointer-events-none fixed z-tip inline-flex w-max max-w-tip items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards py-1 pl-2 text-caption leading-mark break-words text-fg shadow-tip frost',
       // Its last cap in its corner, as far from its end as from its top and foot.
       tip.keys.length > 0 ? 'pr-1' : 'pr-2',
       shown ? !still && 'animate-in fade-in-0' : 'animate-out fade-out-0',

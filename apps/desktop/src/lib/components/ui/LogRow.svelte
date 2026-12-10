@@ -10,7 +10,7 @@
 
 <div
   class={cn(
-    'grid grid-cols-[58px_52px_minmax(0,1fr)] gap-2 px-[var(--row-x,var(--space-card-in))] py-[7px] text-label leading-note',
+    'grid grid-cols-[58px_52px_minmax(0,1fr)] gap-2 px-[var(--row-x,var(--space-card-in))] py-card-y text-label leading-note',
     className,
   )}
   {...rest}

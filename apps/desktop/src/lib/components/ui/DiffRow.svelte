@@ -22,7 +22,7 @@
     context: `w-(--diff-gutter,24px) ${CELL} text-faint`,
     add: `w-(--diff-gutter,24px) ${CELL} text-muted`,
     del: `w-(--diff-gutter,24px) ${CELL} text-muted`,
-    picked: `relative -ml-[var(--diff-side,var(--space-glyph))] w-[calc(var(--diff-gutter,24px)+var(--diff-side,var(--space-glyph)))] ${CELL} bg-selected text-fg`,
+    picked: `relative -ml-[var(--diff-side,var(--space-glyph))] w-[calc(var(--diff-gutter,--spacing(6))+var(--diff-side,var(--space-glyph)))] ${CELL} bg-selected text-fg`,
   };
   const FOLD =
     'focus-inset flex h-7 items-center border-y border-line px-[var(--diff-side,var(--space-glyph))] text-label text-faint';

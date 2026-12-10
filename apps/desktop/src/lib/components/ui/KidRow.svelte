@@ -48,8 +48,8 @@
   {/if}
   {#if hasKids}
     <span
-      class="absolute top-[calc(50%+9px)] bottom-0 w-0.5 bg-line-strong"
-      style:left="calc(var(--row-side) + {7 + 26 * level}px)"
+      class="absolute top-[calc(50%+var(--space-kid-drop))] bottom-0 w-0.5 bg-line-strong"
+      style:left="calc(var(--row-side) + var(--space-kid-x) + {level} * var(--space-kid-step))"
       aria-hidden="true"
     ></span>
   {/if}

@@ -63,8 +63,8 @@
     'flex items-center outline-none select-none',
     rowBox,
     ROW_GAP,
-    // Of two lines, a menu's 48; in the command bar (a list of its own padding) 7 over and under them.
-    sub && 'min-h-row-2 [[data-pick-inset]_&]:py-[7px]',
+    // Of two lines, a menu's 48; in the command bar (a list of its own padding) 6 over and under them.
+    sub && 'min-h-row-2 [[data-pick-inset]_&]:py-1.5',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
     rowPressed.option,
     muted && 'text-muted aria-selected:text-fg',

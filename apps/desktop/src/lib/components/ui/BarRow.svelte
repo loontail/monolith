@@ -27,7 +27,7 @@
 {#snippet content()}
   <!-- Where it comes from gives way before its name; the row's own tooltip, where it has one, is the
        only one. -->
-  <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
+  <span class="flex min-w-0 flex-1 items-baseline gap-source">
     <CutText text={name} tip={!title} />
     {#if source}<CutText text={source} tip={!title} class="shrink-[999] text-label text-muted" />{/if}
   </span>

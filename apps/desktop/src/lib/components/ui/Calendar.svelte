@@ -247,7 +247,7 @@
 {#snippet title(text: string, words: string, open: () => void)}
   <Pressable
     tabindex={-1}
-    class="inline-flex h-control-sm items-center gap-[5px] rounded-sm px-1.5 text-row font-semibold whitespace-nowrap over:bg-hover"
+    class="inline-flex h-control-sm items-center gap-1 rounded-sm px-1.5 text-row font-semibold whitespace-nowrap over:bg-hover"
     aria-label={words}
     onclick={open}
     data-calendar-title
@@ -267,7 +267,7 @@
   {#if view === 'days'}
     <div class="flex gap-section">
       {#each showing as month, i (month)}
-        <div class="w-56" data-calendar-month={monthTitle.format(month)}>
+        <div class="w-calendar" data-calendar-month={monthTitle.format(month)}>
           <div class="mb-0.5 flex h-row items-center gap-0.5">
             {#if i === 0}
               {@render arrow(true, t('ui.calendar.previousMonth'), canBack, () => move(-1))}

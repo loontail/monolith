@@ -87,10 +87,10 @@
     oncancel();
   }
 
-  /** A step's switch, 3 px into its track's 8: 4 round. */
+  /** A step's switch, 2 px into its track's 8: 6 round. */
   const stepClass = (on: boolean) =>
     cn(
-      'flex h-[42px] min-w-0 items-center gap-icon rounded-xs pr-2.5 pl-2 text-left transition-colors',
+      'flex h-11 min-w-0 items-center gap-icon rounded-sm pr-2.5 pl-2 text-left transition-colors',
       on ? 'surface-card text-fg inset-ring inset-ring-line-strong' : 'text-muted over:bg-hover over:text-fg',
     );
 </script>
@@ -98,7 +98,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (Escape, which is Cancel) -->
 <div
   class={cn(
-    'grid w-[392px] overflow-hidden text-base text-fg select-none surface-card',
+    'grid w-icon-editor overflow-hidden text-base text-fg select-none surface-card',
     !flat && 'rounded-lg',
     flat && 'rounded-lg border border-line-strong',
   )}
@@ -106,9 +106,9 @@
   data-icon-editor={kind}
 >
   <!-- As high in every step and tab: the popover keeps its place while the user looks around. -->
-  <div class="flex h-[468px] min-w-0 flex-col gap-2.5 px-3.5 pt-3 pb-2">
+  <div class="flex h-editor-body min-w-0 flex-col gap-2.5 px-3.5 pt-3 pb-2">
     <div
-      class="grid grid-cols-2 gap-[3px] rounded-md bg-control p-[3px]"
+      class="grid grid-cols-2 gap-0.5 rounded-md bg-control p-0.5"
       role="group"
       aria-label={t('mark.editor.steps')}
       data-editor-steps
@@ -135,10 +135,7 @@
       >
         <span class="grid size-6 shrink-0 place-items-center">
           <span
-            class={cn(
-              'size-[22px]',
-              swatch ? 'identity-tile' : 'bg-selected inset-ring-1 inset-ring-line-strong',
-            )}
+            class={cn('size-6', swatch ? 'identity-tile' : 'bg-selected inset-ring-1 inset-ring-line-strong')}
             style:border-radius={kind === 'account' ? '999px' : 'var(--radius-sm)'}
             style:--tile-from-light={swatch?.tile.light.from}
             style:--tile-to-light={swatch?.tile.light.to}

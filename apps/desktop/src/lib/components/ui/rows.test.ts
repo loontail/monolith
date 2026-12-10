@@ -264,11 +264,13 @@ describe('an item', () => {
 
   it('is as high as what it holds: one line, two, or a compact one', () => {
     // Its sides a card's, or those a card that is no card gives its rows (`--row-x`).
-    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-row-card', 'px-(--row-side)', 'py-2']));
+    expect(classes(item({}))).toEqual(
+      expect.arrayContaining(['min-h-row-card', 'px-(--row-side)', 'py-card-y']),
+    );
     expect(classes(item({}))).toContain('[--row-side:var(--row-x,var(--space-card))]');
     expect(classes(item({}))).not.toContain('glass:[--row-side:var(--row-x,14px)]');
     expect(classes(item({ detail: 'x' }))).not.toContain('min-h-row-card');
-    expect(classes(item({ detail: 'x' }))).toContain('py-[9px]');
+    expect(classes(item({ detail: 'x' }))).toEqual(expect.arrayContaining(['min-h-row-card-2', 'py-card-y']));
     expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('min-h-row-card');
     // In a popover's list (webi): a menu's row, its words as the popover's, the icon in a column as
     // wide as it is (16).
