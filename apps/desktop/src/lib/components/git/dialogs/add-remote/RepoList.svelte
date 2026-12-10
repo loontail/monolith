@@ -111,7 +111,7 @@
   <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-inset" data-remote-list>
     {#if suggested}
       <div
-        class="flex h-row-label items-end px-glyph pb-1 text-caption text-muted first:mt-inset not-first:mt-groups"
+        class="flex h-row-label items-end px-glyph pb-1 text-caption leading-line text-muted first:mt-inset not-first:mt-groups"
       >
         {t('git.addRemote.suggested')}
       </div>
@@ -126,7 +126,7 @@
     {#if rest.length > 0}
       {#if suggested || (source.kind === 'all' && onsource)}
         <div
-          class="flex h-row-label items-end px-glyph pb-1 text-caption text-muted first:mt-inset not-first:mt-groups"
+          class="flex h-row-label items-end px-glyph pb-1 text-caption leading-line text-muted first:mt-inset not-first:mt-groups"
         >
           {t('git.addRemote.onIntegrations')}
         </div>
