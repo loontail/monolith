@@ -43,7 +43,7 @@
 </script>
 
 <div
-  class="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-[60px] text-center"
+  class="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-state-lift text-center"
   role="status"
   data-state-view="empty"
   data-git-state="none"

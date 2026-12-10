@@ -125,7 +125,7 @@
 {#snippet toggle(label: string)}
   <Pressable
     class={[
-      'inline-flex h-[22px] items-center gap-1 rounded-xs text-label font-medium text-accent-text decoration-1 underline-offset-2 over:underline',
+      'inline-flex h-chip items-center gap-1 rounded-xs text-label font-medium text-accent-text decoration-1 underline-offset-2 over:underline',
       !only && 'mt-1',
     ]}
     aria-expanded={all}
@@ -144,7 +144,7 @@
          which the clamp would not see into). -->
     <div
       bind:this={box}
-      class={['w-full text-row leading-5 wrap-anywhere text-muted select-text', !all && 'line-clamp-6']}
+      class={['w-full text-row leading-name wrap-anywhere text-muted select-text', !all && 'line-clamp-6']}
       data-git-body
     >
       {#each blocks as block, i (i)}
@@ -201,7 +201,7 @@
   {/if}
   {#if all && rest !== ''}
     <p
-      class="mt-1 w-full font-mono text-code leading-5 whitespace-pre-wrap wrap-anywhere text-faint select-text"
+      class="mt-1 w-full font-mono text-code leading-name whitespace-pre-wrap wrap-anywhere text-faint select-text"
       data-git-body-comments
     >
       <VisibleText text={rest} />
