@@ -164,11 +164,7 @@
      too. -->
 <CardList label={t('git.commit.label')} section={false}>
   <!-- The box's own padding is the text's: a press anywhere in the cell is one in the box. -->
-  <label
-    class="block min-h-[92px] cursor-text px-3.5 py-[11px]"
-    data-measure="git-message"
-    {@attach keepsClear}
-  >
+  <label class="block min-h-message cursor-text px-3.5 py-3" data-measure="git-message" {@attach keepsClear}>
     <span class="sr-only">{t('git.commit.message')}</span>
     {#if given === null}
       <Textarea

@@ -138,7 +138,7 @@
         {/if}
       </div>
       <div class="flex items-center gap-2.5">
-        <span class="w-[34px] shrink-0 text-label text-muted" aria-hidden="true">
+        <span class="w-9 shrink-0 text-label text-muted" aria-hidden="true">
           {t('git.newBranch.from')}
         </span>
         <Button

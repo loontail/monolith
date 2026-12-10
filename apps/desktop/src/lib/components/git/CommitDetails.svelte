@@ -334,10 +334,9 @@
     <!-- Its facts, a section: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px line
          and its words 10 after it, no names of the facts. -->
     <div class="group-section gap-0.5 text-row" data-group-section data-git-facts>
-      <!-- Its whole hash, the short part bright, to copy: the button 5 px in from the row's end and
-           top, further than the row is round, so it keeps its own corners; its icon ends on the
-           column's 16 px line. -->
-      <div class="flex min-h-row min-w-0 items-center gap-icon pr-[5px] pl-2" data-git-fact="hash">
+      <!-- Its whole hash, the short part bright, to copy: the button 4 px in from the row's end and
+           in its middle, so it keeps its own corners; its icon ends on the column's 16 px line. -->
+      <div class="flex min-h-row min-w-0 items-center gap-icon pr-1 pl-2" data-git-fact="hash">
         {@render icon(Hash, t('git.details.hash'))}
         <span class="flex min-w-0 flex-1 font-mono text-code whitespace-nowrap select-text" data-git-sha={id}>
           <span class="shrink-0 font-medium text-fg">{id.slice(0, 7)}</span><CutText
@@ -385,8 +384,8 @@
       </div>
       {#if labels.length > 0}
         <!-- The names that point at it, whole and wrapping, a line of them each 26 px. -->
-        <div class="flex min-h-row min-w-0 items-start gap-icon px-2 py-[5px]" data-git-fact="refs">
-          <span class="mt-[3px] flex">{@render icon(Branch, t('git.details.refs'))}</span>
+        <div class="flex min-h-row min-w-0 items-start gap-icon px-2 py-1" data-git-fact="refs">
+          <span class="flex h-5 items-center">{@render icon(Branch, t('git.details.refs'))}</span>
           <span class="flex min-w-0 flex-1 flex-wrap gap-x-1 gap-y-1.5">
             {#each labels as label (label.tips[0]?.full ?? label.name)}
               {@const tip = label.tips[0]}

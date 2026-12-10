@@ -232,7 +232,7 @@
                 text={visibleText(name)}
                 icon={worktree ? FolderGit2 : Git}
                 chevron
-                class="max-w-[200px] min-w-[62px] shrink-[999]"
+                class="max-w-pick min-w-stub shrink-[999]"
                 aria-label="{kind}: {name}"
                 data-git-repository
               />
@@ -250,8 +250,8 @@
   .rule {
     flex: none;
     width: 1px;
-    height: 16px;
-    margin: 0 8px;
+    height: calc(var(--spacing) * 4);
+    margin: 0 calc(var(--spacing) * 2);
     background: var(--line);
   }
   @media (forced-colors: active) {

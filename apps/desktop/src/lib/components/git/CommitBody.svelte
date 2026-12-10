@@ -193,7 +193,7 @@
     {/if}
     <ul class="mt-1 flex w-full flex-col font-mono text-code text-muted" data-git-conflicts>
       {#each conflicts.paths as path, i (i)}
-        <li class="flex h-[22px] min-w-0 items-center" data-git-conflict={path}>
+        <li class="flex h-[1lh] min-w-0 items-center" data-git-conflict={path}>
           <CutText text={visibleText(path)} at="start" align="start" tip class="min-w-0 flex-1 select-text" />
         </li>
       {/each}

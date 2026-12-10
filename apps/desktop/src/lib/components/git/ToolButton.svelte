@@ -146,8 +146,8 @@
     background: var(--line-strong);
     color: var(--fg);
     font-size: var(--fs-caption);
-    font-weight: 600;
-    line-height: 14px;
+    font-weight: var(--weight-semibold);
+    line-height: var(--lh-badge);
     pointer-events: none;
   }
   /* Due with no number: a dot of ink where the pill's middle would be. */

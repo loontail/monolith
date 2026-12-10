@@ -435,7 +435,7 @@
     {@const at = plan.edge}
     {@const over = kinds[kinds.length - 2]}
     <div class="relative -mt-2 h-0 shrink-0">
-      <div class="absolute inset-x-2.5 top-0 h-[13px]">
+      <div class="absolute inset-x-2.5 top-0 h-line-room">
         <ResizeHandle
           axis="y"
           class="h-full"
