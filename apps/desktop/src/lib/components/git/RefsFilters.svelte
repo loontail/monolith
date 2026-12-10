@@ -6,12 +6,11 @@
   // (`RefsList` `sections`); 'c' the groups as tabs over one list (`RefsTabs`). Each has a filter
   // across its groups and the + of what can be made, each branch's Solo and Hide, and at its foot,
   // while branches are in Solo or hidden, what filters the graph and Show all (`RefsFocus`); at most
-  // 70 % of the window high, its list scrolling inside it. The tool opens it as the mouse's button
-  // goes down, as a menu's trigger does (`pressOpen`), and with ArrowDown; the focus goes into its
-  // filter. Latched on while it is open; while branches are in Solo or hidden in the graph, how many
-  // in its pill and which in its tooltip. Esc, a second press or a press outside closes it; the
-  // focus goes back to the tool. Where the head is at its shortest the tool is an item of its ⋯ menu
-  // (`folded`), and the popover hangs from that.
+  // 70 % of the window high, its list scrolling inside it. The tool, an icon, opens it as the mouse's
+  // button goes down, as a menu's trigger does (`pressOpen`), and with ArrowDown; the focus goes into
+  // its filter. Latched on while it is open; while branches are in Solo or hidden in the graph, how
+  // many in the pill over its icon and which in its tooltip. Esc, a second press or a press outside
+  // closes it; the focus goes back to the tool.
   import { Popover, pressOpen } from '$lib/components/ui';
   import { ListFilter } from '$lib/components/ui/icons';
   import { labVariant } from '$lib/dev/lab.svelte';
@@ -31,17 +30,12 @@
   interface Props {
     projectId: string;
     repo: RepoState;
-    /** The head has room for its name. */
-    words: boolean;
-    /** No room for the tool: the popover hangs from this, the head's ⋯. */
-    folded?: HTMLElement | null;
   }
 
-  let { projectId, repo, words, folded = null }: Props = $props();
+  let { projectId, repo }: Props = $props();
   const t = i18n.t;
 
-  let tool = $state<HTMLButtonElement | null>(null);
-  let button = $derived(folded ?? tool);
+  let button = $state<HTMLButtonElement | null>(null);
   let open = $derived(gitUi.refs === repo.id);
   /** Which of the lab's designs shows. */
   let variant = $derived(labVariant('gitfilters'));
@@ -68,26 +62,23 @@
   const press = pressOpen(toggle, () => open);
 </script>
 
-{#if !folded}
-  <ToolButton
-    bind:ref={tool}
-    id="filters"
-    icon={ListFilter}
-    label={t('git.tool.filters')}
-    tip={repo.focus
-      ? t('git.find.filteredTip', { what: summaryOf(NO_CONDITIONS, repo.focus) })
-      : t('git.tool.filtersTip')}
-    keys={capsOf(FILTERS_CHORD)}
-    {words}
-    on={open}
-    badge={focused}
-    aria-haspopup="dialog"
-    aria-expanded={open}
-    onpointerdown={press.onpointerdown}
-    onkeydown={press.onkeydown}
-    onclick={press.onclick}
-  />
-{/if}
+<ToolButton
+  bind:ref={button}
+  id="filters"
+  icon={ListFilter}
+  label={t('git.tool.filters')}
+  tip={repo.focus
+    ? t('git.find.filteredTip', { what: summaryOf(NO_CONDITIONS, repo.focus) })
+    : t('git.tool.filtersTip')}
+  keys={capsOf(FILTERS_CHORD)}
+  on={open}
+  badge={focused}
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  onpointerdown={press.onpointerdown}
+  onkeydown={press.onkeydown}
+  onclick={press.onclick}
+/>
 {#if open && button}
   <!-- The tool is no press outside it: its own click closes it. -->
   <Popover.Root

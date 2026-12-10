@@ -1,9 +1,8 @@
-// Scenes of the Git tab's layout: the head of tools (each group a plate from its start, Filters and
-// Find one field at its end), and each shape of it in the variant lab (`gittoolbar`, `gl-head-<v>`: a
-// plates, b one main action, c tiles, d a command bar) at 1440, at 1120 and at 900 with the column
-// open beside the graph, with Filters open, b with its sync menu open; Filters' popover in each of the
-// lab's designs (`gitfilters`, `gl-filters-<a|b|c>`); the Changes head's repository chip (its sign,
-// its name and its branch) and its menu, the project's repositories alone and the same beside the
+// Scenes of the Git tab's layout: the head of tools (icons in groups parted by hairlines from its
+// start, Filters and Find at its end) at 1440, with a tooltip and Filters open, and at 900 with the
+// column open beside the graph; Filters' popover in each of the lab's designs (`gitfilters`,
+// `gl-filters-<a|b|c>`); the Changes head's repository chip (its sign, its name and its branch) and
+// its menu, the project's repositories alone and the same beside the
 // chat, the chip without a chevron where there is one repository, a worktree shown from Filters at
 // the top of the menu; a commit's file opened over the whole island, and a commit's files in compact
 // rows. Each in Dusk and in Fog.
@@ -55,48 +54,28 @@ const chipOf = (page) =>
 const lab = (page, axis, value) =>
   page.evaluate(([a, v]) => document.documentElement.setAttribute(`data-lab-${a}`, v), [axis, value]);
 
-/** The head in shape `v`: at 1440, 1120 and 900 (the column open), Filters open, b's sync menu. */
-const shape = (v) =>
-  both(`gl-head-${v}`, '', async (page, { shot, resize }) => {
-    await lab(page, 'gittoolbar', v);
-    await pause(page, 500);
-    same('the shape', await page.locator('[data-git-toolbar]').getAttribute('data-git-shape'), v);
-    await away(page);
-    await shot(`gl-head-${v}`);
-    const head = page.locator('[data-git-toolbar]');
-    const inside = () =>
-      head.evaluate((bar) => {
-        const end = bar.getBoundingClientRect().right - 6;
-        return [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right - end > 0.5).length;
-      });
-    await page.locator('[data-git-toolbar] [data-git-tool="filters"]').click();
-    await page.locator('[data-git-refs-pop]').waitFor();
-    await away(page);
-    await shot(`gl-head-${v}-filters`);
-    await page.keyboard.press('Escape');
-    await pause(page, 300);
-    if (v === 'b') {
-      await page.locator('[data-git-toolbar] [data-git-tool="sync"]').click();
-      await page.locator('[role="menu"]').waitFor();
-      await away(page);
-      await shot('gl-head-b-sync');
-      await page.keyboard.press('Escape');
-      await pause(page, 300);
-    }
-    await resize(1120, 800);
-    await pause(page, 600);
-    await away(page);
-    same('1120: nothing past the head’s end', await inside(), 0);
-    await shot(`gl-head-${v}-1120`);
-    await resize(900, 560);
-    await pause(page, 600);
-    if ((await page.locator('aside[data-panel="changes"]').count()) === 0)
-      await page.locator('[data-panel-button="changes"]').click();
-    await pause(page, 600);
-    await page.mouse.move(5, 555);
-    await pause(page, 300);
-    same('900: nothing past the head’s end', await inside(), 0);
-    await shot(`gl-head-${v}-900`);
+/** The tools' right edges past the head's end, less its 6 px side. */
+const past = (page) =>
+  page.locator('[data-git-toolbar]').evaluate((bar) => {
+    const end = bar.getBoundingClientRect().right - 6;
+    return [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right - end > 0.5).length;
+  });
+/** Each group's tools and the hairlines between them, left to right, and the air on either side. */
+const rhythm = (page) =>
+  page.locator('[data-git-toolbar] [role="toolbar"]').evaluate((bar) => {
+    const parts = [...bar.children].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { rule: el.getAttribute('role') === 'separator', left: r.left, right: r.right, top: r.top, h: r.height };
+    });
+    const rules = parts.flatMap((p, i) =>
+      p.rule ? [[Math.round(p.left - parts[i - 1].right), Math.round(parts[i + 1].left - p.right), Math.round(p.h)]] : [],
+    );
+    const tools = [...bar.querySelectorAll('[data-git-tool]')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return [Math.round(r.width), Math.round(r.height), Math.round(r.top + r.height / 2)];
+    });
+    const middles = new Set([...tools.map((t) => t[2]), ...parts.filter((p) => p.rule).map((p) => Math.round(p.top + p.h / 2))]);
+    return { rules, sizes: [...new Set(tools.map((t) => `${t[0]}x${t[1]}`))], middles: middles.size };
   });
 
 async function filters(page, { shot }, v) {
@@ -147,14 +126,48 @@ async function filters(page, { shot }, v) {
 }
 
 export const scenes = {
+  // The head at 1440: every tool an icon, 32 square, 2 apart in a group, a hairline between groups,
+  // 8 px of air each side, at the tools' middle; Push's count in ink (it is due), Pull with none;
+  // Push's tooltip under the pointer; Filters open.
   ...both('gl-head', '', async (page, { shot }) => {
     await away(page);
+    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\d|\s/gu, ''), '');
+    same('the rhythm', await rhythm(page), { rules: [[8, 8, 16], [8, 8, 16]], sizes: ['32x32'], middles: 1 });
     await shot('gl-head');
+    await page.locator('[data-git-toolbar] [data-git-tool="push"]').hover();
+    await page.locator('[data-overlay="tooltip"]').waitFor({ timeout: 3000 });
+    await pause(page, 400);
+    await shot('gl-head-tip');
+    await page.locator('[data-git-toolbar] [data-git-tool="filters"]').click();
+    await page.locator('[data-git-refs-pop]').waitFor();
+    await away(page);
+    await shot('gl-head-filters');
+    await page.keyboard.press('Escape');
   }),
-  ...shape('a'),
-  ...shape('b'),
-  ...shape('c'),
-  ...shape('d'),
+  // The smallest window, 900 x 560: the right column closed, every tool; open beside the graph (the
+  // side bar open too), what makes and the history in the ⋯ after the sync tools, its menu open.
+  ...both('gl-head-900', 'narrow', async (page, { shot }) => {
+    const head = page.locator('[data-git-toolbar]');
+    if ((await page.locator('aside[data-panel="changes"]').count()) > 0)
+      await page.locator('[data-panel-button="changes"]').click();
+    await pause(page, 600);
+    await page.mouse.move(5, 555);
+    same('closed: every tool', await head.getAttribute('data-git-folds'), '0');
+    same('closed: nothing past the head’s end', await past(page), 0);
+    await shot('gl-head-900-closed');
+    await page.locator('[data-panel-button="changes"]').click();
+    await pause(page, 600);
+    await page.mouse.move(5, 555);
+    await pause(page, 300);
+    same('open: the ⋯ holds what makes and the history', await head.getAttribute('data-git-folds'), '2');
+    same('open: nothing past the head’s end', await past(page), 0);
+    await shot('gl-head-900');
+    await head.locator('[data-git-tool="more"]').click();
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 300);
+    await shot('gl-head-900-menu');
+    await page.keyboard.press('Escape');
+  }),
   ...both('gl-filters', '', async (page, { shot }) => {
     await page.locator('[data-git-toolbar] [data-git-tool="filters"]').click();
     await page.locator('[data-git-refs-pop] [data-git-refs-side="local"]').waitFor();

@@ -6,7 +6,7 @@ import TooltipProvider from './TooltipProvider.svelte';
 
 export { default as Button } from './Button.svelte';
 export { default as CopyButton } from './CopyButton.svelte';
-export { default as IconButton } from './IconButton.svelte';
+export { default as IconButton, iconButton } from './IconButton.svelte';
 export { default as PanelButton } from './PanelButton.svelte';
 export { default as Plate } from './Plate.svelte';
 export { default as Pressable } from './Pressable.svelte';

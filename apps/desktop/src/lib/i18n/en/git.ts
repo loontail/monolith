@@ -141,7 +141,6 @@ export const git = area(['git.'], {
 
   // The toolbar.
   'git.tool.label': 'Git',
-  'git.tool.sync': 'Sync',
   'git.tool.undo': 'Undo',
   'git.tool.redo': 'Redo',
   'git.tool.fetch': 'Fetch',

@@ -225,9 +225,9 @@ export const scenes = {
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
     same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
-    // The widths at 1440: graph 776, column 392; the tools keep the words they had.
+    // The widths at 1440: graph 776, column 392; every tool in the head, none in a menu.
     same('graph, column', [await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [776, 392]);
-    same('the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '1');
+    same('every tool', await page.locator('[data-git-toolbar]').getAttribute('data-git-folds'), '0');
     const more = await box(page, '[data-git-panel-more]');
     const inGit = await standard(page);
     // The chat's tab: the same four at the same x.
@@ -249,7 +249,7 @@ export const scenes = {
     await tools.shot('rc-git-changes-1440');
     await sized(page, tools, 2480, 1484);
     same('2480: the column', await width(page, 'aside[data-panel]'), 443);
-    same('2480: the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '0');
+    same('2480: every tool', await page.locator('[data-git-toolbar]').getAttribute('data-git-folds'), '0');
     await tools.shot('rc-git-changes-2480');
     await sized(page, tools, 1440, 900);
   }),
