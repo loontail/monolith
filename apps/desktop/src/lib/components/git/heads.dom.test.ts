@@ -204,9 +204,9 @@ describe('the graph pane’s head', () => {
       'Filters',
       'Find',
     ]);
-    expect(tools().every((b) => /\bsize-8\b/u.test(b.className) && b.querySelector('svg') !== null)).toBe(
-      true,
-    );
+    expect(
+      tools().every((b) => /\bsize-control-md\b/u.test(b.className) && b.querySelector('svg') !== null),
+    ).toBe(true);
     // No path of where it stands: the right column's head picks the repository.
     expect(
       document.querySelector(
