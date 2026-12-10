@@ -356,8 +356,8 @@
     >
       <!-- One group, its centre 30 px over the middle: the heading and the card as wide as a chat's
            composer. -->
-      <div class="m-auto w-full max-w-[700px] pt-8 pb-[92px]">
-        <div bind:this={group} class="flex flex-col items-center gap-[30px]" data-new-group>
+      <div class="m-auto w-full max-w-composer pt-8 pb-[calc(var(--spacing)*8+var(--space-state-lift))]">
+        <div bind:this={group} class="flex flex-col items-center gap-8" data-new-group>
           <h1 id="new-chat-title" class="text-center text-display text-balance text-fg">
             {t('home.title')}
           </h1>

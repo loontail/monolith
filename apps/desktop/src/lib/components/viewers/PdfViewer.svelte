@@ -229,7 +229,7 @@
           onsubmit={unlock}
           data-pdf-password
         >
-          <div class="flex w-80 flex-col gap-3">
+          <div class="flex w-notice flex-col gap-3">
             <p class={status === 'wrongPassword' ? 'text-error' : undefined}>
               {status === 'wrongPassword' ? t('frame.pdf.wrongPassword') : t('frame.pdf.password')}
             </p>
@@ -335,7 +335,7 @@
           <Input
             bind:ref={findInput}
             size="sm"
-            class="w-44"
+            class="w-field-sm"
             placeholder={t('frame.pdf.find')}
             aria-label={t('frame.pdf.find')}
             bind:value={query}

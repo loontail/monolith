@@ -74,7 +74,7 @@
               size="sm"
               chevron
               {busy}
-              class="max-w-[220px] shrink-0"
+              class="max-w-pick shrink-0"
               aria-label={t('settings.projects.browser.pick', { label })}
               data-browser-profile-select={current?.id ?? LAST}
             >

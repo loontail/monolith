@@ -154,10 +154,10 @@
       <EmptyState scale="page" text={t('preview.notebook.empty')} />
     {:else}
       <div class="min-h-0 flex-1 overflow-auto">
-        <div class="mx-auto max-w-[920px] px-6 py-5">
+        <div class="mx-auto max-w-doc-wide px-6 py-5">
           {#each nb.cells.slice(0, limit) as cell, i (i)}
             <div class="mb-4 flex gap-3" data-notebook-cell={cell.kind}>
-              <span class="w-14 shrink-0 pt-1.5 text-right font-mono text-caption text-faint tabular-nums">
+              <span class="w-[8ch] shrink-0 pt-1.5 text-right font-mono text-caption text-faint tabular-nums">
                 {#if cell.kind === 'code'}
                   {t('preview.notebook.in', { n: cell.executionCount ?? ' ' })}
                 {/if}
@@ -199,7 +199,7 @@
     {/if}
     {#if html && frames}
       <div
-        class="relative flex min-h-32 shrink-0 flex-col border-t border-line"
+        class="relative flex min-h-pane-min shrink-0 flex-col border-t border-line"
         style:height="{share / 10}%"
         data-notebook-html-pane
       >
@@ -220,7 +220,7 @@
           />
         {/if}
         <div
-          class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-[7px] pl-4 text-label text-muted"
+          class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-4 text-label text-muted"
         >
           <CutText
             text={html.count === null

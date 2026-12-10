@@ -119,7 +119,7 @@
 
 <div bind:this={head} class="flex min-w-0 items-center gap-2" data-detail-head>
   <!-- A pencil at the picture's corner stands 5 px out of it: the name keeps its 8 px from that too. -->
-  <span class="flex shrink-0 has-[[data-mark-pen]]:mr-[5px]">{@render media()}</span>
+  <span class="flex shrink-0 has-[[data-mark-pen]]:mr-pen-out">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
       <!-- The name's own size and height: nothing below moves. The line is the field's place. -->
@@ -136,17 +136,13 @@
           onblur={leave}
         />
       </div>
-      <!-- The line under the name keeps its height; what is wrong takes its place. Under glass the
-           field's plate reaches 2 px into that line, its ring red as the words: they are drawn 3 px
-           lower there, clear of it, and nothing round them moves. -->
+      <!-- The line under the name keeps its height; what is wrong takes its place. The field's plate
+           reaches 2 px into that line, its ring red as the words: they are drawn 4 px lower, clear of
+           it, and nothing round them moves. -->
       {#if problem !== null || sub !== undefined}
         <div class={['grid min-h-[1lh] min-w-0 items-center', problem === null && 'h-[1lh]']}>
           {#if problem !== null}
-            <span
-              id="{id}-problem"
-              class="text-label wrap-anywhere text-error glass:relative glass:top-[3px]"
-              role="alert"
-            >
+            <span id="{id}-problem" class="relative top-1 text-label wrap-anywhere text-error" role="alert">
               {problem}
             </span>
           {:else}

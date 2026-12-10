@@ -82,7 +82,7 @@
 </script>
 
 {#snippet line(l: Line)}
-  {#if l.day}<div class="px-[var(--row-x,var(--space-card-in))] py-[7px] text-label text-muted" data-log-day>
+  {#if l.day}<div class="px-[var(--row-x,var(--space-card-in))] py-card-y text-label text-muted" data-log-day>
       {l.day}
     </div>{/if}
   <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
@@ -90,7 +90,7 @@
 
 <CardList role="log" aria-live="off" aria-label={t('ctx.log.label')} data-group="log">
   {#if part.logDropped && filter === 'all'}
-    <div class="px-[var(--row-x,var(--space-card-in))] py-[7px] text-label text-muted" data-log-dropped>
+    <div class="px-[var(--row-x,var(--space-card-in))] py-card-y text-label text-muted" data-log-dropped>
       {t('ctx.log.dropped')}
     </div>
   {/if}

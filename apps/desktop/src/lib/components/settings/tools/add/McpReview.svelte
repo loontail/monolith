@@ -35,7 +35,7 @@
   <CodeBlock code={commands} data-command-line />
   {#if plan.stdin}
     <p class="text-muted">{t('tools.review.stdin')}</p>
-    <div class="max-h-48 overflow-y-auto">
+    <div class="max-h-details overflow-y-auto">
       <CodeBlock code={plan.stdin} language="json" data-tools-stdin />
     </div>
   {/if}

@@ -37,7 +37,7 @@
   {items}
   {mark}
   onchange={(id) => onchange(id)}
-  class="max-w-[260px]"
+  class="max-w-pick"
   data-account-select={value}
   {...rest}
 />

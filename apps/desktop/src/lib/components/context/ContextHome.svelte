@@ -189,7 +189,7 @@
   {#if space}
     {@const id = session.id}
     <div class="flex min-w-0 items-center gap-2.5">
-      <p class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-space-used>
+      <p class="flex min-w-0 flex-1 items-baseline gap-source" data-space-used>
         <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
         <CutText
           text={space.window === null
@@ -287,7 +287,7 @@
     </h3>
     <div class="mt-1.5 -mx-2 flex flex-col">
       {#each problems as p (p.item)}
-        <div class="flex h-[38px] min-w-0 items-center gap-icon px-2" data-attention={p.item}>
+        <div class="flex min-h-row-card min-w-0 items-center gap-icon px-2" data-attention={p.item}>
           <StateMark state={p.mark} />
           <!-- What it says gives way before its name. -->
           <span class="flex min-w-0 flex-1 gap-1.5 text-row">

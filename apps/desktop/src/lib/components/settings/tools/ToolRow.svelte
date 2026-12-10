@@ -100,7 +100,7 @@
       data-tool-switch={row.id}
     />
   {:else}
-    <span class="w-8.5 shrink-0" aria-hidden="true"></span>
+    <span class="w-switch shrink-0" aria-hidden="true"></span>
   {/if}
   {#if menu.length > 0}
     {@const label = menuName(menu, name, t)}

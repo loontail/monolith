@@ -18,7 +18,7 @@
   };
 </script>
 
-<div class="grid gap-[5px]" data-kv>
+<div class="grid gap-1" data-kv>
   {#each rows as row (row.key)}
     <div class="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2.5" data-kv-row={row.key}>
       <CutText text={row.key} tip class="text-muted" />

@@ -75,7 +75,7 @@
   data-measure="dialog"
 >
   {#if prompt}
-    <div class="max-h-[280px] shrink-0 overflow-y-auto rounded-md" data-quit-list>
+    <div class="max-h-list shrink-0 overflow-y-auto rounded-md" data-quit-list>
       <CardList>
         {#each prompt.sessions as s (s.sessionId)}
           {@const why = reason(s)}
@@ -87,7 +87,7 @@
             data-measure="quit-row"
           >
             {#snippet trailing()}
-              <span class="max-w-[260px] min-w-0 shrink-0 truncate text-muted"><QuitReason {why} /></span>
+              <span class="max-w-1/2 min-w-0 shrink-0 truncate text-muted"><QuitReason {why} /></span>
             {/snippet}
           </ItemRow>
         {/each}

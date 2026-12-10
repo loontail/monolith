@@ -236,7 +236,7 @@
         <BarGap />
         <Input
           size="sm"
-          class="w-32"
+          class="w-field-sm"
           bind:value={goTo}
           placeholder={t('viewer.bar.goToOffset')}
           aria-label={t('viewer.bar.goToOffset')}

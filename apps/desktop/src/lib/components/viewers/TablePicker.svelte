@@ -78,7 +78,7 @@
         variant="select"
         icon={shown ? iconOf(shown) : Table}
         chevron
-        class="max-w-[min(320px,40%)] min-w-0 shrink"
+        class="max-w-[min(var(--w-pick-lg),40%)] min-w-0 shrink"
         data-data-table={current}
       >
         <CutText text={shown?.name ?? ''} tip />

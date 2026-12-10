@@ -230,7 +230,7 @@
       {:else}
         <div class="min-h-0 min-w-0 flex-1 overflow-auto" bind:this={page}>
           <div
-            class="mx-auto max-w-[860px] px-8 pt-6 pb-float-room text-base leading-relaxed text-fg select-text"
+            class="mx-auto max-w-doc px-8 pt-6 pb-float-room text-base leading-relaxed text-fg select-text"
           >
             {#each shown as part (part.index)}
               {@const section = doc.sections[part.index]}

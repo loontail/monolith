@@ -60,7 +60,7 @@
   /** Between the groups of the page. */
   const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-page-gap';
 
-  const STATE = 'in-data-card:min-h-[42px] in-data-card:px-card';
+  const STATE = 'in-data-card:min-h-row-setting in-data-card:px-card';
   let retrying = $state(false);
 
   /**
