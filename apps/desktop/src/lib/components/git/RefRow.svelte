@@ -15,7 +15,7 @@
 </script>
 
 <script lang="ts">
-  // One row of the refs, a menu's row (32 high, its words 8 in, 6 round): a column of 16 at its start,
+  // One row of the refs, a menu's row (30 high, its words 10 in, 6 round): a column of 16 at its start,
   // then its name, then what it says more, quietly. The column says how the row stands: the branch
   // checked out a check (its name bold, as its pill in the graph), one in Solo its mark, a hidden one
   // the shut eye; else what kind of ref it is, faint. A hidden branch, and one out of the graph while
@@ -149,7 +149,7 @@
   const HIDE_KEYS = capsOf({ ctrl: false, alt: false, shift: true, code: 'Space' });
   /**
    * How far the switches reach over its words and marks, px: two of 24, 2 apart, 4 from the row's
-   * end, over what ends 8 before it (`px-2`).
+   * end, over what ends 8 before it (`pe-row-end`).
    */
   const OVER = 4 + 24 + 2 + 24 - 8;
   /** Whether its words end before the switches' fade, as the pointer or the keys come (`fadeUnder`). */
@@ -187,11 +187,11 @@
   aria-selected={selected}
   aria-label={row.kind === 'remote' && bare ? visibleText(row.label) : undefined}
   class={cn(
-    // A menu's row: 32 high, 6 round in the popover's 10 less its 4, its words 8 in, 10 after the
+    // A menu's row: 30 high, 6 round in the popover's 14 less its 8, its words 10 in, 10 after the
     // column at its start. A double click checks out, and selects none of its words. Selected, the
     // selected ground, flat; under the pointer the hover's; pressed, it goes into itself as every
     // row of a list does.
-    'row group/ref relative flex min-h-8 min-w-0 items-center gap-2.5 rounded-sm px-2 text-base select-none',
+    'row group/ref relative flex min-h-row min-w-0 items-center gap-icon rounded-sm ps-row-x pe-row-end py-0.5 text-base select-none',
     selected ? 'bg-selected' : 'hover:bg-hover',
     'row-press',
     current && 'font-semibold',

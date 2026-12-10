@@ -20,14 +20,15 @@
 
 {#if focus}
   {@const solo = focus.mode === 'solo'}
-  <!-- 8 under the line and over the popover's foot: its first line 32 high, as a row; Show all 3 from
-       the end as from the top of that line. -->
+  <!-- 6 under the line and 8 over the popover's foot: its first line 30 high, as a row; Show all 2 from
+       the end as from the top of that line. A chip 22 high, 6 round, its × 2 from its end and 1 from
+       its top and foot, round in its corner by the chip's less those (`xs`). -->
   <div
-    class={cn('-mb-0.5 flex shrink-0 items-start gap-2.5 pt-1 pr-[3px] pl-2 glass:-mb-px', className)}
+    class={cn('flex shrink-0 items-start gap-icon pt-1.5 pr-0.5 pl-row-x', className)}
     data-git-refs-focus={focus.mode}
   >
     <span
-      class="flex h-8 shrink-0 items-center gap-2.5 text-base font-medium"
+      class="flex h-row shrink-0 items-center gap-icon text-base font-medium"
       data-tip={t(solo ? 'git.ref.focusSoloTip' : 'git.ref.focusHideTip')}
     >
       {#if solo}<Focus size={16} />{:else}<EyeOff size={16} class="text-muted" />{/if}
@@ -37,7 +38,7 @@
       {#each focus.names as name (name)}
         {@const words = visibleText(focusNameOf(name))}
         <span
-          class="inline-flex h-6 max-w-[160px] min-w-0 items-center gap-0.5 rounded-sm bg-selected pr-0.5 pl-2 text-label"
+          class="inline-flex h-chip max-w-name min-w-0 items-center gap-0.5 rounded-sm bg-selected pr-0.5 pl-2 text-label"
           data-git-refs-focus-name={name}
         >
           <CutText text={words} tip class="min-w-0" />
@@ -45,14 +46,14 @@
             icon={X}
             label={t('git.ref.focusOut', { name: words })}
             size="xs"
-            corner="2xs"
+            corner="xs"
             flat
             onclick={() => (repo.focus = withoutOf(repo.focus, name))}
           />
         </span>
       {/each}
     </span>
-    <Button size="sm" variant="ghost" class="mt-[3px]" onclick={() => (repo.focus = null)} data-git-refs-all>
+    <Button size="sm" variant="ghost" class="mt-0.5" onclick={() => (repo.focus = null)} data-git-refs-all>
       {t('git.solo.showAll')}
     </Button>
   </div>

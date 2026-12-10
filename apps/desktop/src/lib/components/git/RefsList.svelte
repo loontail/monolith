@@ -70,10 +70,10 @@
   const t = i18n.t;
   const uid = $props.id();
 
-  /** A menu's row: 32 high, 6 round, its words 8 in and 10 after its icon. */
-  const ROW = 'min-h-8 gap-2.5 rounded-sm px-2';
-  /** A menu's words over a group of rows: 28 high, quiet. */
-  const LABEL = 'px-2 pt-1.5 pb-1 text-caption text-muted';
+  /** A menu's row: 30 high, 6 round, its words 10 in and 10 after its icon. */
+  const ROW = 'min-h-row gap-icon rounded-sm ps-row-x pe-row-end';
+  /** A menu's words over a group of rows: 22 high, quiet, its lines 18 at every size of the words. */
+  const LABEL = 'flex h-row-label items-end px-row-x pb-1 text-caption leading-line text-muted';
 
   let list = $state<HTMLElement>();
   $effect(() => {
@@ -383,7 +383,7 @@
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />
     {:else if repo.refs === null}
-      <div class="px-2 py-1.5">
+      <div class="px-row-x py-inset">
         <ErrorState
           scale="row"
           text={repo.refsError?.message}
@@ -403,18 +403,18 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs flex shrink-0 flex-col rounded-sm py-1.5"
+              class="refs flex shrink-0 flex-col rounded-sm py-inset"
               {onkeydown}
               {oncontextmenucapture}
             >
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const counted = figureOf(group)}
                 <!-- A group: its heading over its rows, as a menu's words over a group; after the first
-                     a little air before it. -->
+                     12 before it, as a menu's groups. -->
                 <div
                   role="group"
                   aria-labelledby="{uid}-{group.id}"
-                  class="flex flex-col [&+&]:mt-1.5"
+                  class="flex flex-col [&+&]:mt-groups"
                   data-ref-group={group.id}
                 >
                   <div
@@ -434,7 +434,11 @@
                       {#if remote !== null}
                         <!-- A remote's name over its branches: what a right click on it opens is the
                              remotes' menu. -->
-                        <div class={cn(LABEL, i > 0 && 'mt-1.5')} aria-hidden="true" data-ref-remote={remote}>
+                        <div
+                          class={cn(LABEL, i > 0 && 'mt-groups')}
+                          aria-hidden="true"
+                          data-ref-remote={remote}
+                        >
                           <CutText text={visibleText(remote)} tip />
                         </div>
                       {/if}
@@ -460,7 +464,7 @@
                     {#if !all}
                       <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
                     {:else if group.id === 'tags' && repo.refs?.tagsMore}
-                      <div class="flex min-h-8 items-center px-2 text-label text-muted">
+                      <div class="flex min-h-row items-center px-row-x text-label text-muted">
                         {t('git.ref.onlyTags')}
                       </div>
                     {/if}

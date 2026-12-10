@@ -35,6 +35,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusedIn } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { GROUP_GAP, INSET, ROW, ROW_GAP, ROW_LABEL } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import { GROUP_ICONS } from './RefRow.svelte';
   import RefsCreate from './RefsCreate.svelte';
@@ -115,24 +116,27 @@
 
   // ---- Its height ----
 
-  /** The rail's and the list's room above and below their rows. */
-  const PAD = 6;
-  /** A row of a menu, the space between two, and the words over a group of them (as `RefsList`). */
-  const ROW_PX = 32;
-  const GAP_PX = 2;
-  const LABEL_PX = 28;
-  const rowsPx = (n: number) => n * ROW_PX + Math.max(0, n - 1) * GAP_PX;
-  /** A group's list: its rows, a heading over each remote's (6 apart), the line that says not all tags show. */
+  /**
+   * The rail's and the list's rows as a menu's (as `RefsList`): 30 high and 2 apart, the words over a
+   * group 22, the groups 12 apart, 8 of room above and below them.
+   */
+  const rowsPx = (n: number) => n * ROW + Math.max(0, n - 1) * ROW_GAP;
+  /** A group's list: its rows, a heading over each remote's, the line that says not all tags show. */
   function listPx(group: RefGroup): number {
     const remotes = group.id === 'remote' ? (repo.refs?.remotes.length ?? 0) : 0;
-    const note = group.id === 'tags' && repo.refs?.tagsMore ? 2 + 32 : 0;
-    return rowsPx(group.rows.length) + remotes * (LABEL_PX + GAP_PX) + Math.max(0, remotes - 1) * PAD + note;
+    const note = group.id === 'tags' && repo.refs?.tagsMore ? ROW_GAP + ROW : 0;
+    return (
+      rowsPx(group.rows.length) +
+      remotes * (ROW_LABEL + ROW_GAP) +
+      Math.max(0, remotes - 1) * GROUP_GAP +
+      note
+    );
   }
   /**
    * As high as the tallest group asks, or the rail (six rows while the refs are read): the same
    * whatever group shows.
    */
-  let bodyPx = $derived(PAD * 2 + Math.max(rowsPx(groups.length || 6), ...groups.map(listPx)));
+  let bodyPx = $derived(INSET * 2 + Math.max(rowsPx(groups.length || 6), ...groups.map(listPx)));
 
   // ---- The rail ----
 
@@ -169,16 +173,17 @@
   }
 </script>
 
-<!-- At most 70 % of the window's height, and what the window leaves under its button. -->
+<!-- At most 70 % of the window's height, and what the window leaves under its button, less the
+     popover's padding and border. -->
 <div
-  class="flex max-h-[min(calc(70vh-14px),calc(var(--bits-popover-content-available-height)-14px))] min-h-0 flex-col"
+  class="flex max-h-[min(calc(70vh-2*(var(--space-inset)+1px)),calc(var(--bits-popover-content-available-height)-2*(var(--space-inset)+1px)))] min-h-0 flex-col"
   data-git-refs-panel
 >
-  <!-- The find line: from the popover's one edge to the other (under glass inside its rim), 40 high,
-       its glyph 8 into the rows' place for their icons, its + 7 from the end as from the top; the line
-       under it its foot. -->
+  <!-- The find line: through the popover's padding to a pixel from its edges, as a menu's line,
+       inside the glass's rim, 40 high, its glyph where the rows' icons stand under it, its + 6 from
+       the line's end and 7 from its top; the line under it its foot. -->
   <div
-    class="-mx-1.5 -mt-1.5 flex h-10 shrink-0 items-center border-b border-line pr-[7px] glass:-mx-[3px] glass:-mt-[3px] glass:border-rim glass:pr-1.5"
+    class="-mx-[calc(var(--space-inset)-1px)] -mt-[calc(var(--space-inset)-1px)] flex h-10 shrink-0 items-center border-b border-line pr-1.5 glass:border-rim"
     data-git-refs-head
   >
     <SearchField
@@ -204,7 +209,7 @@
   {:else}
     <!-- The rail and the list, as high as the tallest group asks, 10 apart: no line between them. -->
     <div
-      class={cn('flex min-h-0 shrink gap-2.5', !repo.focus && '-mb-1.5 glass:-mb-1')}
+      class={cn('flex min-h-0 shrink gap-2.5', !repo.focus && '-mb-inset')}
       style:height="{bodyPx}px"
       data-git-refs-body
     >
@@ -214,7 +219,7 @@
         aria-label={t('git.ref.groups')}
         aria-orientation="vertical"
         tabindex="-1"
-        class="flex w-[148px] shrink-0 flex-col gap-0.5 overflow-y-auto py-1.5"
+        class="flex w-rail shrink-0 flex-col gap-rows overflow-y-auto py-inset"
         onkeydown={onrailkey}
         data-git-refs-groups
       >
@@ -231,7 +236,7 @@
             aria-controls="{uid}-list"
             tabindex={group.id === (shown ?? chosen) ? 0 : -1}
             class={cn(
-              'flex min-h-8 min-w-0 shrink-0 items-center gap-2.5 rounded-sm px-2 text-left text-base',
+              'flex min-h-row min-w-0 shrink-0 items-center gap-icon rounded-sm ps-row-x pe-row-end text-left text-base',
               'row-press',
               on ? 'bg-selected font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
               none && !on && 'disabled-ink',
@@ -290,7 +295,10 @@
     </div>
   {/if}
   {#if repo.focus}
-    <div class="-mx-1.5 h-px shrink-0 bg-line glass:-mx-[3px] glass:bg-rim" aria-hidden="true"></div>
+    <div
+      class="-mx-[calc(var(--space-inset)-1px)] h-px shrink-0 bg-line glass:bg-rim"
+      aria-hidden="true"
+    ></div>
     <RefsFocus {repo} />
   {/if}
 </div>
