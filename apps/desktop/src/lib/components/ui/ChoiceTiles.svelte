@@ -56,7 +56,7 @@
           {#if item.preview}
             <!-- A picture: under forced colours too it shows what it is a picture of. -->
             <span
-              class="block h-[92px] overflow-hidden rounded-sm border border-line"
+              class="block h-picture overflow-hidden rounded-sm border border-line"
               aria-hidden="true"
               data-picture
             >

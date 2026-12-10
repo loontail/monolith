@@ -43,7 +43,7 @@
   aria-labelledby="{id}-title"
   aria-describedby={children ? `${id}-words` : undefined}
   class={cn(
-    'flex min-w-0 flex-col gap-2.5 border py-[13px] ps-pop pe-[11px] text-base shadow-float',
+    'flex min-w-0 flex-col gap-2.5 border py-box ps-pop pe-box text-base shadow-float',
     ground ? 'border-line surface-ground' : 'border-line-strong surface-card',
     // Under glass one that floats over a view (the graph, the tree) is a floating plate of the
     // denser frost, so what moves under it never smudges its words; one among the notices is a
@@ -87,7 +87,7 @@
         size="sm"
         tip={closeLabel ? 'top' : false}
         corner="nested"
-        class={notice ? '-mt-[9px] -mb-[5px] -mr-[7px]' : '-my-[5px] -mr-[3px]'}
+        class={notice ? '-mt-2 -mb-1 -mr-2' : '-my-1 -mr-1'}
         disabled={closeOff}
         onclick={onclose}
       />

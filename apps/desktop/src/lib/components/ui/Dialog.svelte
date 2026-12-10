@@ -89,9 +89,9 @@
          * A list over the page (Search, the command bar): its rows 6 px in its 16, 36 high, 6 round
          * and their words as far from their edge as every list row's.
          */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-sm [&_[role=option]]:ps-row-x [&_[role=option]]:pe-row-end',
+        top: 'max-h-search overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-sm [&_[role=option]]:ps-row-x [&_[role=option]]:pe-row-end',
         /** One row: the sign, the words, the buttons. */
-        band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
+        band: 'w-dialog-band flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
     },
   });
@@ -221,7 +221,7 @@
     <Dialog.Overlay
       class={[
         'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 scrim-glass scrim-fade',
-        placement === 'top' ? 'items-start pt-24' : top !== null ? 'items-start' : 'items-center',
+        placement === 'top' ? 'items-start pt-search-top' : top !== null ? 'items-start' : 'items-center',
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
@@ -268,7 +268,7 @@
               <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children?.()}</div>
             {:else}
               <div class="flex shrink-0 items-start gap-3" data-dialog-head>
-                <div class="grid min-w-0 flex-1 gap-[3px]">
+                <div class="grid min-w-0 flex-1 gap-1">
                   <Dialog.Title class="text-heading">{title}</Dialog.Title>
                   {#if description}
                     <Dialog.Description>
@@ -280,8 +280,8 @@
                     </Dialog.Description>
                   {/if}
                 </div>
-                <!-- The close mark's room. -->
-                <span class="w-[21px] shrink-0"></span>
+                <!-- The close mark's room: as wide as it. -->
+                <span class="w-control-sm shrink-0"></span>
               </div>
               <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
                 body that scrolls is a tab stop, so the keys reach what has no control. A question
@@ -297,7 +297,7 @@
               {#if actions || aside}
                 <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>
               {/if}
-              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (15,
+              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (16,
                    past the panel's 14, so it keeps its own 6), its middle on the title's line. -->
               <IconButton
                 label={t('ui.close')}
@@ -306,7 +306,7 @@
                 size="sm"
                 tip="left"
                 disabled={busy}
-                class="absolute top-[15px] right-[15px]"
+                class="absolute top-4 right-4"
                 onclick={() => onclose('button')}
                 data-dialog-close
               />
