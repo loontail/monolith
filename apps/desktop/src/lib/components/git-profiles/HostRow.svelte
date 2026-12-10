@@ -238,7 +238,7 @@
     onkeydown={closeOnEsc}
   >
     {#if methods.length > 1}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.signInWith')} class="flex-1 text-muted" />
         <!-- Another way is another sign-in: the dialog makes it, the one before stays until then. -->
         <Select
@@ -252,7 +252,7 @@
       </div>
     {/if}
     {#if accounts}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.account')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.account')}
@@ -266,7 +266,7 @@
       </div>
     {/if}
     <!-- Whatever way it signs in, commits pushed to it carry this address. -->
-    <div class="flex min-h-[38px] items-center gap-3">
+    <div class="flex min-h-row-card items-center gap-3">
       <CutText text={t('gitProfiles.host.commitEmail')} class="flex-1 text-muted" />
       {#if typing}
         <Input
@@ -296,7 +296,7 @@
     </div>
     {#if typedProblem}<p class="pb-1 text-label text-error" role="alert">{typedProblem}</p>{/if}
     {#if ssh}
-      <div class="flex min-h-[38px] items-center gap-3">
+      <div class="flex min-h-row-card items-center gap-3">
         <CutText text={t('gitProfiles.host.key')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.key')}

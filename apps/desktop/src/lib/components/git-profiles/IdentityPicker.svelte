@@ -151,7 +151,7 @@
         chevron
         steady
         corner={anchor ? 'xs' : undefined}
-        class={face.kind === 'none' ? 'max-w-[200px]' : 'max-w-[170px]'}
+        class="max-w-pick"
         disabled={off}
         aria-label={face.kind === 'none' || face.kind === 'unknown'
           ? label || t('gitProfiles.picker.head')

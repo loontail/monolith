@@ -207,7 +207,7 @@
         {disabled}
         busy={busy && choosing}
         menuWidth={322}
-        class="max-w-[180px]"
+        class="max-w-pick"
         add={{
           label: t('gitProfiles.keys.new'),
           onselect: () => {

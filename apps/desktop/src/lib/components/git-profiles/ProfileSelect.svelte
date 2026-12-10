@@ -73,7 +73,7 @@
         variant="select"
         size="sm"
         chevron
-        class="max-w-[220px] shrink-0"
+        class="max-w-pick shrink-0"
         disabled={off}
         aria-label={label
           ? t('settings.projects.git.pick', { repo: name, label })

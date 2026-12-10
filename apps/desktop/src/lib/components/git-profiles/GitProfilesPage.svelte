@@ -85,14 +85,14 @@
   {#snippet empty()}
     {#if gitProfiles.importing}
       <div
-        class="flex flex-1 items-center justify-center gap-2 py-24 text-muted"
+        class="flex flex-1 items-center justify-center gap-2 py-12 text-muted"
         role="status"
         data-git-importing
       >
         <Spinner />{t('gitProfiles.importing')}
       </div>
     {:else}
-      <div class="grid flex-1 place-items-center content-center gap-3 py-24" data-git-profiles-empty>
+      <div class="grid flex-1 place-items-center content-center gap-3 py-12" data-git-profiles-empty>
         <p class="text-title">{t('gitProfiles.none')}</p>
         <Button variant="primary" onclick={() => gitProfiles.openNew()}>{t('gitProfiles.new')}</Button>
       </div>
