@@ -96,12 +96,12 @@
           >
             <!-- It stands on the frost as the side bar on the frame: its words a step stronger, and
                  under glass the page it is on the frame's chosen plate, a row under the pointer the
-                 frame's faint veil. Its rows stand 8 in, as the side bar's, its title's words over
-                 theirs and as far from the top as a dialog's title. -->
+                 frame's faint veil. Its rows stand 8 in and 2 apart, as the side bar's, its title's
+                 words over theirs and as far from the top as a dialog's title. -->
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-nav shrink-0 flex-col gap-px overflow-y-auto px-inset py-dialog-top outline-none glass:[--hover:var(--hover-frame-glass)]"
+              class="flex w-nav shrink-0 flex-col gap-rows overflow-y-auto px-inset py-dialog-top outline-none glass:[--hover:var(--hover-frame-glass)]"
               data-on-frame
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >

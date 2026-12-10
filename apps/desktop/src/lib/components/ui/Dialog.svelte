@@ -86,10 +86,10 @@
       placement: {
         centre: 'relative max-h-[calc(100vh-48px)] gap-section px-dialog pt-dialog-top pb-dialog',
         /**
-         * A list over the page (Search, the command bar): its rows 6 px in, 10 round in its 16, 36 high
-         * with their words 12 from their edge.
+         * A list over the page (Search, the command bar): its rows 6 px in its 16, 36 high, 6 round
+         * and their words as far from their edge as every list row's.
          */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3',
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-sm [&_[role=option]]:ps-row-x [&_[role=option]]:pe-row-end',
         /** One row: the sign, the words, the buttons. */
         band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
