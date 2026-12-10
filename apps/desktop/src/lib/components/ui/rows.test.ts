@@ -169,9 +169,9 @@ describe('a row', () => {
         classes(html, '<button').filter((c) => /(^|:)(w|pr|pl|px)-/u.test(c) && c.includes('hover')),
       ).toEqual([]);
     expect(classes(hidden, '<button')).toEqual(expect.arrayContaining(end));
-    expect(classes(hidden)).not.toContain('pr-1');
+    expect(classes(hidden)).not.toContain('pr-act-in');
     expect(classes(shown, '<button')).toContain('pr-1');
-    expect(classes(shown)).toContain('pr-1');
+    expect(classes(shown)).toContain('pr-act-in');
     // The extra buttons stand over the row's end, before the action, seen under the pointer and the
     // keys and clipped away whole at rest (never only made clear); the counts take no room of theirs
     // and give way to them unseen, the words fade out before them, from as far as they reach, unless
@@ -179,7 +179,7 @@ describe('a row', () => {
     // sharpness, which a mask takes.
     for (const [html, at, over] of [
       [hidden, 'right-1', '--over: calc(34px - var(--end));'],
-      [both, 'right-[calc(var(--space-control)+--spacing(1))]', '--over: 26px;'],
+      [both, 'right-[calc(var(--space-control)+var(--space-act-in))]', '--over: 26px;'],
     ] as const) {
       const extras = classes(html, 'absolute');
       expect(extras).toEqual(
@@ -421,11 +421,11 @@ describe('a changed file', () => {
         'pr-(--end)',
       ]),
     );
-    expect(classes(plain)).not.toContain('pr-1');
+    expect(classes(plain)).not.toContain('pr-act-in');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
     const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
     expect(classes(acts, '<button')).not.toContain('pr-(--end)');
-    expect(classes(acts)).toContain('pr-1');
+    expect(classes(acts)).toContain('pr-act-in');
   });
 });
 

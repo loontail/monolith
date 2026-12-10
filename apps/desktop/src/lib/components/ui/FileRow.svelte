@@ -77,7 +77,7 @@
    * card that is no card (a panel's, `--row-x`).
    */
   const END = '[--end:var(--row-x,var(--space-card))] pr-(--end)';
-  let pad = $derived(action ? { row: 'pr-1', open: 'pr-1' } : { row: '', open: END });
+  let pad = $derived(action ? { row: 'pr-act-in', open: 'pr-1' } : { row: '', open: END });
   /**
    * How far the extra actions reach over the end of its words and counts, which ends 4 px before its
    * action (`pr-1`), or `--end` before the row's end, from where they stand 4 px in.
@@ -134,9 +134,9 @@
 {/snippet}
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
-  <!-- In the row's corner, 4 px from its end and 3 from its top and foot: the row's 6 less those 4,
-       never under the scale's least (`nested-1`), so 3, as at a card's corner (5 px into its 8). Its
-       keys' ring is drawn inside it, as the row's is. -->
+  <!-- In the row's corner, as far from its end as from its top and foot (`act-in`, 3: a 30 px button
+       in a row of 36): the row's 6 less those 3 (`nested-act-in`), one curve with the row's. Its keys'
+       ring is drawn inside it, as the row's is. -->
   <IconButton
     label={a.label}
     icon={a.icon}
@@ -157,7 +157,7 @@
      (`row-press`), not while its action or an extra one is: its body (`data-row-open`) is the row's own. -->
 <div
   class={cn(
-    'group/row relative flex min-w-0 items-center rounded-sm corner-sm nested-1 row-press',
+    'group/row relative flex min-w-0 items-center rounded-sm corner-sm nested-act-in row-press',
     compact ? 'h-7' : 'h-row-card',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
@@ -174,7 +174,7 @@
         role="none"
         class={cn(
           'absolute inset-y-0 flex items-center',
-          action ? 'right-[calc(var(--space-control)+--spacing(1))]' : 'right-1',
+          action ? 'right-[calc(var(--space-control)+var(--space-act-in))]' : 'right-1',
           SHOWN,
         )}
         data-row-extras
@@ -191,7 +191,7 @@
       <span
         class={cn(
           'absolute inset-y-0 flex items-center',
-          action ? 'right-[calc(var(--space-control)+--spacing(1))]' : 'right-1',
+          action ? 'right-[calc(var(--space-control)+var(--space-act-in))]' : 'right-1',
           SHOWN,
         )}
         data-row-extras

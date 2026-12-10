@@ -91,7 +91,7 @@ describe('what stands inset in a box with round corners', () => {
     expect(radius('lg') - 6).toBe(radius('md'));
     // A tab's close mark 6 px into it; a row's action 4 px into it: the least, 3.
     expect(source('TabClose.svelte')).toMatch(/\brounded-nested\b/u);
-    expect(source('FileRow.svelte')).toMatch(/'[^']*\brounded-sm corner-sm nested-1\b/u);
+    expect(source('FileRow.svelte')).toMatch(/'[^']*\brounded-sm corner-sm nested-act-in\b/u);
     expect(Math.max(radius('2xs'), radius('md') - 6, radius('sm') - 4)).toBe(radius('2xs'));
     // The side bar's pane: its rows, the switcher too, 8 px in, so 6.
     const side = readFileSync(new URL('../shell/SideBar.svelte', import.meta.url), 'utf8');

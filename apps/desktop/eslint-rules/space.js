@@ -191,6 +191,7 @@ export const ROLES = {
   'traffic-lights': 'side',
   'bar-end': 'side',
   'handle-out': 'side',
+  'act-in': 'pad',
   'kid-x': 'side',
   'kid-step': 'side',
   icon: 'gap',

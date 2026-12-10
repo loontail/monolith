@@ -103,6 +103,7 @@ export const twMergeExtension = {
         'big-mark',
         'switch',
         'handle-out',
+        'act-in',
         'handle',
         'line-room',
         'pen-out',

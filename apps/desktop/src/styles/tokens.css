@@ -1009,6 +1009,9 @@
      runs through its middle; the room of a line between two lists, 6 over and under it. */
   --space-switch: 34px;
   --space-handle-out: 3px;
+  /* A card row's action in its corner: a 30 px button in a row of 36, as far from its end as from
+     its top and foot. */
+  --space-act-in: 3px;
   --space-handle: 7px;
   --space-line-room: 13px;
   /* How far a pencil stands out of its mark's corner. */

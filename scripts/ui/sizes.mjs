@@ -21,6 +21,8 @@ export const PRIMITIVE_SIZES = {
   // small button's.
   'button-pill': { h: 26, radius: 13, pad: '0px 10px 0px 4px' },
   'icon-xs': { w: 20, h: 20, radius: 6 },
+  // Inside a field or a row: 24, 6 round.
+  'icon-row': { w: 24, h: 24, radius: 6 },
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 8 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
@@ -215,7 +217,8 @@ export const ROW_SIZES = {
   // Its corner runs to 3 px before the child's mark (TreeLines).
   'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 18, x: 47 },
   detail: { pad: '12px 13px' },
-  'file-row': { h: 36, pad: '0px 4px 0px 0px' },
+  // Its action as far from its end as from its top and foot: a 30 px button in a row of 36.
+  'file-row': { h: 36, pad: '0px 3px 0px 0px' },
   'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 14 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
   'file-row-plain': { h: 36, pad: '0px' },
