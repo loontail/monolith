@@ -12,7 +12,7 @@
 
   /**
    * `long`: a menu whose rows name two branches, and that can be long: as wide as its longest row
-   * (230 to 400 px) and as tall as 640 px where the window has the room.
+   * (230 to 420 px) and as tall as 640 px where the window has the room.
    */
   let { label, long = false, children }: { label?: string; long?: boolean; children: Snippet } = $props();
 

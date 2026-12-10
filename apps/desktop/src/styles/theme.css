@@ -281,7 +281,7 @@
   /* What stands inset in a rounded box within reach of its corner, as far from both its edges, takes
      the box's radius less that inset, never under the scale's least (2xs): one curve with the box's,
      the gap as wide round the corner as along the edges. A 24 px button 4 px into a field of 8 is 4
-     round, a menu's row of 6 stands 4 px into its panel of 10. What shares a box's edge shares its
+     round, a menu's row of 6 stands 8 px into its panel of 14. What shares a box's edge shares its
      radius; what stands further in than the corner's radius keeps its own. Where a box holds things
      in its corners the radius is derived (`rounded-nested`, below), so it follows the box's radius
      and the inset; scripts/lib/corners.mjs measures it on every screen of the reference. */
