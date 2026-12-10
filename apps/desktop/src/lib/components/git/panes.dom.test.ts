@@ -17,6 +17,7 @@ import FilesOf from './FileList.svelte';
 import ColumnOf from './CommitColumn.svelte';
 import ActionsOf from './panel/ChangesActions.svelte';
 import RefsOf from './RefsList.svelte';
+import PanelOf from './RefsPanel.svelte';
 import PaneOf from './WorkingPane.svelte';
 
 type View = Component<Record<string, unknown>>;
@@ -25,6 +26,7 @@ const ChangesActions = ActionsOf as unknown as View;
 const CommitColumn = ColumnOf as unknown as View;
 const FileList = FilesOf as unknown as View;
 const RefsList = RefsOf as unknown as View;
+const RefsPanel = PanelOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 
 /** The reference's atlas, under the mocks' `flags`. */
@@ -66,10 +68,10 @@ describe('the Changes window’s header', () => {
 describe('the groups of the refs', () => {
   const drawn = (group: string) => all(`[data-ref-rows="${group}"] [data-ref-row]`).length;
 
-  async function many(): Promise<RepoState> {
+  async function many(view: View = RefsList): Promise<RepoState> {
     const repo = await atlas('ref,git-refs-many');
     await repo.needRefs();
-    show(RefsList, { projectId: ATLAS, repo });
+    show(view, { projectId: ATLAS, repo, ondone: () => {} });
     await settle();
     return repo;
   }
@@ -78,13 +80,13 @@ describe('the groups of the refs', () => {
     await many();
     expect([drawn('local'), drawn('remote'), drawn('tags')]).toEqual([40, 40, 40]);
     expect(drawn('stashes')).toBe(1);
-    expect(all('[data-ref-rows]').every((rows) => rows.classList.contains('overflow-y-auto'))).toBe(true);
     // All tags are not drawn yet: what the core did not list is said under the last one.
     expect(document.body.textContent).not.toContain('More tags are not listed');
   });
 
   it('draw the row the keys go to, and what the filter leaves from its first rows again', async () => {
-    await many();
+    await many(RefsPanel);
+    await click('[data-git-refs-group="tags"]');
     const list = $('[data-git-refs] [role="listbox"]');
     list.focus();
     await press('End');
@@ -92,8 +94,8 @@ describe('the groups of the refs', () => {
     const at = list.getAttribute('aria-activedescendant') ?? '';
     expect(document.getElementById(at)?.dataset.refRow).toBe('tag v0.3.399');
     expect(document.body.textContent).toContain('More tags are not listed');
-    const field = $('[data-git-refs] input') as HTMLInputElement;
-    // 111 tags have it, the one the keys were at not.
+    const field = $('[data-git-refs-head] input') as HTMLInputElement;
+    // 111 tags have it, the one the keys were at not: what is typed shows every group's matches.
     field.value = 'v0.3.1';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();

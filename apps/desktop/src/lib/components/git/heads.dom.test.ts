@@ -7,7 +7,7 @@
 // stop with the arrows along them, what makes and the history in a menu where it has no room;
 // the graph and the commit pane are panes whose heads close what scrolls under them, the graph's
 // under its ruled table head, whose edges are the keys' and those over its rows the pointer's; the
-// refs' filter and + stand over what scrolls in their popover.
+// refs' find line and + stand over what scrolls in their popover.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -21,6 +21,7 @@ import { $, all, cleanup, click, measureCuts, press, resizeCuts, settle, show } 
 import ColumnOf from './CommitColumn.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsList.svelte';
+import PanelOf from './RefsPanel.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
 import { islands } from '$lib/layout/island.svelte';
@@ -31,6 +32,7 @@ type View = Component<Record<string, unknown>>;
 const CommitColumn = ColumnOf as unknown as View;
 const GraphView = GraphOf as unknown as View;
 const RefsList = RefsOf as unknown as View;
+const RefsPanel = PanelOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
 
@@ -485,7 +487,7 @@ describe('the graph pane’s head', () => {
     expect(gitUi.refs).toBe(repo.id);
   });
 
-  it('is one panel: its filter with the focus, the groups a rail beside the chosen one’s list; the rail’s arrows switch it at once, → and ← go between them', async () => {
+  it('is one panel: its find line with the focus, the groups a quiet rail beside the chosen one’s list; a press or the rail’s arrows switch it at once, → and ← go between them', async () => {
     onTestFinished(() => {
       gitUi.refs = null;
     });
@@ -498,16 +500,30 @@ describe('the graph pane’s head', () => {
     const groups = () => all('[data-git-refs-pop] [data-git-refs-group]').map((r) => r.dataset.gitRefsGroup);
     expect(groups()).toEqual(['local', 'remote', 'prs', 'worktrees', 'stashes', 'tags']);
     const tab = (id: string) => $(`[data-git-refs-group="${id}"]`);
-    expect(words(tab('local'))).toMatch(/^Local branches \d+$/u);
+    // Short names, how many each holds; the chosen one in ink on the selected ground, the others muted.
+    expect(all('[data-git-refs-group]').map((g) => words(g))).toEqual([
+      'Local 4',
+      'Remote 2',
+      'Pull requests 2',
+      'Worktrees 2',
+      'Stashes 1',
+      'Tags 1',
+    ]);
     expect([tab('local').getAttribute('role'), tab('local').getAttribute('aria-selected')]).toEqual([
       'tab',
       'true',
     ]);
+    expect(tab('local').className).toContain('bg-selected');
+    expect(tab('local').className).not.toContain('row-chosen');
+    expect(tab('remote').className).toContain('text-muted');
     const list = () => pop.querySelector<HTMLElement>('[data-git-refs-side]')?.dataset.gitRefsSide;
     expect(list()).toBe('local');
-    // Its filter has the focus: typing goes there.
+    // Its find line has the focus: typing goes there. Its + makes what the chosen group holds.
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(pop.querySelector('[data-git-refs-head] input')),
+    );
+    expect(pop.querySelector('[data-git-refs-head] [data-git-refs-create]')?.getAttribute('aria-label')).toBe(
+      'New branch…',
     );
     // ↓ goes into the list, ← from it to the rail; the rail's arrows show each group at once.
     await press('ArrowDown');
@@ -519,22 +535,27 @@ describe('the graph pane’s head', () => {
     expect(
       all('[data-git-refs-side] [data-ref-row]').every((r) => r.dataset.refRow?.startsWith('remote ')),
     ).toBe(true);
+    // A remote's branches under its name, each its own name alone.
+    expect(all('[data-git-refs-side] [data-ref-remote]').map((r) => r.dataset.refRemote)).toEqual(['origin']);
+    expect(words($('[data-ref-row="remote origin/main"] [data-ref-body]'))).toBe('main');
+    expect(pop.querySelector('[data-git-refs-create]')?.getAttribute('aria-label')).toBe('Add a remote…');
     // → goes into its list; typing in the list goes to the filter.
     await press('ArrowRight');
     expect(document.activeElement?.closest('[data-git-refs-side="remote"]')).not.toBeNull();
-    // The pointer resting on a group a moment shows it; one that passes over shows nothing.
+    // The pointer passing over a group shows nothing, however long it rests; a press shows it.
     vi.useFakeTimers();
     try {
       tab('tags').dispatchEvent(new PointerEvent('pointerenter'));
-      vi.advanceTimersByTime(40);
-      tab('tags').dispatchEvent(new PointerEvent('pointerleave'));
-      tab('stashes').dispatchEvent(new PointerEvent('pointerenter'));
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(400);
     } finally {
       vi.useRealTimers();
     }
     await settle();
+    expect(list()).toBe('remote');
+    await click(tab('stashes'));
     expect(list()).toBe('stashes');
+    // Stashes are not made by name: no +.
+    expect(pop.querySelector('[data-git-refs-create]')).toBeNull();
     // As high whatever group shows.
     const body = $('[data-git-refs-body]').style.height;
     await click(tab('local'));
@@ -544,7 +565,7 @@ describe('the graph pane’s head', () => {
     expect(gitUi.refs).toBeNull();
   });
 
-  it('filters every group at once: the rail says how many match, and a group the filter leaves nothing gives way to one it leaves something', async () => {
+  it('finds in every group at once: each group’s matches under its heading, the rail how many match; a press narrows it to a group', async () => {
     onTestFinished(() => {
       gitUi.refs = null;
     });
@@ -559,80 +580,34 @@ describe('the graph pane’s head', () => {
     };
     const figure = (id: string) => $(`[data-git-refs-group="${id}"] [data-row-count]`).textContent?.trim();
     const shown = () => $('[data-git-refs-side]').dataset.gitRefsSide;
-    const tag = repo.refs?.tags[0]?.name ?? '';
-    await type(tag);
-    expect([figure('local'), figure('tags')]).toEqual(['0', '1']);
-    // Local has none: the tags show, and Local is back once the filter is cleared.
-    expect(shown()).toBe('tags');
-    expect(all('[data-git-refs-side] [data-ref-row]').map((r) => r.dataset.refRow)).toEqual([`tag ${tag}`]);
-    await type('');
-    expect(shown()).toBe('local');
-    // Nothing anywhere: the chosen group says so, and offers to search the commits.
-    await type('zzz-none');
-    expect([
-      shown(),
-      document.querySelector('[data-git-refs-side] [data-find-search-commits]') !== null,
-    ]).toEqual(['local', true]);
-  });
-});
-
-describe('the lab’s other designs of Filters', () => {
-  afterEach(() => {
-    document.documentElement.removeAttribute('data-lab-gitfilters');
-    gitUi.refs = null;
-  });
-
-  it('b: one list, each group its first rows and Show more till the keys or a press unfold it', async () => {
-    document.documentElement.setAttribute('data-lab-gitfilters', 'b');
-    await installDevMocks('ref,git-refs-many');
-    await git.ensure(ATLAS);
-    await repo.refresh(true);
-    await repo.needRefs();
-    show(GitToolbar, { projectId: ATLAS, repo });
-    await settle();
-    await click('[data-git-toolbar] [data-git-tool="filters"]');
-    await vi.waitFor(() => expect(all('[data-git-refs-pop] [data-ref-group]').length).toBeGreaterThan(1));
-    const drawn = (id: string) => all(`[data-ref-rows="${id}"] [data-ref-row]`).length;
-    expect([drawn('local'), drawn('tags')]).toEqual([5, 5]);
-    expect(words($('[data-ref-more="tags"]'))).toBe(`Show ${(repo.refs?.tags.length ?? 0) - 5} more`);
-    await click('[data-ref-more="tags"]');
-    expect(drawn('tags')).toBeGreaterThan(5);
-    // The keys walk on past the first rows: the group unfolds under them.
-    const list = $('[data-git-refs-pop] [role="listbox"]');
-    list.focus();
-    await press('Home');
-    for (let i = 0; i < 6; i++) await press('ArrowDown');
-    expect(drawn('local')).toBeGreaterThan(5);
-    expect(document.querySelector('[data-ref-more="local"]')).toBeNull();
-  });
-
-  it('c: the groups as tabs over one list; ← and → in the list go from tab to tab', async () => {
-    document.documentElement.setAttribute('data-lab-gitfilters', 'c');
-    show(GitToolbar, { projectId: ATLAS, repo });
-    await settle();
-    await click('[data-git-toolbar] [data-git-tool="filters"]');
-    const tabs = all('[data-git-refs-pop] [role="tab"]');
-    expect(tabs.map((t) => words(t))).toEqual([
-      'Local 4',
-      'Remote 2',
-      'PRs 2',
-      'Worktrees 2',
-      'Stashes 1',
-      'Tags 1',
+    const headed = () => all('[data-git-refs-side] [data-ref-head]').map((h) => words(h));
+    await type('usage');
+    expect([figure('local'), figure('remote'), figure('tags')]).toEqual(['1', '1', '0']);
+    // Every group's, none chosen; a group with none faint.
+    expect(shown()).toBe('all');
+    expect(all('[data-git-refs-group][aria-selected="true"]')).toHaveLength(0);
+    expect($('[data-git-refs-group="tags"]').className).toContain('disabled-ink');
+    expect(headed()).toEqual(['Local 1', 'Remote 1', 'Pull requests 1']);
+    // What is typed is bold where it stands; a remote's branch has its remote's name before it, muted.
+    const remote = $('[data-ref-row="remote origin/task/usage-ring"] [data-ref-body]');
+    expect(words(remote)).toBe('origin/task/usage-ring');
+    expect(remote.querySelector('.font-semibold')?.textContent).toBe('usage');
+    expect(remote.querySelector('.text-muted')?.textContent).toBe('origin/');
+    // A press on a group narrows it to that group's; a second, every group's again.
+    await click('[data-git-refs-group="remote"]');
+    expect([shown(), $('[data-git-refs-group="remote"]').getAttribute('aria-selected')]).toEqual([
+      'remote',
+      'true',
     ]);
-    const shown = () => $('[data-git-refs-side]').dataset.gitRefsSide;
-    expect(shown()).toBe('local');
-    const list = $('[data-git-refs-pop] [role="listbox"]');
-    list.focus();
-    await press('ArrowRight');
-    expect([shown(), document.activeElement]).toEqual(['remote', list]);
-    // The keys at its first row, nothing selected for it.
-    expect(document.getElementById(list.getAttribute('aria-activedescendant') ?? '')?.dataset.refRow).toBe(
-      'remote origin/main',
-    );
-    await press('ArrowLeft');
-    await press('ArrowLeft');
-    expect(shown()).toBe('tags');
+    await click('[data-git-refs-group="remote"]');
+    expect(shown()).toBe('all');
+    // Cleared, the chosen group (the one pressed last) is back.
+    await type('');
+    expect(shown()).toBe('remote');
+    // Nothing anywhere: it says so, and offers to search the commits.
+    await type('zzz-none');
+    expect(document.querySelector('[data-git-refs-side] [data-find-search-commits]')).not.toBeNull();
+    expect(all('[data-git-refs-group]').every((g) => g.className.includes('disabled-ink'))).toBe(true);
   });
 });
 
@@ -715,13 +690,16 @@ describe('Solo and Hide in Filters', () => {
 });
 
 describe('the panes', () => {
-  it('of the refs has its filter and + over what scrolls, out of it', async () => {
-    show(RefsList, { projectId: ATLAS, repo });
+  it('of the refs has its find line and + over what scrolls, out of it', async () => {
+    show(RefsPanel, { projectId: ATLAS, repo, ondone: () => {} });
     await settle();
-    const refs = $('[data-git-refs]');
-    const head = refs.querySelector<HTMLElement>(':scope > [data-git-refs-head]');
+    const panel = $('[data-git-refs-panel]');
+    const head = panel.querySelector<HTMLElement>(':scope > [data-git-refs-head]');
     expect(head?.querySelector('input')).not.toBeNull();
     expect(head?.querySelector('[data-git-refs-create]')).not.toBeNull();
+    // A line without a box: no field's border of its own, the head's line under it.
+    expect(head?.querySelector('[data-field-box]')).toBeNull();
+    expect(head?.className).toContain('border-b');
     const scroller = $('[data-git-refs] [data-menu-scroll]');
     expect(scroller.contains(head ?? null)).toBe(false);
     expect(head && head.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

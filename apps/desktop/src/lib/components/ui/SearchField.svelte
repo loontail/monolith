@@ -1,8 +1,10 @@
 <script lang="ts">
   // A field that finds: panels (30 px), an island's head (32 px, in its corner), popovers (30 px, as
-  // high as their rows) and the first row of Search (48 px, with a line under it and no border). The
-  // clear button stands there while there is something to clear and it may be, as far from the end as
-  // from the top; `FieldToggle`s after it, 2 apart, the last as far from the end as from the top.
+  // high as their rows), the first row of Search (48 px, with a line under it and no border) and the
+  // top line of a popover's list (40 px, no border and no line of its own: its head's line is under
+  // it, from edge to edge). The clear button stands there while there is something to clear and it
+  // may be, as far from the end as from the top; `FieldToggle`s after it, 2 apart, the last as far
+  // from the end as from the top.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -29,8 +31,10 @@
   }: SearchFieldProps = $props();
 
   let bar = $derived(size === 'bar');
+  /** Without a box: Search's first row, or a popover's top line. */
+  let bare = $derived(bar || size === 'line');
   /** Where it heads a list, the rows' place for their icons, px: its glyph centred in one as wide. */
-  let lead = $derived(bar ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
+  let lead = $derived(bare ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
   /** From its glyph's place to its words, px. */
   let gap = $derived(words ?? 10);
   const GAP = { 8: 'gap-2', 9: 'gap-[9px]', 10: 'gap-icon' } as const;
@@ -48,7 +52,7 @@
   role="searchbox"
   {...rest}
   size="sm"
-  bare={bar}
+  {bare}
   {invalid}
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
@@ -56,7 +60,7 @@
     // The clear button's 20 px as far from the end as from the top: 5 in a field of 30 (8 round: it
     // is 3; 6 round: past its corner, its own 3), 6 in one of 32 (8 round: 2, so the scale's least,
     // 3); the toggles' 22 px 4 from it. Under forced colours the border's pixel is in it.
-    toggles ? 'pr-1' : size === 'head' ? 'pr-1.5' : 'pr-[5px]',
+    toggles || size === 'line' ? 'pr-1' : size === 'head' ? 'pr-1.5' : 'pr-[5px]',
     // Over a list its glyph stands where the rows' icons do, 10 from its edge (8 over rows of that
     // padding), and its words where theirs do: 10 after the place, 8 after the group heads' icons of
     // Git's refs.
@@ -70,6 +74,9 @@
     size === 'head' && 'h-control-md rounded-nested',
     bar &&
       'mx-px h-12 w-auto gap-icon rounded-none border-x-0 border-t-0 border-line pr-3 pl-[calc(var(--space-glyph)-1px)] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:border-b-rim',
+    // The top line of a popover's list, from its one edge to the other: its glyph where the rows'
+    // icons stand under it, and its words where theirs do, 10 after.
+    size === 'line' && 'h-10 gap-icon rounded-none border-0 pl-2.5',
     className,
   )}
 >
@@ -77,11 +84,11 @@
     <span
       class={cn(
         'grid shrink-0 place-items-center',
-        bar ? 'size-4 text-muted' : 'h-3.5 text-faint',
-        !bar && (lead === 20 ? 'w-5' : lead === 16 ? 'w-4' : 'w-3.5'),
+        bare ? 'size-4 text-muted' : 'h-3.5 text-faint',
+        !bare && (lead === 20 ? 'w-5' : lead === 16 ? 'w-4' : 'w-3.5'),
       )}
     >
-      {#if busy}<Spinner />{:else}<Search size={bar ? 16 : 14} />{/if}
+      {#if busy}<Spinner />{:else}<Search size={bare ? 16 : 14} />{/if}
     </span>
   {/snippet}
   {#snippet trailing()}

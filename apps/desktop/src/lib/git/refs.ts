@@ -165,6 +165,52 @@ export function refGroups(
 }
 
 /**
+ * Where what is typed stands in a row's words, as the filter finds it (`refGroups`): [start, end) of
+ * its first match, none while nothing is typed or it is not there.
+ */
+export function hitOf(label: string, filter: string): [number, number][] {
+  const wanted = filter.trim().toLocaleLowerCase();
+  const at = wanted === '' ? -1 : label.toLocaleLowerCase().indexOf(wanted);
+  return at < 0 ? [] : [[at, at + wanted.length]];
+}
+
+/** A part of a row's name: a remote's name before its branch's is muted, what is typed bold. */
+export interface NamePart {
+  readonly text: string;
+  readonly muted: boolean;
+  readonly hit: boolean;
+}
+
+/**
+ * A row's name in parts: its first `lead` characters muted (a remote's name and its slash), what is
+ * typed bold where it stands (`hit`, from `hitOf`), its first `from` characters left out (a remote's
+ * branch under its remote's heading).
+ */
+export function nameParts(
+  label: string,
+  hit: readonly (readonly [number, number])[],
+  lead: number,
+  from = 0,
+): NamePart[] {
+  const end = label.length;
+  const cuts = [from, lead, end, ...hit.flat()]
+    .map((at) => Math.max(from, Math.min(end, at)))
+    .toSorted((a, b) => a - b)
+    .filter((at, i, all) => i === 0 || at !== all[i - 1]);
+  const parts: NamePart[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [a, b] = [cuts[i] ?? 0, cuts[i + 1] ?? 0];
+    const muted = b <= lead;
+    const lit = hit.some(([x, y]) => x <= a && b <= y);
+    const last = parts.at(-1);
+    if (last && last.muted === muted && last.hit === lit)
+      parts[parts.length - 1] = { ...last, text: last.text + label.slice(a, b) };
+    else parts.push({ text: label.slice(a, b), muted, hit: lit });
+  }
+  return parts;
+}
+
+/**
  * Rows that say how a group stands, not what it holds: Add a remote, the pull requests loading or not
  * read.
  */

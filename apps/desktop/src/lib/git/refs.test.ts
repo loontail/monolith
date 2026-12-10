@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalRef, RefsView, Tip, WorktreeRef } from './api';
 import {
+  hitOf,
+  nameParts,
   chatsIn,
   chipFits,
   PILL_LEAST,
@@ -265,5 +267,37 @@ describe('the pills of a commit', () => {
     expect(splitRemote('origin/main', REMOTES)).toEqual({ remote: 'origin', branch: 'main' });
     // A remote that is gone meanwhile: up to the first slash.
     expect(splitRemote('old/left', REMOTES)).toEqual({ remote: 'old', branch: 'left' });
+  });
+});
+
+describe('what is typed in a row’s words', () => {
+  it('stands where the filter finds it, whatever its case; nowhere while nothing is typed', () => {
+    expect(hitOf('origin/task/usage-ring', ' Usage ')).toEqual([[12, 17]]);
+    expect(hitOf('main', '')).toEqual([]);
+    expect(hitOf('main', 'zzz')).toEqual([]);
+  });
+});
+
+describe('a row’s name in parts', () => {
+  const of = (parts: { text: string; muted: boolean; hit: boolean }[]) =>
+    parts.map((p) => `${p.muted ? '~' : ''}${p.hit ? '*' : ''}${p.text}`);
+
+  it('mutes a remote’s name before its branch’s and marks what is typed, across the two', () => {
+    const label = 'origin/task/usage-ring';
+    expect(of(nameParts(label, [], 7))).toEqual(['~origin/', 'task/usage-ring']);
+    expect(of(nameParts(label, hitOf(label, 'usage'), 7))).toEqual(['~origin/', 'task/', '*usage', '-ring']);
+    expect(of(nameParts(label, hitOf(label, 'gin/ta'), 7))).toEqual([
+      '~ori',
+      '~*gin/',
+      '*ta',
+      'sk/usage-ring',
+    ]);
+    expect(of(nameParts('main', [], 0))).toEqual(['main']);
+  });
+
+  it('leaves out a remote’s name under its heading', () => {
+    const label = 'origin/task/usage-ring';
+    expect(of(nameParts(label, hitOf(label, 'usage'), 7, 7))).toEqual(['task/', '*usage', '-ring']);
+    expect(of(nameParts(label, hitOf(label, 'origin'), 7, 7))).toEqual(['task/usage-ring']);
   });
 });
