@@ -33,7 +33,7 @@ const LIST = {
   "an agent of two lines": {
     at: `${PANEL} [data-agent-row="ref_trace"]`,
     h: 56,
-    pad: "9px 8px",
+    pad: "8px",
   },
   // Its mark on the words of the agent that started it.
   "an agent it started": {

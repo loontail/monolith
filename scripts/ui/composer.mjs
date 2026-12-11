@@ -58,7 +58,7 @@ const NEW = {
   "start-plate": { h: 28, radius: 8, text: true },
   "the model plate": {
     at: `${IN_NEW} [data-chip="model"]`,
-    w: 146.8,
+    w: 145.8,
     h: 28,
     radius: 8,
     text: true,

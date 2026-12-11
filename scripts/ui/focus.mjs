@@ -350,8 +350,8 @@ export const scenes = {
     await field.press('Escape');
   }),
 
-  // A double click on the chat's tab makes its title the field itself, in its look, all of it
-  // selected.
+  // F2 on the chat's tab makes its title the field itself, in its look, all of it selected (a double
+  // click does not).
   'look-rename': checked('look-rename', CHAT, async (page) => {
     const title = page.locator('[data-header] [data-chat-title]').first();
     await title.waitFor();
@@ -371,7 +371,7 @@ export const scenes = {
       };
     };
     const before = await title.evaluate(look);
-    await title.dblclick();
+    await page.keyboard.press('F2');
     const field = title.locator('input');
     await field.waitFor();
     await pause(page, 200);

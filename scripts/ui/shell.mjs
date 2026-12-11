@@ -752,8 +752,8 @@ export const scenes = {
       'atlas',
     );
   }),
-  // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
-  // double click on the name), a chat's title on its tile and, by F2 on its head, in its header. The
+  // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2; never
+  // a double click), a chat's title on its tile and, by F2 on its head tab, there. The
   // text itself takes the caret, all of it selected and the caret at its start, so a long one stays
   // where its label stood; Esc and Enter give the keys back to what started it.
   'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
@@ -783,10 +783,10 @@ export const scenes = {
     await pause(page, 300);
     same('F2 on the switcher', await caret('[data-project-name-field]'), end('billing-api'));
     await press(page, 'Escape');
+    // A double click is no rename: no name turns into a field under the pointer.
     await page.locator('[data-project-name]').dblclick();
     await pause(page, 400);
-    same('a double click on the name', await caret('[data-project-name-field]'), end('billing-api'));
-    same('the list it opened went', await page.locator('[data-project-switch]').count(), 0);
+    same('a double click on the name', await page.locator('[data-project-name-field]').count(), 0);
     await press(page, 'Escape');
     // A chat's tile: ⋯ › Rename, then Enter.
     const tile = page.locator('[data-side-list] [data-chat-tile]').first();
@@ -823,14 +823,13 @@ export const scenes = {
     same('a long title opens at its start', await atStart(), true);
     await shot('side-rename-long');
     await press(page, 'Escape');
-    // The chat's head tab is its title: a double click on it and F2 on it rename the chat there.
+    // The chat's head tab is its title: F2 on it renames the chat there, a double click does not.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
     await head.dblclick();
     await pause(page, 300);
-    same('a double click on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
-    await press(page, 'Escape');
-    same('Esc gives the keys back', await focus(page), 'tab chat');
+    same('a double click on the head', await page.locator('[data-tab-head] [data-chat-title] input').count(), 0);
+    same('the head has the keys', await focus(page), 'tab chat');
     await press(page, 'F2');
     await pause(page, 300);
     same('F2 on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
@@ -948,8 +947,9 @@ export const scenes = {
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
     same('End', await focus(page), 'row settings');
+    // The pane's head: its toggle is the title row's.
     await press(page, 'Home');
-    same('Home', await focus(page), 'row toggle');
+    same('Home', await focus(page), 'row project');
     // One tab stop in the list, whatever its length.
     const stops = await page.locator('[data-side-list] [tabindex="0"]').evaluateAll((all) => all.length);
     same('the list’s tab stops', stops, 1);
@@ -1626,7 +1626,7 @@ export const scenes = {
   // frame row and the side bar paint nothing over them. Each island's frost is lighter than the frame
   // all round it, and the frame stands between the side bar's pane and the island. The tab on screen
   // is the chosen plate with a ring of its own, inside it too, and a short shadow, and joins no
-  // island: the island under it keeps its lit top row, the frame between the two.
+  // pane: the one under it (the side bar's here) keeps its lit top row, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1662,7 +1662,9 @@ export const scenes = {
     await lit('its top row under the tab', tab.x + tab.width / 2, sheet.y);
     const plate = await pixel(page, tab.x + 2, tab.y + tab.height / 2);
     await inked('the plate’s left column', tab.x, tab.y + tab.height / 2, plate);
-    near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
+    // The frame's glow shifts across the row: the gap under the plate is the frame over it, at its x.
+    const below = tab.x + tab.width / 2;
+    near('between the plate and the pane under it', await pixel(page, below, sheet.y - 3), await pixel(page, below, 2));
     /** The pixel at `light` is lighter than the one at `dark`, a step of 1.05:1 and more. */
     const above = async (where, light, dark) => {
       const [l, d] = await Promise.all([pixel(page, ...light), pixel(page, ...dark)]);
