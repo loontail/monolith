@@ -1020,6 +1020,7 @@
                       {remotes}
                       selected={pickedAt(row)}
                       data-join={joinAt(row)}
+                      data-under-head={Math.abs(row * ROW - scrollTop) < 1 ? '' : undefined}
                       marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
                       off={!keptAt(row)}
                       tones={tones?.at(row)}

@@ -20,6 +20,35 @@ const both = (name, flags, run) => ({
     opened(page, { ...tools, shot: (shot) => tools.shot(`${shot}-fog`) }, run, flags),
   ),
 });
+/**
+ * Filters' body is ten rows of a menu high (8 + 10 × 30 + 9 × 2 + 8) whatever it holds; the line
+ * between its rail and its list runs from the find line's foot to the popover's.
+ */
+async function bodyOfTen(pop) {
+  const [panel, body, rail] = await Promise.all(
+    ['[data-git-refs-pop]', '[data-git-refs-body]', '[data-git-refs-groups]'].map((at) =>
+      pop.page().locator(at).boundingBox(),
+    ),
+  );
+  same('ten rows high', Math.round(body.height), 334);
+  same('the line to the foot, under the rim', Math.round(panel.y + panel.height - (rail.y + rail.height)), 0);
+  same(
+    'the line between',
+    await pop.locator('[data-git-refs-groups]').evaluate((el) => getComputedStyle(el).borderRightWidth),
+    '1px',
+  );
+}
+/**
+ * The chosen row under the column heads draws no line along its top (the heads' foot is it) and
+ * keeps its foot's: its band's shadows, read.
+ */
+async function topEdge(page, what) {
+  const row = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+  same(`${what}: chosen`, await row.getAttribute('aria-selected'), 'true');
+  const shadow = await row.evaluate((el) => getComputedStyle(el).boxShadow);
+  same(`${what}: no line along its top`, /\b0px 1px 0px 0px inset/u.test(shadow), false);
+  same(`${what}: its foot`, /\b0px -1px 0px 0px inset/u.test(shadow), true);
+}
 async function opened(page, tools, run, flags = '') {
   if (flags.split(',').includes('narrow')) await tools.resize(900, 560);
   else await tools.resize(1440, 900);
@@ -91,12 +120,61 @@ const find = async (pop, text) => {
 };
 
 export const scenes = {
+  // The top row chosen: the column heads' foot is its top edge, no second line under it, at rest,
+  // under the pointer, pressed and with the keys' focus; a row under the pointer above the chosen
+  // one; the first row scrolled to, chosen, the same.
+  ...both('gl-top-row', '', async (page, { shot, resize }) => {
+    const rows = page.locator('[data-git-rows] [data-git-row]');
+    await rows.nth(0).click();
+    await away(page);
+    await pause(page, 300);
+    await topEdge(page, 'chosen');
+    await shot('gl-top-row');
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await topEdge(page, 'chosen under the pointer');
+    await shot('gl-top-row-hover');
+    const box = await rows.nth(0).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await pause(page, 200);
+    await topEdge(page, 'pressed');
+    await page.mouse.up();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 300);
+    await topEdge(page, 'with the keys');
+    await shot('gl-top-row-keys');
+    await rows.nth(1).click();
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await shot('gl-top-row-other');
+    // A low window, so that the rows scroll; the third row chosen, then the rows two down.
+    await resize(1440, 560);
+    await pause(page, 400);
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 300);
+    await rows.nth(0).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+    const third = await page.locator('[data-git-rows] [data-git-row][aria-selected="true"]').getAttribute('data-git-row');
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 64));
+    await pause(page, 400);
+    same('two rows down', await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop), 64);
+    const first = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+    same('the third under the heads', await first.getAttribute('data-git-row'), third);
+    await first.hover();
+    await pause(page, 300);
+    await topEdge(page, 'scrolled to');
+    await shot('gl-top-row-scrolled');
+  }),
   // The head at 1440: every tool an icon, 32 square, 2 apart in a group, a hairline between groups,
-  // 8 px of air each side, at the tools' middle; Push's count in ink (it is due), Pull with none;
-  // Push's tooltip under the pointer; Filters open.
+  // 8 px of air each side, at the tools' middle; no count, dot or mark on any of them (Push has
+  // commits to send, its tooltip says so); Push's tooltip under the pointer; Filters open.
   ...both('gl-head', '', async (page, { shot }) => {
     await away(page);
-    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\d|\s/gu, ''), '');
+    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\s/gu, ''), '');
     same('the rhythm', await rhythm(page), { rules: [[8, 8, 16], [8, 8, 16]], sizes: ['32x32'], middles: 1 });
     await shot('gl-head');
     await page.locator('[data-git-toolbar] [data-git-tool="push"]').hover();
@@ -133,10 +211,12 @@ export const scenes = {
     await shot('gl-head-900-menu');
     await page.keyboard.press('Escape');
   }),
-  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list.
+  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list, ten rows of
+  // it high with four in it, a line between the rail and the list from the find line to the foot.
   ...both('gl-filters', '', async (page, { shot }) => {
     const pop = await openFilters(page);
     same('Local’s list', await pop.locator('[data-git-refs-side="local"]').count(), 1);
+    await bodyOfTen(pop);
     same('the + makes a branch', await pop.locator('[data-git-refs-create="local"]').count(), 1);
     await away(page);
     await shot('gl-filters');
@@ -212,9 +292,10 @@ export const scenes = {
     same('search the commits', await pop.locator('[data-find-search-commits]').count(), 1);
     await shot('gl-filters-none');
   }),
-  // Hundreds of tags and branches: the popover at its 70 % of the window, its list scrolling.
+  // Hundreds of tags and branches: the popover as high as with four, its list scrolling.
   ...both('gl-filters-many', 'git-refs-many', async (page, { shot }) => {
     const pop = await openFilters(page);
+    await bodyOfTen(pop);
     await away(page);
     await shot('gl-filters-many');
     const box = await pop.boundingBox();

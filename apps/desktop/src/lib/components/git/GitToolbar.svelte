@@ -5,10 +5,9 @@
   // hairline from the head's start: the sync tools (Fetch, Pull, Push, or Publish without a remote),
   // what makes (Branch, Stash, Pop) and the history (Undo, Redo); at its end Filters (the refs in a
   // popover of groups, `RefsFilters`) and Find (its window over the graph, latched on while it
-  // shows). Pull's and Push's counts, Filters' and Find's, are pills over their icons' corners; the
-  // sync action that is due (`dueOf`) has its pill in ink. Short of room for every tool (the
-  // smallest window, the side bar and the right column open), the history and then what makes go
-  // into a menu (⋯) after the sync tools (`foldsFor`). Which repository it shows is picked in the
+  // shows). The tools carry no counts or marks of a state: their tooltips say it. Short of room for
+  // every tool (the smallest window, the side bar and the right column open), the history and then
+  // what makes go into a menu (⋯) after the sync tools (`foldsFor`). Which repository it shows is picked in the
   // right column's head (Changes); only where none can be read does this head have the picker,
   // alone.
   import type { Attachment } from 'svelte/attachments';
@@ -17,7 +16,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
+  import { toolsOf, type Tool } from '$lib/git/tools';
   import { kindsOf } from '$lib/git/find';
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -54,7 +53,6 @@
 
   let detail = $derived(repo?.detail ?? null);
   let tools = $derived(repo ? toolsOf({ name, detail, refs: repo.refs, pull: gitUi.pull }) : null);
-  let due = $derived(dueOf(detail, tools));
   /** Until the state is read the sync tools wait as they would stand with a remote. */
   let sync = $derived<readonly Tool[]>(detail && detail.remotes.length === 0 ? PUBLISH : SYNC);
   let groups = $derived<readonly (readonly Tool[])[]>([sync, MAKE, HISTORY]);
@@ -78,13 +76,6 @@
   /** The tools the head has no room for, in its menu. */
   let menu = $derived(groups.slice(groups.length - folds).flat());
   let more = $state<HTMLButtonElement | null>(null);
-
-  /** What Pull brings and Push sends, where there is a number. */
-  function countOf(tool: Tool): { way: 'push' | 'pull'; n: number } | undefined {
-    if (tool === 'pull') return { way: 'pull', n: detail?.brief.behind ?? 0 };
-    if (tool === 'push') return { way: 'push', n: detail?.push && !detail.push.new ? detail.push.ahead : 0 };
-    return undefined;
-  }
 
   /** Kinds of condition Find filters by, the branches' focus among them. */
   let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
@@ -110,7 +101,7 @@
   );
 </script>
 
-<!-- One tool: its icon, its state, its count. -->
+<!-- One tool: its icon and its state. -->
 {#snippet tool(shown: RepoState, id: Tool)}
   {@const state = tools?.[id]}
   {@const run = runningOf(shown, id)}
@@ -136,8 +127,6 @@
       label={t(LABELS[id])}
       tip={state?.tip ?? ''}
       keys={capsOfTool(id)}
-      count={countOf(id)}
-      due={due?.tool === id}
       why={state?.why}
       running={run !== null}
       disabled={state === undefined || shown.busy(HOLDS[id])}
@@ -213,7 +202,6 @@
           label={t('git.find.tool')}
           tip={findTip}
           keys={primaryCaps('KeyF')}
-          badge={filtered}
           on={repo.find.shown}
           onclick={toggleFind}
         />
