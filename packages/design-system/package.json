@@ -49,7 +49,10 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "storybook": "node scripts/storybook.mjs dev",
+    "build-storybook": "node scripts/storybook.mjs build",
+    "shoot": "node scripts/shoot.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

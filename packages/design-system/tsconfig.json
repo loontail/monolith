@@ -15,7 +15,20 @@
     "strict": true,
     "target": "esnext",
     "types": ["vite/client"],
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "$lib": ["../../apps/desktop/src/lib"],
+      "$lib/*": ["../../apps/desktop/src/lib/*"]
+    }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "svelte.config.js", "vitest.config.js"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "stories/**/*.ts",
+    "stories/**/*.svelte",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.svelte",
+    "svelte.config.js",
+    "vitest.config.js"
+  ]
 }

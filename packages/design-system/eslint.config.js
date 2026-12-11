@@ -60,15 +60,16 @@ export default defineConfig(
   },
   {
     // Tokens only, no exceptions.
-    files: ['src/**/*.{svelte,ts}', 'stories/**/*.{svelte,ts}'],
+    files: ['src/**/*.{svelte,ts}', 'stories/**/*.{svelte,ts}', '.storybook/**/*.{svelte,ts}'],
     plugins: { monolith: uiRules },
     rules: { 'monolith/ui-tokens': 'error' },
   },
   {
     // Every colour lives in the palette. Free: the palette itself (tokens.css, its copy for
     // JavaScript, and the palette of identities, which the core keeps as well), the fixtures of the
-    // tests, and tests.
-    files: ['src/**/*.{svelte,ts,css}', 'stories/**/*.{svelte,ts}'],
+    // tests, and tests. The stories are a gallery, as the app's (src/lib/dev): they may draw a
+    // sample of their own.
+    files: ['src/**/*.{svelte,ts,css}', '.storybook/**/*.{svelte,ts,css}'],
     ignores: [
       'src/styles/tokens.css',
       'src/base/palette.ts',
@@ -80,8 +81,9 @@ export default defineConfig(
     rules: { 'monolith/ui-colours': 'error' },
   },
   {
-    // Space, sizes and type by name. Free: the tokens themselves, and tests.
-    files: ['src/**/*.{svelte,ts,css}', 'stories/**/*.{svelte,ts}'],
+    // Space, sizes and type by name. Free: the tokens themselves, and tests; the stories, a gallery,
+    // may set the width a sample needs (a box too narrow for its words).
+    files: ['src/**/*.{svelte,ts,css}', '.storybook/**/*.{svelte,ts,css}'],
     ignores: ['src/styles/tokens.css', '**/*.test.ts'],
     plugins: { monolith: uiRules },
     rules: { 'monolith/ui-space': 'error' },
