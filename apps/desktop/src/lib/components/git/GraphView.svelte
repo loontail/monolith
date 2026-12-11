@@ -67,7 +67,7 @@
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
-  import { openRef } from '$lib/git/open';
+  import { openRef, whenRead } from '$lib/git/open';
   import { paneOf, selectionKey } from '$lib/git/pane';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
@@ -778,7 +778,8 @@
    */
   function pick(row: number, event: MouseEvent) {
     select(row, event);
-    layout.showColumn(paneOf(repo.selection));
+    const pane = paneOf(repo.selection);
+    whenRead(repo, () => layout.showColumn(pane));
   }
 
   function pill(tip: Tip) {
@@ -849,18 +850,9 @@
     event.preventDefault();
   }
 
-  /**
-   * A commit's or a stash's row pressed: it is read as the button goes down, so that Commit details
-   * has it when the click comes and does not show its empty pane between the two. Shift+click and
-   * Ctrl+click select rows, not the words on them; the keys stay with the list.
-   */
+  /** Shift+click and Ctrl+click select rows, not the words on them; the keys stay with the list. */
   function onmousedown(event: MouseEvent) {
-    if (event.button !== 0) return;
-    const pressed =
-      event.target instanceof Element ? event.target.closest<HTMLElement>('[data-git-row]') : null;
-    const id = pressed?.dataset.gitRow;
-    if (id && id !== 'work') repo.readCommit(id);
-    if (!(event.shiftKey || event.ctrlKey || event.metaKey)) return;
+    if (event.button !== 0 || !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
     box?.focus({ preventScroll: true });
   }

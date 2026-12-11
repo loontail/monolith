@@ -24,7 +24,7 @@
   import { headCommit, paneOf } from '$lib/git/pane';
   import { closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
-  import { checkOut } from '$lib/git/open';
+  import { checkOut, whenRead } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { comeBack, keepShown, mainOf, openRepoTab, ownRepo, repoTab } from '$lib/git/tabs';
@@ -145,7 +145,7 @@
     paneSeen = now;
     if (!visible || !repo || now === null) return;
     untrack(() => {
-      if (before !== null && before !== now) layout.followColumn(before, now);
+      if (before !== null && before !== now) whenRead(repo, () => layout.followColumn(before, now));
       if (shown !== 'commit' || now !== 'changes' || layout.panelShown !== 'commit') return;
       if (head !== null) repo.show(head);
       else if (known) layout.followColumn('commit', 'changes');

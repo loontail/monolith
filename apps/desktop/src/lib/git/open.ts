@@ -2,6 +2,7 @@
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import { afterPaint } from '$lib/afterPaint';
+import { GRACE_MS } from '$lib/components/ui/hold.svelte';
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
@@ -22,6 +23,7 @@ import {
   type WorktreeRef,
 } from './api';
 import { liveSource, sameSource, sourceOf } from './changes';
+import { selectionKey } from './pane';
 import { HEAD_SOURCE, type DiffSourceKind, type TabSource } from './projects.svelte';
 import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
@@ -404,3 +406,27 @@ export async function showInExplorer(target: TabTarget): Promise<void> {
 
 /** The whole path of a file of a checkout, as the system spells it (as the checkout's path is). */
 export const fullPath = (view: RepoView, path: string): string => pathIn(view.path, path);
+
+/**
+ * `then` once what the graph selected (a commit or a stash) is read, or past a moment
+ * (`GRACE_MS`), while it is still selected: Commit details laid over Changes for a commit not read
+ * yet would show its empty pane in between. A commit read already, or several, at once.
+ */
+export function whenRead(repo: RepoState, then: () => void): void {
+  const selection = repo.selection;
+  const id = selection.kind === 'commit' ? selection.id : selection.kind === 'stash' ? selection.oid : null;
+  const read = id === null ? null : repo.commitOf(id);
+  if (id === null || read?.view || read?.error) {
+    then();
+    return;
+  }
+  const key = selectionKey(selection);
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    if (selectionKey(repo.selection) === key) then();
+  };
+  void repo.needCommit(id).then(go, go);
+  setTimeout(go, GRACE_MS);
+}
