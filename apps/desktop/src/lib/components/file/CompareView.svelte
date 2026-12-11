@@ -126,4 +126,11 @@
   [data-compare-view] :global(.cm-mergeViewEditor:first-child) {
     flex: 0 0 calc(var(--compare-a, 50%) - 0.8em);
   }
+  /* The two editors scroll with their rows, so they are clear: the tab's ground shows through them,
+     the arrows between them and the room under their last lines alike. A ground of their own (the
+     glass frost an editor paints elsewhere, placed for an editor that stands still) would end under
+     their last line and stand apart from the arrows' strip. */
+  [data-compare-view] :global(.cm-mergeView .cm-editor) {
+    background: none !important;
+  }
 </style>
