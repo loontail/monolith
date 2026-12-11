@@ -17,7 +17,6 @@
   import { pageNonce } from '$lib/workspace/editor/setup';
   import { codeColours, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
-  import { keepsLine } from './pane';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
 
@@ -93,7 +92,6 @@
   style="--compare-a: {share / 10}%"
   bind:clientWidth={across}
   data-compare-view
-  {@attach keepsLine}
 >
   <!-- Its words start 16 px in, as the file's name does in the header over it. -->
   <div

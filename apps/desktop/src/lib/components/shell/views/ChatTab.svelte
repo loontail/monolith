@@ -1,7 +1,7 @@
 <script lang="ts">
   // The first tab's view: the open chat, its island with its own head at the top (no title, its tab's
   // is the chat's one: its account, its worktree's branch and its menu, ChatHead), the transcript
-  // under it, closed by a line at the head's foot while it is scrolled (the view is a pane). One view
+  // under it, closed by the line at the head's foot (the view is a pane). One view
   // per chat: another one starts its scroll and composer fresh; while another tab shows it stays
   // mounted. The head is the asked chat's at once, as the tab's title is. Another chat picked leaves
   // the one that shows, as it was, for a moment, then a spinner in its place, until its events are

@@ -1076,12 +1076,13 @@
     scroll-margin: calc(var(--spacing) * 1);
   }
 
-  /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
-     from split to split: while its pane is scrolled (`scrollEdge`) or split into columns under it
-     (`data-split`), and always for a bar over a view that is always split (`line`). The line stands
-     over the pane's content; under forced colours, where shadows go, it is a border. */
+  /* A pane's head (`Bar`) always ends on a 1 px line at its foot, from edge to edge: what scrolls
+     under it, or stands in columns under it, ends on that line. Not under the Settings window's close
+     band, which is no head of its own (a page's head stands in it). A bar outside a pane has it with
+     `line`. The line stands over the pane's content; under forced colours, where shadows go, it is a
+     border. */
   [data-pane-head][data-line],
-  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
+  [data-pane] [data-pane-head]:not(.pointer-events-none) {
     box-shadow: 0 1px 0 var(--line);
     @media (forced-colors: active) {
       border-bottom: 1px solid var(--line);
@@ -1089,6 +1090,14 @@
     &:not([data-over]) {
       position: relative;
       z-index: 1;
+    }
+  }
+  /* A pane under its pane's head whose own head goes on from it (`data-head-on`: the Files panel's
+     field, the Context Log's filter): the two heads are one, the line the inner one's. */
+  [data-pane]:has([data-pane][data-head-on] [data-pane-head]) > [data-pane-head] {
+    box-shadow: none;
+    @media (forced-colors: active) {
+      border-bottom-width: 0;
     }
   }
 

@@ -584,8 +584,8 @@ export const scenes = {
     BAR,
   ),
   // The contents stand as an island of their own beside the file's, its head of 44 its own, 8 px of
-  // the frame between with no line, both as high: the file's head over the file's island alone, no
-  // line at its foot for a split. Dragging the frame between sets the contents' width. The terminal
+  // the frame between with no line, both as high: the file's head over the file's island alone, each
+  // head on its line. Dragging the frame between sets the contents' width. The terminal
   // stands in the foot of the file's island alone, the contents' island as high as the row.
   'viewer-document-islands': checked(
     'viewer-document-islands',
@@ -614,9 +614,11 @@ export const scenes = {
       const head = await rect('[data-file-tab] [data-pane-head]');
       same('the file’s head over its island alone', Math.round(head.x - m1.x), 0);
       same(
-        'no line under the file’s head for a split',
-        await page.locator('[data-file-tab]').first().evaluate((el) => el.closest('[data-pane]')?.hasAttribute('data-split') ?? false),
-        false,
+        'the file’s head and the contents’ on their lines',
+        await page
+          .locator(`[data-file-tab] [data-pane-head], ${side} [data-pane-head]`)
+          .evaluateAll((all) => all.map((el) => /0px 1px 0px/.test(getComputedStyle(el).boxShadow))),
+        [true, true],
       );
       // The frame between them sizes the contents.
       const edge = await rect('[data-island-gap]');
