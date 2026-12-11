@@ -488,10 +488,10 @@ describe('a place', () => {
     expect(rowsPx(1)).toBe(30);
     expect(rowsPx(8)).toBe(8 * 30 + 7 * 2);
     expect(ADD_PX).toBe(6 + 1 + 6 + 30);
-    expect(LABEL_PX).toBe(22);
+    expect(LABEL_PX).toBe(6 + 18 + 4);
     expect(listPx({ rows: 8 })).toBe(rowsPx(8));
     // The project list: the words of its group, eight rows, then two rows that add under one line.
-    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(22 + 254 + 43 + 2 + 30);
+    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(28 + 254 + 43 + 2 + 30);
   });
 });
 
