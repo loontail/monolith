@@ -83,10 +83,13 @@
         {@render time(divider.item.at)}
       </span>
       {#if divider.item.undoable && onUndo}
+        <!-- Its word stands as far from the time and from the rule as the words from the other
+             rule: its padding reaches into the gaps. -->
         <Button
           variant="ghost"
           size="sm"
           busy={undoing}
+          class="-mx-2.5"
           onclick={(e: MouseEvent) => {
             staysInLog(e);
             onUndo?.();
