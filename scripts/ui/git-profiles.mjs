@@ -511,6 +511,16 @@ export const scenes = {
         "it does not",
     );
   }),
+  // New SSH key: its dialog, a name to give the key.
+  "sgp-new-key": mock(`${SETTINGS},git-keys-none`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing-none"] button')
+      .click();
+    await p.getByRole("dialog", { name: "New SSH key" }).waitFor();
+    await pause(p, 400);
+  }),
   "sgp-keys": mock(SETTINGS, async (p) => {
     await ready(p);
     // The list is one stop: arrows choose, Enter goes into the page.

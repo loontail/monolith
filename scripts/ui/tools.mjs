@@ -197,6 +197,27 @@ export const scenes = {
     // Longer than the dialog's settle time: the Add button is armed.
     await pause(page, 800);
   }),
+  // The server added asks for its sign-in: its dialog, while the browser is on its way.
+  ...both('stools-server-sign-in', '', async (page) => {
+    await add(page);
+    await page.locator('[data-tools-find] input').fill('https://mcp.tracker.example.invalid/mcp');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-tools-server-form]').waitFor();
+    await page.locator('[data-tools-review]').click();
+    await page.locator('[data-tools-mcp-plan]').waitFor();
+    await pause(page, 800);
+    await page.locator('[data-tools-server-add]').click();
+    await page.locator('[data-tools-added-sign-in]').click();
+    await page.locator('[data-tools-sign-in]').waitFor();
+    await pause(page, 600);
+  }),
+  // A plugin's Update: what it runs, before it runs.
+  ...both('stools-update', '', async (page) => {
+    await menuOf(page, 'plugin:issue-kit');
+    await page.getByRole('menuitem', { name: 'Update' }).click();
+    await page.locator('[data-tools-update]').waitFor();
+    await pause(page, 800);
+  }),
   // The first registry that is on lists its servers as the dialog opens.
   ...both('stools-add-server-list', '', async (page) => {
     await add(page);
@@ -224,6 +245,13 @@ export const scenes = {
       const segments = `${ADD} [role="radiogroup"]`;
       const field = '[data-tools-find] input';
       const at = await top(segments);
+      // The kinds share the dialog's width: their well ends where the dialog's words end.
+      const ends = await page.locator(segments).evaluate((el) => {
+        const dialog = el.closest('[role="dialog"]');
+        const room = dialog.getBoundingClientRect().right - parseFloat(getComputedStyle(dialog).paddingRight);
+        return Math.round(room - el.getBoundingClientRect().right);
+      });
+      same('the room after the kinds', ends, 0);
       for (const kind of ['Skill', 'Plugin', 'Hook', 'MCP server']) {
         await page.locator(ADD).getByRole('radio', { name: kind, exact: true }).click();
         await pause(page, 400);
