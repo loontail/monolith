@@ -188,6 +188,10 @@
             data-side-row="new"
             data-measure="side-row"
           />
+        {:else if !app.loaded}
+          <!-- New chat's room while the lists are read, so Search and Inbox stand where they will
+               stand once a project's switcher and New chat come. -->
+          <div class="h-row shrink-0" aria-hidden="true" data-side-row-room></div>
         {/if}
         <NavRow
           corner="nested"
