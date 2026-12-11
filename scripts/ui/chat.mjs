@@ -939,6 +939,41 @@ export const scenes = {
   }),
 
   // The smallest window, with a panel beside the chat.
+  // An answer of every kind of Markdown (flag `md`), in both themes and in the narrow window: each
+  // block stands inside the answer's column (a wide code line or table scrolls in its own box) and
+  // the formulas are drawn.
+  ...Object.fromEntries(
+    [
+      ['chat-markdown', 'demo,md,open:m1', null],
+      ['chat-markdown-light', 'demo,md,theme:light,open:m1', null],
+      ['chat-markdown-narrow', 'demo,md,open:m1', [900, 560]],
+    ].map(([name, flags, size]) => [
+      name,
+      checked(name, flags, async (page, { resize }) => {
+        if (size) await resize(...size);
+        await pause(page, 900);
+        const answer = page.locator('[data-answer-message]').last();
+        await answer.scrollIntoViewIfNeeded();
+        await page.locator('[data-math="drawn"]').last().waitFor({ timeout: 5000 });
+        const out = await answer.evaluate((message) => {
+          const md = message.querySelector('.md');
+          if (!md) return ['no Markdown in the answer'];
+          const edge = md.getBoundingClientRect();
+          const off = [];
+          for (const block of md.querySelectorAll(':scope > *, li, th, td')) {
+            const b = block.getBoundingClientRect();
+            if (b.width === 0) continue;
+            if (b.left < edge.left - 0.5 || b.right > edge.right + 0.5)
+              off.push(`<${block.tagName.toLowerCase()}> ${Math.round(b.left)}..${Math.round(b.right)} out of ${Math.round(edge.left)}..${Math.round(edge.right)}`);
+          }
+          if (md.querySelectorAll('[data-math="drawn"]').length !== 2) off.push('the formulas are not drawn');
+          return off;
+        });
+        same('what stands out of the answer', out, []);
+        await pause(page, 300);
+      }),
+    ]),
+  ),
   'chat-narrow': mock('ref,bare,open:done,panel:changes', async (page, { resize }) => {
     await resize(900, 560);
     await pause(page, 600);
