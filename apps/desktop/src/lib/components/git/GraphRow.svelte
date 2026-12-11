@@ -258,7 +258,8 @@
     clip-path: inset(-100vh 1px);
   }
   /* While its names stand open over the rows after it (GraphRefs), it stands over them (theme.css
-     `z-over`): a plate is a stacking context of its own, which would keep them under those rows. */
+     `z-over`): under glass its cut sides (the clip-path above) make it a stacking context of its
+     own, which would keep them under those rows. */
   .row:has(:global([data-git-refs-all])) {
     z-index: 1;
   }
