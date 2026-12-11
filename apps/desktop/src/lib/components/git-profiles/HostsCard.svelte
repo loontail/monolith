@@ -45,7 +45,7 @@
   {/each}
   <!-- Its plus in the logos' column, its words where the hosts' start. -->
   <AddRow
-    class="[&>:first-child]:w-control-sm"
+    lead={26}
     label={t('gitProfiles.connectHost')}
     disabled={gitProfiles.gitMissing}
     data-setting-row="git-connect-host"

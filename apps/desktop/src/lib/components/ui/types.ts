@@ -1558,6 +1558,12 @@ export interface LogRowProps extends Plain {
 
 export interface AddRowProps extends Plain {
   label: string;
+  /**
+   * The width of the place its plus is centred in, px: 18 as a setting's icon, 26 under rows that lead
+   * with a mark that wide (a host's logo), so its plus stands in their column and its words where
+   * theirs start.
+   */
+  lead?: 18 | 26;
   busy?: boolean;
   disabled?: boolean;
   why?: string;
