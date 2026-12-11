@@ -21,6 +21,7 @@
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import LiveFailure from './LiveFailure.svelte';
   import RefsFilters from './RefsFilters.svelte';
   import RepoMenu from './RepoMenu.svelte';
   import ToolButton from './ToolButton.svelte';
@@ -82,6 +83,16 @@
 
   /** The tool Branch, whose popover opens at it. */
   let branchTool = $state<HTMLButtonElement | null>(null);
+  /** The tool Fetch: what read the remotes and failed says so at it. */
+  let fetchTool = $state<HTMLButtonElement | null>(null);
+  let fetchFailed = $derived(
+    repo?.failure && (repo.failure.op.op === 'fetch' || repo.failure.op.op === 'prune') ? repo.failure : null,
+  );
+  /** The head's place among those that show an operation. */
+  const place = {};
+  $effect(() => {
+    if (repo && fetchFailed && fetchTool) return repo.live.show(fetchFailed.op, place);
+  });
 
   function press(tool: Tool, anchor: HTMLElement) {
     if (repo) pressTool(repo, tool, anchor);
@@ -117,6 +128,20 @@
       disabled={state === undefined || shown.busy(HOLDS[id])}
       aria-haspopup="dialog"
       aria-expanded={branchTool !== null && gitUi.newBranch?.anchor === branchTool}
+      onclick={(e) => press(id, e.currentTarget)}
+      oncancel={cancelOf(run)}
+    />
+  {:else if id === 'fetch'}
+    <ToolButton
+      bind:ref={fetchTool}
+      {id}
+      icon={ICONS[id]}
+      label={t(LABELS[id])}
+      tip={state?.tip ?? ''}
+      keys={capsOfTool(id)}
+      why={state?.why}
+      running={run !== null}
+      disabled={state === undefined || shown.busy(HOLDS[id])}
       onclick={(e) => press(id, e.currentTarget)}
       oncancel={cancelOf(run)}
     />
@@ -172,6 +197,10 @@
     </Menu.Content>
   </Menu.Root>
 {/snippet}
+
+{#if repo && fetchFailed && fetchTool && repo.live.holds(fetchFailed.op, place)}
+  <LiveFailure {projectId} {repo} op={fetchFailed.op} failure={fetchFailed.failure} anchor={fetchTool} />
+{/if}
 
 <Bar inset="tools" data-measure="git-toolbar" data-git-toolbar data-git-folds={folds}>
   {#if repo}

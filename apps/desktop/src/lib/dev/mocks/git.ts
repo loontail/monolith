@@ -1953,6 +1953,8 @@ class MockGit {
       }
       case 'fetch':
         repo.fetchedAt = Date.now();
+        // Two commits came for HEAD's branch, once.
+        if (this.#world.flags.has('git-fetch-brings') && c.behind === 0) c.behind = 2;
         return null;
       case 'pull':
         c.behind = 0;
@@ -2537,6 +2539,7 @@ export const git: MockArea = {
     'git-detached': 'a detached HEAD',
     'git-unborn': 'no commit yet',
     'git-behind': 'the upstream has commits',
+    'git-fetch-brings': 'a fetch brings two commits for HEAD’s branch',
     'git-stash-orphan': 'a second stash, made on a commit of a branch deleted since',
     'git-rewritten': 'the branch was rewritten after a push',
     'git-submodules': 'a submodule is behind',

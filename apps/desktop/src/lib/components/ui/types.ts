@@ -729,7 +729,24 @@ export interface RefPillProps extends Root {
    * filled with it; `off`: a row Find does not keep, a grey outline.
    */
   lane?: { line: string } | 'off';
+  /** What runs on it, or how that ended a moment ago (`RefPillLive`). */
+  live?: RefPillLive;
+  /** What runs on it can be stopped: × in its tail under the pointer. */
+  oncancel?: () => void;
 }
+
+/**
+ * What a pill shows of what runs on it: `running` a spinner where its check stands (`pill`), in its
+ * cloud's place (`cloud`: what goes to or comes from its remote) or before a paler name (`leave`: it
+ * goes away), and with `percent` it shades itself up to that in its words' colour, a 2 px line along
+ * its foot and the figure in its tail; `done` one ring of its colour that spreads and goes, `news`
+ * (commits a fetch brought) in its tail for a moment; `failed` a red rim and an alert before its name.
+ * `label` says what runs, for a screen reader.
+ */
+export type RefPillLive =
+  | { state: 'running'; how: 'pill' | 'cloud' | 'leave'; percent: number | null; label: string }
+  | { state: 'done'; news?: number | null }
+  | { state: 'failed' };
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
 export type FileStatus = 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | '?' | '!';

@@ -250,11 +250,16 @@
     else if (pressed(event, BRANCHES_CHORD)) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
     else if (pressed(event, FILTERS_CHORD)) gitUi.refs = gitUi.refs === repo.id ? null : repo.id;
     else if (event.key === 'Escape') {
-      // The right column standing over the graph gives way first. The key moved the focus: the
+      // The right column standing over the graph gives way first; then what runs on a pill or a
+      // node stops, as its × would; then the selection goes back. The key moved the focus: the
       // rows' ring shows, after a click too.
-      if (!closeOverView() && !repo.back()) return;
-      keysMoveFocus();
-      void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
+      const run = repo.live.stoppable;
+      const over = closeOverView();
+      if (!over && run) repo.cancel(run);
+      else if (over || repo.back()) {
+        keysMoveFocus();
+        void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
+      } else return;
     } else if (ctrl && event.code === 'KeyZ') {
       if (event.shiftKey) redo();
       else undo();

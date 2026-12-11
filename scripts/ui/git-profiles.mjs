@@ -897,9 +897,9 @@ export const scenes = {
     await p.getByRole("menuitemradio", { name: /^Work/u }).click();
     await pause(p, 900);
     await p.locator('[data-git-tool="fetch"]').click();
-    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p.locator('[data-git-live-failure]').waitFor({ timeout: 5000 });
     await p
-      .locator('[data-git-strip="failed"]')
+      .locator('[data-git-live-failure]')
       .getByRole("button", { name: "Sign in", exact: true })
       .click();
     await p.locator("[data-connect-host]").waitFor();
@@ -923,9 +923,9 @@ export const scenes = {
   "gitr-hostkey": mock(`${GIT},git-error:hostKeyUnknown`, async (p) => {
     await drafted(p);
     await p.locator('[data-git-tool="fetch"]').click();
-    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p.locator('[data-git-live-failure]').waitFor({ timeout: 5000 });
     await p
-      .locator('[data-git-strip="failed"]')
+      .locator('[data-git-live-failure]')
       .getByRole("button", { name: "Connect", exact: true })
       .click();
     await p.locator("[data-connect-host]").waitFor();

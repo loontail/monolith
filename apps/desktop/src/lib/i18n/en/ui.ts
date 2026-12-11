@@ -49,6 +49,7 @@ export const ui = area(['ui.'], {
   'ui.mark.off': 'Off',
   // Where a branch's pill says it is (`RefPill`), by its marks.
   'ui.ref.current': 'Checked out',
+  'ui.ref.failed': 'Failed',
   'ui.ref.local': 'Here',
   'ui.ref.remote': 'On its remote',
   'ui.ref.worktree': 'In another worktree',
