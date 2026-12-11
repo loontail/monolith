@@ -162,7 +162,11 @@ export const scenes = {
     await sized(page, tools, 2480, 1484);
     await tool(page, 'push').click();
     await page.waitForFunction(
-      () => !document.querySelector('[data-git-toolbar] [data-git-tool="push"]')?.hasAttribute('data-git-due'),
+      () =>
+        document
+          .querySelector('[data-git-toolbar] [data-git-tool="push"]')
+          ?.getAttribute('data-tip-note')
+          ?.startsWith('Nothing to push'),
       undefined,
       { timeout: 5000 },
     );
@@ -182,7 +186,6 @@ export const scenes = {
       return [getComputedStyle(el).color, want];
     });
     same('in the muted words', colour, muted);
-    same('nothing is due', await page.locator('[data-git-toolbar] [data-git-due]').count(), 0);
     same('its tooltip', [await push.getAttribute('data-tip'), await push.getAttribute('data-tip-note')], [
       'Push',
       'Nothing to push: main is even with origin/main',
@@ -192,18 +195,18 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // A message typed with files staged: Commit can run; the head fills no button either way, the due
-  // Push has its count in ink.
+  // A message typed with files staged: Commit can run; the head fills no button either way, and Push
+  // with commits to send is its icon alone.
   ...both('git-quiet', '', async (page) => {
-    const due = page.locator('[data-git-toolbar] [data-git-due]');
+    const push = tool(page, 'push');
     const filled = () => page.locator('[data-git-toolbar] :is(.glass-ink, .bg-primary)').count();
     same('none filled at first', await filled(), 0);
-    same('its count in ink', await due.locator('[data-git-tool-count]').evaluate((el) => el.classList.contains('ink')), true);
+    same('Push, no count', await words(push), '');
     const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
     await box.fill('Update the README');
     await box.blur();
     await pause(page, 400);
     same('none filled', await filled(), 0);
-    same('still Push’s 2', [await due.getAttribute('data-git-tool'), await words(due)], ['push', '2']);
+    same('Push, still no count', await words(push), '');
   }),
 };

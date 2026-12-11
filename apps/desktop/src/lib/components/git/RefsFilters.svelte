@@ -4,8 +4,8 @@
   // panel, its groups a rail beside the chosen group's list (`RefsPanel`); at most 70 % of the window
   // high, its list scrolling inside it. The tool, an icon, opens it as the mouse's button goes down,
   // as a menu's trigger does (`pressOpen`), and with ArrowDown; the focus goes into its filter.
-  // Latched on while it is open; while branches are in Solo or hidden in the graph, how many in the
-  // pill over its icon and which in its tooltip. Esc, a second press or a press outside closes it;
+  // Latched on while it is open; while branches are in Solo or hidden in the graph, which in its
+  // tooltip (no count over its icon). Esc, a second press or a press outside closes it;
   // the focus goes back to the tool.
   import { Popover, pressOpen } from '$lib/components/ui';
   import { ListFilter } from '$lib/components/ui/icons';
@@ -43,9 +43,6 @@
       ? 'start'
       : 'end';
   });
-  /** The branches in Solo, or hidden. */
-  let focused = $derived(repo.focus?.names.length ?? 0);
-
   function toggle() {
     gitUi.refs = open ? null : repo.id;
   }
@@ -62,7 +59,6 @@
     : t('git.tool.filtersTip')}
   keys={capsOf(FILTERS_CHORD)}
   on={open}
-  badge={focused}
   aria-haspopup="dialog"
   aria-expanded={open}
   onpointerdown={press.onpointerdown}

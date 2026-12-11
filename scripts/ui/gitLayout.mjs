@@ -92,11 +92,11 @@ const find = async (pop, text) => {
 
 export const scenes = {
   // The head at 1440: every tool an icon, 32 square, 2 apart in a group, a hairline between groups,
-  // 8 px of air each side, at the tools' middle; Push's count in ink (it is due), Pull with none;
-  // Push's tooltip under the pointer; Filters open.
+  // 8 px of air each side, at the tools' middle; no count, dot or mark on any of them (Push has
+  // commits to send, its tooltip says so); Push's tooltip under the pointer; Filters open.
   ...both('gl-head', '', async (page, { shot }) => {
     await away(page);
-    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\d|\s/gu, ''), '');
+    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\s/gu, ''), '');
     same('the rhythm', await rhythm(page), { rules: [[8, 8, 16], [8, 8, 16]], sizes: ['32x32'], middles: 1 });
     await shot('gl-head');
     await page.locator('[data-git-toolbar] [data-git-tool="push"]').hover();

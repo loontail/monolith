@@ -126,9 +126,12 @@ const command = async (page, name) => {
 };
 /** A tool of the graph's head. */
 const tool = (page, id) => page.locator(`[data-git-toolbar] [data-git-tool="${id}"]`);
-/** The number a tool of the graph's head says it brings or sends, without its arrow. */
-const count = async (page, id) =>
-  ((await tool(page, id).locator('[data-git-tool-count]').textContent()) ?? '').replace(/[↑↓\s]/gu, '');
+/** What a tool of the graph's head shows besides its icon: its words, and every element but the icon. */
+const marks = (page, id) =>
+  tool(page, id).evaluate((el) => [
+    el.textContent?.trim() ?? '',
+    [...el.querySelectorAll('*')].filter((child) => !child.closest('svg')).length,
+  ]);
 const press = async (page, ...keys) => {
   for (const key of keys) {
     await page.keyboard.press(key);
@@ -482,21 +485,15 @@ export const scenes = {
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
-  // Behind and ahead: Pull is due, its count in ink; Push keeps its count, quiet.
+  // Behind and ahead: Pull and Push are their icons alone, no count, dot or mark over them.
   'git-behind': tab('git-behind', async (page) => {
-    const due = page.locator('[data-git-toolbar] [data-git-due]');
-    same('Pull is due', [await due.getAttribute('data-git-tool'), await words(page, '[data-git-toolbar] [data-git-due]')], [
-      'pull',
-      '2',
-    ]);
-    same('its count in ink', await due.locator('[data-git-tool-count]').evaluate((el) => el.classList.contains('ink')), true);
-    same('Push with its count', await count(page, 'push'), '2');
-    same('not due', await tool(page, 'push').getAttribute('data-git-due'), null);
+    same('Pull, its icon alone', await marks(page, 'pull'), ['', 0]);
+    same('Push, its icon alone', await marks(page, 'push'), ['', 0]);
+    same('nothing marked due', await page.locator('[data-git-toolbar] [data-git-due]').count(), 0);
   }),
   'git-submodules': tab('git-submodules'),
-  // While the merge waits, finishing it is what is due: no sync tool is filled, and Push waits too.
+  // While the merge waits no sync tool is filled, and Push waits too.
   'git-conflict': tab('git-conflict', async (page) => {
-    same('a sync tool due', await page.locator('[data-git-tab] [data-git-due]').count(), 0);
     same('Push waits', await tool(page, 'push').getAttribute('data-why'), '');
   }),
   'git-conflict-panel': panel('git-conflict'),
@@ -926,7 +923,7 @@ export const scenes = {
       await page.locator('[aria-selected="true"] [data-git-subject]').textContent(),
       'Commit box keeps the draft',
     );
-    same('the toolbar', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
+    same('the toolbar, its icon alone', await marks(page, 'find'), ['', 0]);
     await page.locator('[data-git-gap]').nth(1).hover();
     await pause(page, 200);
   }),
@@ -1335,7 +1332,7 @@ export const scenes = {
     await pause(page, 500);
     same('remote ones too', (await menu.locator('[data-pick-row][data-value^="remote "]').count()) > 0, true);
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
-    same('Filters says how many are in Solo', await words(page, '[data-git-tool="filters"] [data-git-tool-badge]'), '1');
+    same('Filters, its icon alone', await marks(page, 'filters'), ['', 0]);
     same(
       'the graph at its tip',
       await page.locator('[data-git-row][aria-selected="true"] [data-git-subject]').textContent(),
@@ -1443,10 +1440,10 @@ export const scenes = {
       'branch',
     ]);
     same('nothing has it', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
-    same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
+    same('no count over it', await marks(page, 'find'), ['', 0]);
   }),
-  // The toolbar's Find keeps its name while filters apply, latched on, their count a figure in its
-  // field; it keeps its place at the head's end, wide or narrow.
+  // The toolbar's Find keeps its name while filters apply, latched on, no count over it; it keeps its
+  // place at the head's end, wide or narrow.
   'git-find-tool': tab('', async (page, tools) => {
     const place = async () => {
       const b = await tool(page, 'find').boundingBox();
@@ -1459,7 +1456,7 @@ export const scenes = {
     await chipPick(page, 'date', '7');
     same('its place', await place(), before);
     same('its name', await tool(page, 'find').getAttribute('aria-label'), 'Find');
-    same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
+    same('no count', await marks(page, 'find'), ['', 0]);
     same('pressed', await tool(page, 'find').getAttribute('aria-pressed'), 'true');
     await tools.shot('git-find-tool-1-wide');
     await tools.resize(900, 560);
@@ -1559,7 +1556,7 @@ export const scenes = {
       [
         await mid('[data-git-toolbar] [data-git-tool="filters"]'),
         await mid('[data-git-toolbar] [data-git-tool="fetch"]'),
-        await mid('[data-git-toolbar] [data-git-due]'),
+        await mid('[data-git-toolbar] [data-git-tool="push"]'),
         await mid('[data-git-column-head] [data-cut-text]'),
       ],
       [middle, middle, middle, middle],
@@ -1603,7 +1600,7 @@ export const scenes = {
     await page.locator('aside[data-panel="changes"][data-panel-floating]').waitFor();
     await pause(page, 400);
     same('the repository in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
-    same('Push carries the count', await count(page, 'push'), '2');
+    same('Push carries no count', await marks(page, 'push'), ['', 0]);
     const head = await page.locator('[data-git-toolbar]').boundingBox();
     const first = await page.locator('[data-git-toolbar] [data-git-tools]').first().boundingBox();
     same('the first group leads the head, in the island’s corner', Math.round(first.x - head.x), 6);

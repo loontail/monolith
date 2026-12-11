@@ -1193,7 +1193,7 @@ describe("the graph's island", () => {
 });
 
 describe("the toolbar's Find", () => {
-  it('keeps its name while Find filters, pressed, the count a figure in its field', async () => {
+  it('keeps its name and its icon alone while Find filters, pressed, no count over it', async () => {
     await repo.needRefs();
     const find = repo.find;
     onTestFinished(() => find.close());
@@ -1202,14 +1202,17 @@ describe("the toolbar's Find", () => {
     const tool = () => $('[data-git-tool="find"]');
     const icon = () => tool().querySelector('svg')?.getAttribute('class');
     const before = icon();
-    expect([tool().getAttribute('aria-label'), all('[data-git-tool-badge]').length]).toEqual(['Find', 0]);
+    expect(tool().getAttribute('aria-label')).toBe('Find');
     find.byAuthor('Kim', 'k.kim@work.example');
     find.set({ when: { kind: 'today' } });
     await settle();
     expect(tool().getAttribute('aria-label')).toBe('Find');
     expect(icon()).toBe(before);
     expect(tool().getAttribute('aria-pressed')).toBe('true');
-    expect($('[data-git-tool-badge]').textContent?.trim()).toBe('2');
+    expect([tool().textContent?.trim(), tool().querySelectorAll(':scope > :not(svg)').length]).toEqual([
+      '',
+      0,
+    ]);
   });
 });
 
