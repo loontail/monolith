@@ -171,48 +171,50 @@ const choose = async (page, name) => {
   await page.getByRole('menuitem', { name, exact: true }).click();
   await pause(page, 400);
 };
-/** Find's window, opened by Ctrl+F from the first row. */
+/** Find, opened by Ctrl+F from the first row: the graph's head is its row. */
 const findOpen = async (page) => {
   await settled(page);
   await row(page, 0).click();
   await press(page, 'Control+KeyF');
-  await page.locator('[data-find-window]').waitFor();
+  await page.locator('[data-find-bar]').waitFor();
   await pause(page, 300);
 };
-/** The menu of Find's Filters, opened by its button where it is not open. */
-const filtersOpen = async (page) => {
-  if (await page.locator('[data-find-filters]').isVisible()) return;
-  await page.locator('[data-find-filters-button]').click();
-  await page.locator('[data-find-filters]').waitFor();
+const FILTER_NAMES = { author: 'Author', date: 'Date', branch: 'Branch' };
+/** A filter's word typed at the end of Find's field: its list opens at it. */
+const wordList = async (page, id) => {
+  const field = page.locator('input[data-find-text]');
+  await field.click();
+  await field.press('End');
+  await page.keyboard.type(`${id}:`);
+  const list = page.locator(`[data-find-list="${id}"]`);
+  await list.waitFor();
   await pause(page, 250);
+  return list;
 };
-/** The Filters menu closed, so that the rows under it take the pointer. */
-const filtersClose = async (page) => {
-  if (!(await page.locator('[data-find-filters]').isVisible())) return;
-  await press(page, 'Escape');
-  await pause(page, 300);
-};
-/** The menu of a filter of Find, beside the Filters menu. */
+/**
+ * The menu of a filter of Find: its chip's where it is set; else Date's from `date:`'s Pick days,
+ * and the list at its word for the others.
+ */
 const chipMenu = async (page, id) => {
-  await filtersOpen(page);
-  await page.locator(`button[data-find-chip="${id}"]`).click();
+  const chip = page.locator(`button[data-find-chip="${id}"]`);
+  if ((await chip.count()) > 0) await chip.click();
+  else if (id === 'date') await (await wordList(page, 'date')).locator('[data-pick-row][data-value="days"]').click();
+  else return wordList(page, id);
   const menu = page.locator(`[data-find-menu="${id}"]`);
   await menu.waitFor();
   await pause(page, 250);
   return menu;
 };
-/** A row of a chip's menu picked, and the menu closed (one that picks one closes itself). */
+/** A row of a filter's list at its word picked: the word goes, a chip stands for it. */
 const chipPick = async (page, id, value) => {
-  const menu = await chipMenu(page, id);
-  await menu.locator(`[data-pick-row][data-value="${value}"]`).click();
+  const list = await wordList(page, id);
+  await list.locator(`[data-pick-row][data-value="${value}"]`).click();
   await pause(page, 300);
-  if (await menu.isVisible()) await press(page, 'Escape');
-  await pause(page, 200);
 };
-/** What a filter's row says: "Author: Kim", "Branch". */
+/** What a filter's chip says: "Author: Kim"; its name while it has none. */
 const chipLabel = async (page, id) => {
-  await filtersOpen(page);
-  return page.locator(`button[data-find-chip="${id}"]`).getAttribute('aria-label');
+  const chip = page.locator(`button[data-find-chip="${id}"]`);
+  return (await chip.count()) > 0 ? chip.getAttribute('aria-label') : FILTER_NAMES[id];
 };
 /** A day of the Date chip's calendar. */
 const dayCell = (menu, year, month, date) =>
@@ -914,9 +916,9 @@ export const scenes = {
     await pause(page, 400);
     same('the old side put back', await old(), half);
   }),
-  // Find: a popup over the graph's rows, its filters in the menu of its Filters. Kim's commits of the
-  // last 7 days, only they shown (each run of the others one row, which shows Show under the pointer);
-  // the search goes to the first of them, Enter from one to the next, the count says where.
+  // Find: the graph's head is its row, its filters chips in its field. Kim's commits of the last 7
+  // days, only they shown (each run of the others one row, which shows Show under the pointer); the
+  // search goes to the first of them, Enter from one to the next, the count says where.
   'git-find': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
@@ -927,7 +929,6 @@ export const scenes = {
     same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the filters set', await page.locator('[data-find-chip][data-find-set]').count(), 2);
     same('at the first', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 5');
-    await filtersClose(page);
     await page.locator('input[data-find-text]').click();
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
@@ -936,20 +937,35 @@ export const scenes = {
       await page.locator('[aria-selected="true"] [data-git-subject]').textContent(),
       'Commit box keeps the draft',
     );
-    same('the toolbar, its icon alone', await marks(page, 'find'), ['', 0]);
+    same('the tools out of sight', await page.locator('[data-git-toolbar] [data-git-tool]:visible').count(), 0);
+    // The list under the empty field goes first.
+    await press(page, 'Escape');
+    same('Find stays', await page.locator('[data-find-bar]').count(), 1);
     await page.locator('[data-git-gap]').nth(1).hover();
     await pause(page, 200);
   }),
-  // Opened: the field, Filters unlatched; no count yet, the steps off.
+  // Opened: the field from the head's one edge to the other, under it what narrows (Author, Date,
+  // Branch with their words, Only matches); no chip, no count yet, the steps off.
   'git-find-empty': tab('', async (page) => {
     await findOpen(page);
     same('the field has the focus', await page.evaluate(() => document.activeElement?.hasAttribute('data-find-text')), true);
     same('no count', (await page.locator('[data-find-count]').textContent()).trim(), '');
     same('the steps off', await page.locator('[data-find-steps] button:disabled').count(), 2);
-    same('Filters unlatched', await page.locator('[data-find-filters-button]').getAttribute('aria-pressed'), null);
-    await filtersOpen(page);
-    same('nothing to clear', await page.locator('[data-find-clear]').count(), 0);
-    await press(page, 'Escape');
+    same('no chip', await page.locator('[data-find-chip]').count(), 0);
+    same(
+      'what narrows',
+      await page.locator('[data-find-list="hint"] [data-pick-row]').evaluateAll((all) => all.map((r) => r.dataset.value)),
+      ['author', 'date', 'branch', 'only'],
+    );
+  }),
+  // Words nothing has: the count says so in red, the field's words too; the steps off.
+  'git-find-none': tab('', async (page) => {
+    await findOpen(page);
+    await page.keyboard.type('zzzz');
+    await pause(page, 700);
+    same('no matches', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
+    same('the steps off', await page.locator('[data-find-steps] button:disabled').count(), 2);
+    same('invalid', await page.locator('input[data-find-text]').getAttribute('aria-invalid'), 'true');
   }),
   // A word in the messages: the commits that have it, the word marked, the first of them selected;
   // Enter to the next.
@@ -998,7 +1014,6 @@ export const scenes = {
       });
     const off = () => page.locator('[data-git-rows] [data-git-row][data-git-off]').count();
     await chipPick(page, 'author', 'k.kim@work.example');
-    await filtersClose(page);
     await pause(page, 400);
     const kept = page.locator('[data-git-rows] [data-git-row]:not([data-git-off])');
     same('kept', (await kept.count()) > 0, true);
@@ -1012,7 +1027,6 @@ export const scenes = {
     await page.mouse.move(5, 5);
     await pause(page, 300);
     await tools.shot('git-find-grey-2-chosen-grey');
-    await filtersOpen(page);
     await page.locator('[data-find-chip-clear="author"]').click();
     await chipPick(page, 'date', 'today');
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -1020,15 +1034,21 @@ export const scenes = {
     same('the older ones grey', (await off()) > 0, true);
     same('nothing see-through at the foot', await faint(), 0);
   }),
-  // The menus of the filters, beside the Filters menu: Author with its counts, Date with the whole
-  // history, Branch found by typing (Solo).
-  'git-find-author': tab('', async (page) => {
+  // The lists of the filters: `author:` opens the authors at the word, with their counts, the word
+  // gone once one is picked; the chip's menu then has them with a field of their own, the chosen one
+  // checked. Date with the whole history, Branch found by typing (Solo).
+  'git-find-author': tab('', async (page, tools) => {
     await findOpen(page);
-    const menu = await chipMenu(page, 'author');
-    await menu.locator('[data-pick-row][data-value="k.kim@work.example"]').click();
+    const list = await chipMenu(page, 'author');
+    same('Me under them', await list.locator('[data-find-me-line]').count(), 1);
+    await tools.shot('git-find-author-1-list');
+    await list.locator('[data-pick-row][data-value="k.kim@work.example"]').click();
     await pause(page, 500);
-    same('checked', await menu.locator('[data-pick-row][aria-checked="true"]').count(), 1);
+    same('the word gone', await page.locator('input[data-find-text]').inputValue(), '');
     same('the chip', await chipLabel(page, 'author'), 'Author: Kim');
+    const menu = await chipMenu(page, 'author');
+    same('checked', await menu.locator('[data-pick-row][aria-checked="true"]').count(), 1);
+    same('its own field', await menu.locator('input').count(), 1);
     // The line over Me meets the panel's border at both ends, as a menu's line does (under glass the
     // inner side of the rim, the panel's 1 px ring inside its box), and the list does not scroll
     // sideways for it.
@@ -1319,7 +1339,8 @@ export const scenes = {
     same('the days again', await shownMonths(menu), ['June 2025', 'July 2025']);
     same('still open', await menu.isVisible(), true);
   }),
-  // The window's least size: the menu stays inside it, where the Filters menu stands (no room beside it).
+  // The window's least size: Date's chip stands while its menu is open, which stays inside the
+  // window, 6 under the head's line.
   'git-find-date-narrow': tab('git-history', async (page, tools) => {
     await tools.resize(900, 560);
     await pause(page, 400);
@@ -1327,13 +1348,14 @@ export const scenes = {
     await settled(page);
     await page.locator('[data-git-rows]').focus();
     await press(page, 'Control+KeyF');
-    await page.locator('[data-find-window]').waitFor();
+    await page.locator('[data-find-bar]').waitFor();
     await pause(page, 300);
     const menu = await chipMenu(page, 'date');
     const box = await menu.boundingBox();
-    const plate = await page.locator('[data-find-window]').boundingBox();
+    const head = await page.locator('[data-git-toolbar]').boundingBox();
     same('inside the window', box.x >= 8 && box.x + box.width <= 892 && box.y + box.height <= 552, true);
-    same('6 under the plate', Math.abs(box.y - (plate.y + plate.height) - 6) <= 1, true);
+    same('6 under the head', Math.abs(box.y - (head.y + head.height) - 6) <= 1, true);
+    same('its chip while it is open', await page.locator('button[data-find-chip="date"]').count(), 1);
   }),
   'git-find-branch': tab('', async (page) => {
     await findOpen(page);
@@ -1341,23 +1363,23 @@ export const scenes = {
     const menu = await chipMenu(page, 'branch');
     await page.keyboard.type('task/');
     await pause(page, 200);
+    same('remote ones too', (await menu.locator('[data-pick-row][data-value^="remote "]').count()) > 0, true);
     await menu.locator('[data-pick-row][data-value="local task/git-hunks"]').click();
     await pause(page, 500);
-    same('remote ones too', (await menu.locator('[data-pick-row][data-value^="remote "]').count()) > 0, true);
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
-    same('Filters, its icon alone', await marks(page, 'filters'), ['', 0]);
+    same('the word gone', await page.locator('input[data-find-text]').inputValue(), '');
     same(
       'the graph at its tip',
       await page.locator('[data-git-row][aria-selected="true"] [data-git-subject]').textContent(),
       'Stage by hunk in the Git panel',
     );
   }),
-  // One row, as VS Code's: the field with the count at its end before Aa and .*, then ↑ ↓, Filters
-  // and ×, every control 24 high and 4 px in from the plate (10 round) on every side, 2 apart: the
-  // plate as high as a row. It stands 4 px under the heads' line and 6 px in from the rows' right,
-  // where the head's Find ends, 420 wide, or the graph's width less 6 each side; over the narrowest
-  // graph (the right column open beside it in a small window), Aa and .* are the first rows of its
-  // Filters menu, and it is one row still. It keeps its height as it types.
+  // The head is Find's row: one field from its one edge to the other, as high as the tools and on
+  // the same line under them; the magnifier, the chips (22, on the controls' middle), the words, the
+  // count, Aa and .*, a hairline, ↑ ↓, Only matches and ×, the last in the head's corner (6 from its
+  // end as from its top). Where the head is narrow (the right column open in the smallest window) the
+  // chips fold into one with their number in the magnifier's place, and Aa, .* and Only matches are
+  // rows of its list; the words keep some room. It keeps its height as it types.
   'git-find-row': tab('', async (page, tools) => {
     const boxes = () =>
       page.evaluate(() => {
@@ -1367,49 +1389,44 @@ export const scenes = {
         };
         const one = (selector) => box(document.querySelector(selector));
         return {
-          plate: one('[data-find-window]'),
-          head: one('[data-git-graph-head]'),
-          rows: one('[data-git-rows]'),
-          tool: one('[data-git-tool="find"]'),
-          field: one('[data-find-window] [data-field-box]'),
+          head: one('[data-git-toolbar]'),
+          bar: one('[data-find-bar]'),
+          heads: one('[data-git-graph-head]'),
+          field: one('[data-find-bar] input[data-find-text]'),
+          chips: [...document.querySelectorAll('[data-find-bar] [data-chip-frame], [data-find-folded]')].map(box),
           previous: one('[data-find-previous]'),
-          filters: one('[data-find-filters-button]'),
           close: one('[data-find-close]'),
-          toggle: one('[data-find-window] [data-find-toggle="regex"]'),
+          toggle: one('[data-find-bar] [data-find-toggle="regex"]'),
+          only: one('[data-find-only]'),
         };
       });
     const near = (a, b) => Math.abs(a - b) <= 1;
     const middle = (b) => (b.top + b.bottom) / 2;
-    /** Whatever the width: 4 under the heads' line, 6 in from the rows' right, under Find. */
     const holds = (b, where) => {
-      same(`${where}, 4 under the heads' line`, near(b.plate.top, b.head.bottom + 4), true);
-      same(`${where}, 6 in from the rows' right`, near(b.plate.right, b.rows.right - 6), true);
-      same(`${where}, its right edge under Find's`, near(b.plate.right, b.tool.right), true);
-      same(`${where}, the field 4 in`, [b.field.left - b.plate.left, b.field.top - b.plate.top].map(Math.round), [4, 4]);
-      same(`${where}, × 4 in`, [b.plate.right - b.close.right, b.close.top - b.plate.top].map(Math.round), [4, 4]);
-      same(`${where}, every control 24`, [b.field, b.previous, b.filters, b.close].map((c) => Math.round(c.height)), [24, 24, 24, 24]);
-      same(`${where}, one line`, [b.previous, b.filters, b.close].every((c) => near(middle(c), middle(b.field))), true);
-      same(`${where}, as high as a row`, Math.round(b.plate.height), 32);
+      same(`${where}, the head as high as ever`, Math.round(b.head.height), 44);
+      same(`${where}, from edge to edge`, [b.bar.left - b.head.left, b.head.right - b.bar.right].map(Math.round), [6, 6]);
+      same(`${where}, × in the head's corner`, [b.head.right - b.close.right, b.close.top - b.head.top].map(Math.round), [6, 6]);
+      same(`${where}, the tools' height`, [b.previous, b.close].map((c) => Math.round(c.height)), [32, 32]);
+      same(`${where}, one line`, [b.previous, b.close, b.field, ...b.chips].every((c) => near(middle(c), middle(b.head))), true);
+      same(`${where}, the chips 22`, b.chips.every((c) => Math.round(c.height) === 22), true);
+      same(`${where}, the heads under it where they were`, near(b.heads.top, b.head.bottom), true);
     };
     await tools.resize(1600, 900);
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
     await chipPick(page, 'date', '7');
-    await filtersClose(page);
     await page.locator('input[data-find-text]').click();
-    await press(page, 'Enter');
+    await press(page, 'Enter', 'Escape');
     same('the count', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     let b = await boxes();
     holds(b, 'wide');
-    same('wide, 420', Math.round(b.plate.width), 420);
-    same('wide, Aa and .* in the field', b.toggle.right <= b.field.right, true);
-    same('wide, Filters latched', await page.locator('[data-find-filters-button]').getAttribute('aria-pressed'), 'true');
+    same('wide, two chips', b.chips.length, 2);
+    same('wide, Aa and .* and Only matches', [b.toggle !== null, b.only !== null], [true, true]);
+    await page.mouse.move(5, 5);
     await tools.shot('git-find-row-1-wide');
     await tools.resize(1280, 820);
     await pause(page, 500);
-    b = await boxes();
-    holds(b, '1280');
-    same('1280, 420 or the graph less 12', near(b.plate.width, Math.min(420, b.rows.right - b.rows.left - 12)), true);
+    holds(await boxes(), '1280');
     await tools.shot('git-find-row-2-1280');
     // The smallest window with the right column open: the graph at its least beside it.
     await tools.resize(900, 560);
@@ -1418,45 +1435,57 @@ export const scenes = {
     await pause(page, 600);
     b = await boxes();
     holds(b, 'narrow');
-    same('narrow, the graph’s width less 12', near(b.plate.width, b.rows.right - b.rows.left - 12), true);
-    same('narrow, no Aa nor .* on it', b.toggle, null);
-    await filtersOpen(page);
-    same(
-      'narrow, Aa and .* first in Filters',
-      await page
-        .locator('[data-find-filters] button')
-        .evaluateAll((all) => all.slice(0, 3).map((b) => b.dataset.findToggle ?? b.dataset.findChip)),
-      ['case', 'regex', 'author'],
-    );
+    same('narrow, one chip with their number', [b.chips.length, (await page.locator('[data-find-folded]').textContent()).trim()], [1, '2']);
+    same('narrow, no Aa, .* nor Only matches in it', [b.toggle, b.only], [null, null]);
+    same('narrow, room for the words', b.field.width >= 40, true);
     await tools.shot('git-find-row-3-narrow');
-    await filtersClose(page);
-    const before = b.plate.height;
+    await page.locator('[data-find-folded]').click();
+    await pause(page, 300);
+    same(
+      'narrow, they are rows of its list',
+      await page.locator('[data-find-list="hint"] [data-pick-row]').evaluateAll((all) => all.map((r) => r.dataset.value)),
+      ['author', 'date', 'branch', 'case', 'regex', 'only', 'clear'],
+    );
+    await tools.shot('git-find-row-4-narrow-list');
+    await press(page, 'Escape');
+    const before = b.head.height;
     await page.locator('input[data-find-text]').click();
     await page.keyboard.type('r');
     await pause(page, 400);
     b = await boxes();
-    same('narrow, as high as it types', near(b.plate.height, before), true);
-    await tools.shot('git-find-row-4-narrow-typed');
+    same('narrow, as high as it types', near(b.head.height, before), true);
   }),
-  // The field is plain text over the messages, hashes and authors: what once was a word of a filter
-  // (`author:kim`) is looked for as it is, and sets no chip.
-  'git-find-plain': tab('', async (page) => {
+  // The filters' words in the field: `author:` opens the authors at the word, what follows finds
+  // one, Enter picks it, the word goes and a chip stands for it; a word left in the field is not
+  // looked for.
+  'git-find-words': tab('', async (page, tools) => {
     await findOpen(page);
-    await page.keyboard.type('author:kim ');
+    await page.keyboard.type('draft author:ki');
     await pause(page, 600);
-    same('in the field', await page.locator('input[data-find-text]').inputValue(), 'author:kim ');
-    await filtersOpen(page);
-    same('no filter set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
-    same('the filters', await page.locator('[data-find-chip]').evaluateAll((all) => all.map((c) => c.dataset.findChip)), [
-      'author',
-      'date',
-      'branch',
-    ]);
-    same('nothing has it', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
-    same('no count over it', await marks(page, 'find'), ['', 0]);
+    const list = page.locator('[data-find-list="author"]');
+    same('the authors at the word', await list.locator('[data-pick-row]').first().getAttribute('data-value'), 'k.kim@work.example');
+    const field = await page.locator('input[data-find-text]').boundingBox();
+    const panel = await list.boundingBox();
+    same('at the word, not the field’s start', panel.x > field.x + 16, true);
+    await tools.shot('git-find-words-1-author');
+    await press(page, 'Enter');
+    await pause(page, 600);
+    same('the word gone', await page.locator('input[data-find-text]').inputValue(), 'draft ');
+    same('the chip', await chipLabel(page, 'author'), 'Author: Kim');
+    const count = (await page.locator('[data-find-count]').textContent()).trim();
+    same('Kim’s with the word', count.endsWith(' of 1'), true);
+    await page.keyboard.type('date:');
+    await pause(page, 300);
+    same('the times', await page.locator('[data-find-list="date"] [data-pick-row]').count() > 5, true);
+    await tools.shot('git-find-words-2-date');
+    await press(page, 'Escape');
+    await pause(page, 600);
+    same('a word left is not looked for', (await page.locator('[data-find-count]').textContent()).trim(), count);
+    await page.mouse.move(5, 5);
+    await tools.shot('git-find-words-3-chip');
   }),
-  // The toolbar's Find keeps its name while filters apply, latched on, no count over it; it keeps its
-  // place at the head's end, wide or narrow.
+  // The toolbar's Find, its icon alone with no count, opens the row in the head; the tools step aside
+  // and come back where they were as Esc closes it.
   'git-find-tool': tab('', async (page, tools) => {
     const place = async () => {
       const b = await tool(page, 'find').boundingBox();
@@ -1464,34 +1493,25 @@ export const scenes = {
     };
     await settled(page);
     const before = await place();
-    await findOpen(page);
-    await chipPick(page, 'author', 'k.kim@work.example');
-    await chipPick(page, 'date', '7');
-    same('its place', await place(), before);
     same('its name', await tool(page, 'find').getAttribute('aria-label'), 'Find');
     same('no count', await marks(page, 'find'), ['', 0]);
-    same('pressed', await tool(page, 'find').getAttribute('aria-pressed'), 'true');
-    await tools.shot('git-find-tool-1-wide');
-    await tools.resize(900, 560);
-    await pause(page, 400);
-    const narrow = await place();
-    await filtersOpen(page);
-    await page.locator('[data-find-clear]').click();
-    await pause(page, 300);
-    same('narrow, its place', await place(), narrow);
-    await chipPick(page, 'author', 'k.kim@work.example');
-    await page.locator('[data-git-toolbar]').hover({ position: { x: 5, y: 5 } });
-    await pause(page, 300);
+    await tool(page, 'find').click();
+    await page.locator('[data-find-bar]').waitFor();
+    same('the tools out of sight', await page.locator('[data-git-toolbar] [data-git-tool]:visible').count(), 0);
+    await tools.shot('git-find-tool-1-open');
+    await press(page, 'Escape', 'Escape');
+    same('back', await place(), before);
   }),
-  // Clear filters: every filter goes, the window stays; ×: the window goes with them.
-  'git-find-cleared': tab('', async (page) => {
+  // Clear filters (the narrow list's): every filter goes, Find stays; ×: Find goes with them.
+  'git-find-cleared': tab('', async (page, tools) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
     await chipPick(page, 'date', '7');
-    await page.locator('[data-find-clear]').click();
+    await page.locator('[data-find-chip-clear="date"]').click();
+    await page.locator('[data-find-chip-clear="author"]').click();
     await pause(page, 400);
     same('no filter set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
-    same('still open', await page.locator('[data-find-window]').count(), 1);
+    same('still open', await page.locator('[data-find-bar]').count(), 1);
     same('nothing grey', await page.locator('[data-git-off]').count(), 0);
   }),
   'git-find-closed': tab('', async (page) => {
@@ -1499,7 +1519,7 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-close]').click();
     await pause(page, 400);
-    same('closed', await page.locator('[data-find-window]').count(), 0);
+    same('closed', await page.locator('[data-find-bar]').count(), 0);
     same('nothing grey', await page.locator('[data-git-off]').count(), 0);
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
   }),
@@ -1509,7 +1529,6 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-only]').click();
     await pause(page, 500);
-    await filtersClose(page);
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-off])').count(), 5);
     same('runs', await page.locator('[data-git-gap]').count(), 4);
     same('older', await page.locator('[data-git-hidden-older]').count(), 1);
@@ -1531,7 +1550,7 @@ export const scenes = {
   'git-find-refs-chosen': refsTab('', async (page) => {
     await page.locator('[data-git-refs-head] input').fill('resize');
     await press(page, 'Enter');
-    await page.locator('[data-find-window]').waitFor();
+    await page.locator('[data-find-bar]').waitFor();
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),
@@ -1924,7 +1943,6 @@ export const scenes = {
     await shot('git-chosen-1-pills');
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
-    await filtersClose(page);
     await at('refs/heads/task/usage-ring').click();
     await pause(page, 400);
     same('chosen, kept', await page.locator('[data-git-row]:not([data-git-off])[aria-selected="true"]').count(), 1);
@@ -2317,13 +2335,13 @@ export const scenes = {
     // A tag's name alone: no tooltip repeats it.
     same('the arrow, a veil, no tooltip', look, ['default', true, false]);
   }),
-  // In Solo nothing moves: what the branch does not reach is grey, Find's Filters say which.
+  // In Solo nothing moves: what the branch does not reach is grey, Find's Branch chip says which.
   'git-solo': refsTab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Solo');
-    await page.locator('[data-find-filters-button][aria-pressed="true"]').waitFor();
-    same('the filters', await page.locator('[data-find-filters-button]').getAttribute('aria-label'), 'Filters: task/git-hunks');
+    await page.locator('button[data-find-chip="branch"][data-find-set]').waitFor();
+    same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
     same('kept', (await page.locator('[data-git-row]:not([data-git-off])').count()) > 0, true);
     same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
@@ -2334,7 +2352,7 @@ export const scenes = {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Hide');
-    await page.locator('[data-find-filters-button][aria-pressed="true"]').waitFor();
+    await page.locator('button[data-find-chip="branch"][data-find-set]').waitFor();
     same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     await pause(page, 300);
   }),

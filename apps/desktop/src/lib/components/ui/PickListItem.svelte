@@ -2,7 +2,7 @@
   // A row of a pick list, as a menu's row is drawn, shaded at once when it is pressed. What a name
   // hides (a bidi override, a zero-width character) shows as a token: names come from repositories,
   // folders and pages. One of a list where several are picked has a box at its start, as `Checkbox`
-  // draws it.
+  // draws it; one that switches something (`on`) its switch at its end, as a menu's row.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
   import CutParts from './CutParts.svelte';
@@ -11,6 +11,7 @@
   import { matched } from './match';
   import { menuLines, menuSecond, ROW_GAP, rowBox, rowPressed } from './menu/look';
   import { pickOf } from './pick.svelte';
+  import SwitchMark from './SwitchMark.svelte';
   import type { PickItemProps } from './types';
 
   let {
@@ -31,6 +32,7 @@
     mono = false,
     disabled = false,
     checked,
+    on: switched,
     describedby,
     onselect,
   }: PickItemProps = $props();
@@ -54,7 +56,7 @@
   role="option"
   tabindex="-1"
   aria-selected={on}
-  aria-checked={checked}
+  aria-checked={checked ?? switched}
   aria-disabled={disabled || undefined}
   aria-describedby={describedby}
   data-pick-row
@@ -135,4 +137,5 @@
       {@render right()}
     </span>{/if}
   {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}
+  {#if switched !== undefined}<SwitchMark on={switched} />{/if}
 </div>

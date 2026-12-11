@@ -4,23 +4,23 @@
   // icon (`ToolButton`) whose name, what it does and its keys are its tooltip, in groups parted by a
   // hairline from the head's start: the sync tools (Fetch, Pull, Push, or Publish without a remote),
   // what makes (Branch, Stash, Pop) and the history (Undo, Redo); at its end Filters (the refs in a
-  // popover of groups, `RefsFilters`) and Find (its window over the graph, latched on while it
-  // shows). The tools carry no counts or marks of a state: their tooltips say it. Where the project
-  // has more than one repository to show, the head starts with the repository (`RepoButton`), its one
-  // control with a word, a hairline after it: its pick opens that repository's tab. Its branch is the
-  // right column's (Changes). Short of room for every tool (the smallest window, the side bar and the
-  // right column open), the history and then what makes go into a menu (⋯) after the sync tools
-  // (`foldsFor`, in the room the repository's whole name leaves); then the repository's name gives
-  // way, down to its sign and chevron, and only past that do the sync tools go into the ⋯ too. Where
-  // it cannot be read the head is the repository alone.
+  // popover of groups, `RefsFilters`) and Find. While Find shows, the head is its row (`FindBar`) and
+  // the tools are out of sight until Find closes; they stay where they are under it, so that what
+  // Filters opens stays open and at its place. The tools carry no counts or marks of a state: their
+  // tooltips say it. Where the project has more than one repository to show, the head starts with
+  // the repository (`RepoButton`), its one control with a word, a hairline after it: its pick opens
+  // that repository's tab. Its branch is the right column's (Changes). Short of room for every tool
+  // (the smallest window, the side bar and the right column open), the history and then what makes
+  // go into a menu (⋯) after the sync tools (`foldsFor`, in the room the repository's whole name
+  // leaves); then the repository's name gives way, down to its sign and chevron, and only past that
+  // do the sync tools go into the ⋯ too. Where it cannot be read the head is the repository alone.
   import type { Attachment } from 'svelte/attachments';
   import { Bar, IconButton, Menu } from '$lib/components/ui';
   import { Ellipsis, Search } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
-  import { kindsOf } from '$lib/git/find';
-  import { summaryOf } from './find/words';
+  import FindBar from './find/FindBar.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import LiveFailure from './LiveFailure.svelte';
@@ -82,9 +82,6 @@
   let menu = $derived(groups.slice(groups.length - folds).flat());
   let more = $state<HTMLButtonElement | null>(null);
 
-  /** Kinds of condition Find filters by, the branches' focus among them. */
-  let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
-
   /** The tool Branch, whose popover opens at it. */
   let branchTool = $state<HTMLButtonElement | null>(null);
   /** The tool Fetch: what read the remotes and failed says so at it. */
@@ -108,11 +105,8 @@
     repo.find.toggle();
   }
 
-  let findTip = $derived(
-    repo && filtered > 0
-      ? t('git.find.filteredTip', { what: summaryOf(repo.find.conditions, repo.focus) })
-      : t('git.find.toolTip'),
-  );
+  /** Find shows: the head is its row. */
+  let finding = $derived(repo?.find.shown ?? false);
 </script>
 
 <!-- One tool: its icon and its state. -->
@@ -205,14 +199,23 @@
   <LiveFailure {projectId} {repo} op={fetchFailed.op} failure={fetchFailed.failure} anchor={fetchTool} />
 {/if}
 
-<Bar inset="tools" data-measure="git-toolbar" data-git-toolbar data-git-folds={folds}>
+<Bar
+  inset="tools"
+  class={finding ? 'relative' : undefined}
+  data-measure="git-toolbar"
+  data-git-toolbar
+  data-git-folds={folds}
+  data-git-finding={finding || undefined}
+>
   {#if repo}
     <!-- One Tab stop: the arrows go from tool to tool, Fetch (or Publish) the first, Find the last.
-         The groups 2 px apart inside, a hairline between them; Filters and Find at the head's end. -->
+         The groups 2 px apart inside, a hairline between them; Filters and Find at the head's end.
+         Out of sight while Find is the head's row. -->
     <div
       role="toolbar"
       aria-label={t('git.tool.label')}
-      class="flex min-w-0 flex-1 items-center"
+      class={['flex min-w-0 flex-1 items-center', finding && 'invisible']}
+      data-git-tools-away={finding || undefined}
       {@attach roving}
       {@attach measure}
     >
@@ -244,13 +247,17 @@
           id="find"
           icon={Search}
           label={t('git.find.tool')}
-          tip={findTip}
+          tip={t('git.find.toolTip')}
           keys={primaryCaps('KeyF')}
-          on={repo.find.shown}
           onclick={toggleFind}
         />
       </span>
     </div>
+    {#if finding}
+      <div class="absolute inset-0 flex px-1.5">
+        <FindBar {projectId} {repo} />
+      </div>
+    {/if}
   {:else}
     <!-- Nothing can be read: the picker of the project's repositories alone. -->
     <span class="flex min-w-0 items-center" data-git-where>

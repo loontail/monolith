@@ -407,22 +407,24 @@ describe('the graph pane’s head', () => {
     ]);
   });
 
-  it('has Find an icon at the end, no count while conditions filter, latched on while its popup shows', async () => {
+  it('has Find an icon at the end, no count over it, which opens Find as the head’s row', async () => {
     onTestFinished(() => repo.find.close());
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
     const find = $('[data-git-toolbar] [data-git-tool="find"]');
     expect([find.getAttribute('aria-label'), find.parentElement?.lastElementChild]).toEqual(['Find', find]);
     expect(find.previousElementSibling).toBe($('[data-git-tool="filters"]'));
+    expect(marks(find)).toEqual(['', 0]);
+    expect(find.dataset.tip).toBe('Find commits and filter the graph');
     find.click();
     await settle();
-    expect(find.getAttribute('aria-pressed')).toBe('true');
+    // The tools out of sight under Find's row; what filters is a chip in it.
+    expect($('[data-git-tools-away]').contains(find)).toBe(true);
     repo.find.byAuthor('Kim', 'k.kim@work.example');
     await settle();
-    // What filters is in its tooltip alone.
-    expect(marks(find)).toEqual(['', 0]);
-    expect(find.dataset.tip).toBe('Find');
-    expect(find.dataset.tipNote).toMatch(/Kim/u);
+    expect($('[data-find-bar] button[data-find-chip="author"]').getAttribute('aria-label')).toBe(
+      'Author: Kim',
+    );
   });
 
   it('has Filters latched while the refs show, which branches are in Solo in its tooltip and no count', async () => {

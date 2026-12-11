@@ -160,7 +160,6 @@
   --container-composer: var(--w-composer);
   --container-rail: var(--w-rail);
   --container-calendar: var(--w-calendar);
-  --container-find: var(--w-find);
   --container-find-bar: var(--w-find-bar);
   --container-hover-card: var(--w-hover-card);
   --container-icon-editor: var(--w-icon-editor);
@@ -2469,31 +2468,6 @@
   @supports not (backdrop-filter: blur(1px)) {
     :root[data-glass]:not([data-pane-live]) & {
       background-color: var(--card);
-    }
-  }
-}
-/* What floats over a list's rows where a chosen or lit row may stand under it (Find over the Git
-   graph): a plate of its own tone, a step lighter than any row's in Dusk and a step off the chosen
-   white in Fog, so it parts from every tone under it; the rim lit along its top and a deep, soft
-   shadow under it. Its frost nearly covers what is under it and takes the colour out of it, so a
-   lane or a pill under it lightens or darkens it and never tints it. A surface of its own: no veil
-   of a card in an island comes over it. */
-@utility frost-lifted {
-  --surface: var(--lifted);
-  background-color: var(--surface);
-  --selected: var(--selected-ground);
-  :root[data-glass] & {
-    border-width: 0;
-    background-color: var(--lifted);
-    box-shadow: var(--rim-plate), var(--drop-lifted);
-  }
-  :root[data-glass]:not([data-pane-live]) & {
-    background-color: var(--frost-lifted);
-    backdrop-filter: var(--frost-lifted-filter);
-  }
-  @supports not (backdrop-filter: blur(1px)) {
-    :root[data-glass]:not([data-pane-live]) & {
-      background-color: var(--lifted);
     }
   }
 }
