@@ -710,6 +710,11 @@ export const scenes = {
       await page.locator('[data-header] [data-data-table]').click();
       await page.locator('[data-data-tables] [data-pick-row]').first().waitFor({ timeout: 5000 });
       await pause(page, 300);
+      // The counts end in one column, the chosen table's check after its count or not.
+      const ends = await page
+        .locator('[data-data-tables] [data-table-rows]')
+        .evaluateAll((all) => [...new Set(all.map((el) => Math.round(el.getBoundingClientRect().right)))]);
+      same('where the counts end', ends.length, 1);
     }),
   ),
   ...both(
