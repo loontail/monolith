@@ -156,9 +156,11 @@
       const id = child.dataset.tabId ?? '';
       if (id === shown) continue;
       // Its square is placed in the tab, which is `relative`.
+      // A tab whose start went under the fade or past the edge shows no close mark either: the end of
+      // its name and a cross after it would read as a tab of its own.
       const close = child.querySelector<HTMLElement>('[data-tab-close]');
       const at = close ? start + close.offsetLeft : 0;
-      if (close && (at < clear.from - 1 || at + close.offsetWidth > clear.to + 1)) marks.push(id);
+      if (close && (start < clear.from - 1 || at + close.offsetWidth > clear.to + 1)) marks.push(id);
     }
     untrack(() => {
       if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
