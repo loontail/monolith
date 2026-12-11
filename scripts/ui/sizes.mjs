@@ -273,7 +273,7 @@ export const ROW_SIZES = {
   // Its words 18 px in, on the composer's.
   decision: { radius: 14, pad: '18px' },
   'state-page': { pad: '0px 24px 60px' },
-  'state-panel': { pad: '16px' },
+  'state-panel': { pad: '12px 16px 16px' },
   code: { radius: 8 },
   'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
   'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },

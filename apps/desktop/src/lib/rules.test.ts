@@ -690,7 +690,8 @@ describe('what floats over a scroller', () => {
     // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
     // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.
     const body = file('ui/PanelBody.svelte');
-    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+--spacing\(3\.5\)\)\]/u);
+    // 12 px under the head's line, as the head's title stands under its top.
+    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+--spacing\(3\)\)\]/u);
     expect(body).toMatch(/scroll-pt-\(--head-room\)/u);
     const registry = readFileSync(join(src, 'lib', 'components', 'shell', 'registry.ts'), 'utf8');
     for (const id of ['agents', 'context']) {
