@@ -579,22 +579,14 @@ export const scenes = {
       document.querySelector('[data-detail-head] [role="alert"]')?.textContent?.includes('already') || 'it is not',
     );
   }),
-  // A double click on the name renames it as the menu does: the name is the field, all of it selected.
+  // A double click on the name selects its words and renames nothing: F2 and the menu's Rename do.
   ...accounts('accounts-rename-dblclick', '', async (page) => {
-    const name = await page.locator('[data-detail-head] h3').textContent();
     await page.locator('[data-detail-head] h3').dblclick();
-    await page.locator('[data-detail-head] [data-inline-input]').waitFor();
     await pause(page, 300);
     await expectThat(
       page,
-      'the name is the field, all of it selected',
-      (was) => {
-        const el = document.activeElement;
-        if (!el?.matches('[data-detail-head] [data-inline-input]')) return `the focus is on ${el?.tagName}`;
-        if (el.value !== was) return `it says ${el.value}`;
-        return (el.selectionStart === 0 && el.selectionEnd === el.value.length) || 'not all of it is selected';
-      },
-      name?.trim(),
+      'the name stays a name',
+      () => document.querySelector('[data-detail-head] [data-inline-input]') === null || 'it is a field',
     );
   }),
   ...accounts('accounts-sign-out', '', (page) => dots(page, 'Sign out')),
