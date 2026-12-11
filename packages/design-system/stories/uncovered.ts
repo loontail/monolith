@@ -20,19 +20,7 @@ export const GROUPS = [
 export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string[]>> = {
   Foundations: [],
   'Kit/Controls': [],
-  'Kit/Fields': [
-    'src/Calendar.svelte',
-    'src/ChoiceTiles.svelte',
-    'src/ColorDots.svelte',
-    'src/GlyphTiles.svelte',
-    'src/MarkEdit.svelte',
-    'src/MarkPen.svelte',
-    'src/icon-editor/ColorStep.svelte',
-    'src/icon-editor/IconEditor.svelte',
-    'src/icon-editor/MarkOf.svelte',
-    'src/icon-editor/SignGrid.svelte',
-    'src/icon-editor/SignStep.svelte',
-  ],
+  'Kit/Fields': [],
   'Kit/Overlays': [
     'src/ConfirmDialog.svelte',
     'src/DecisionBox.svelte',
