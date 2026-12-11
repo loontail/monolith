@@ -57,7 +57,32 @@ const motion = checked('popovers:motion', 'demo,open:m1', async (page) => {
   if ((await seen()) !== null) throw new Error('the menu stays once it went');
 });
 
+/**
+ * Every popup opens at what opens it: the question before Bypass over its permission plate, 6 px
+ * over it, its left edge on the plate's, as the permission menu itself.
+ */
+const atButton = checked('popovers:at-button', 'worktree,open:mw1', async (page) => {
+  await openModeMenu(page);
+  await page.getByRole('menuitemradio', { name: /^Bypass/u }).click();
+  await page.locator('[data-bypass-confirm-panel]').waitFor();
+  await pause(page, 400);
+  const at = await page.evaluate(() => {
+    const plate = document
+      .querySelector('[aria-label^="Permission mode:"]')
+      ?.getBoundingClientRect();
+    const panel = document.querySelector('[data-bypass-confirm-panel]')?.getBoundingClientRect();
+    if (!plate || !panel) return 'not on the page';
+    return {
+      left: Math.round(panel.left - plate.left),
+      over: Math.round(plate.top - panel.bottom),
+    };
+  });
+  if (JSON.stringify(at) !== JSON.stringify({ left: 0, over: 6 }))
+    throw new Error(`the question about Bypass stands ${JSON.stringify(at)} from its plate`);
+});
+
 export const scenes = {
+  'popovers:at-button': atButton,
   'popovers:dark': material('dark'),
   'popovers:light': material('light'),
   'popovers:motion': motion,
