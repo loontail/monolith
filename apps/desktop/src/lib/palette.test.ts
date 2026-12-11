@@ -198,7 +198,9 @@ describe('the viewer pages', () => {
     ['model/main.ts', 'model/style.css'],
     ['html/style.css', 'html/style.css'],
   ] as const)('%s loads the app’s tokens, and %s paints in them alone', (entry, sheet) => {
-    expect(page(entry)).toMatch(/(?:import |@import )'\.\.\/\.\.\/src\/styles\/tokens\.css';/);
+    expect(page(entry)).toMatch(
+      /(?:import |@import )'\.\.\/\.\.\/\.\.\/\.\.\/packages\/design-system\/src\/styles\/tokens\.css';/,
+    );
     const rules = page(sheet).replace(/\/\*[\s\S]*?\*\//g, '');
     // No colour of its own: every one is a token's.
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|color-mix\(/i);
@@ -596,8 +598,12 @@ describe('contrast', () => {
       }
     }
     // Every field draws it so: the pointer's focus calm, the keys' clear.
-    const field = (path: string) => readFileSync(new URL(`./components/${path}`, import.meta.url), 'utf8');
-    for (const path of ['ui/Input.svelte', 'ui/Textarea.svelte', 'composer/PromptBox.svelte']) {
+    const field = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    for (const path of [
+      '../../../../packages/design-system/src/Input.svelte',
+      '../../../../packages/design-system/src/Textarea.svelte',
+      './components/composer/PromptBox.svelte',
+    ]) {
       const source = field(path);
       expect(source, path).toMatch(/border-edge-focus/);
       expect(source, path).toMatch(/keys:[a-z-[\]:]*border-focus/);
