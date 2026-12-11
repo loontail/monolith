@@ -501,7 +501,10 @@ function readTab(value: unknown): TabRef | null {
       if (!projectId) return null;
       const repo = text(v.repo) ?? undefined;
       // A tab that took its repository after it opened keeps its project's id.
-      const id = repo !== undefined && text(v.id) === gitId(projectId, repo) ? gitId(projectId, repo) : gitId(projectId);
+      const id =
+        repo !== undefined && text(v.id) === gitId(projectId, repo)
+          ? gitId(projectId, repo)
+          : gitId(projectId);
       return { ...base, id, kind, ...(repo !== undefined ? { repo: pathKey(repo) } : {}) };
     }
     case 'doc': {

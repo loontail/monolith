@@ -79,11 +79,7 @@
     {#snippet child({ props })}{@render trigger({ props })}{/snippet}
   </Menu.Trigger>
   <Menu.Content width={340} maxPicks={10} {offset} {alignOffset} label={t('git.repository')}>
-    <Menu.Picks
-      value={current?.id ?? null}
-      label={t('git.repository')}
-      onchange={choose}
-    >
+    <Menu.Picks value={current?.id ?? null} label={t('git.repository')} onchange={choose}>
       {#each rows as view (view.id)}
         {@const wrong = problem(view)}
         <Menu.Pick
