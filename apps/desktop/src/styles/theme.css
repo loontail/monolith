@@ -850,6 +850,14 @@
   mask-repeat: no-repeat;
 }
 
+/* Words that open a box of words with nothing over them (a popover's title, the label over its first
+   group): their line starts at their capitals, not at the room the line keeps over them, so the
+   capitals stand as far from the box's top as its padding puts its words from its side. Where the
+   engine cannot trim a line they stand where they did, a few px lower. */
+@utility caps-top {
+  text-box: trim-start cap alphabetic;
+}
+
 /* A path, command or hash inside text. */
 @utility mono {
   font-family: var(--code-font);

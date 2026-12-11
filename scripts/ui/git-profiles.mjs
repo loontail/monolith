@@ -2,7 +2,7 @@
 // Connect an integration, the profile of a commit and the cards of Settings › Projects as the reference draws
 // them, every state of their tables, and walks with the keys.
 
-import { mock, pause, ref, startFromHome } from "./lib.mjs";
+import { expectCapsAtPadding, mock, pause, ref, startFromHome } from "./lib.mjs";
 
 // ---- What the faces measure, as the reference does ----
 
@@ -359,6 +359,7 @@ export const scenes = {
     await page(p).locator("[data-picture-edit]").click();
     await p.locator("[data-picture-choice]").waitFor();
     await pause(p, 400);
+    await expectCapsAtPadding(p, "[data-picture-choice]", "the label over the pictures");
     await expectThat(
       p,
       "the account without a picture cannot be chosen, and says why",

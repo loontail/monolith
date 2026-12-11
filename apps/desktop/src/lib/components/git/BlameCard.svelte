@@ -42,7 +42,7 @@
     data-git-blame-card={commit.id}
   >
     <div class="flex flex-col gap-2.5">
-      <p class="font-semibold wrap-anywhere">{visibleText(commit.summary)}</p>
+      <p class="font-semibold wrap-anywhere caps-top">{visibleText(commit.summary)}</p>
       <div class="flex min-w-0 items-center gap-2">
         <AuthorMark
           name={commit.author.name}

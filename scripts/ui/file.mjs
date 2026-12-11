@@ -2,7 +2,7 @@
 // its header and its folders, popover, status line, strips, find bar, menu, modes (Blame, History)
 // and states, over the dev mocks' world `ref`.
 
-import { mock, pause, ref, same } from './lib.mjs';
+import { expectCapsAtPadding, mock, pause, ref, same } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
 // Its name stands 18 px in from the sheet's edge, over the editor's gutter; its chips end 16 from the
@@ -114,6 +114,8 @@ export const scenes = {
     if (await page.locator('[data-file-popover] [data-fact], [data-file-popover] [role="switch"]').count())
       throw new Error('the popover of a text lists its facts');
     same('its actions', await doing(page), ['path', 'relative', 'explorer', 'reload']);
+    // The name's capitals 14 under its top, where its padding puts its words.
+    await expectCapsAtPadding(page, '[data-file-popover]', 'its name');
     await pause(page, 300);
   }),
   'file-popover-preview': mock(at('README.md'), async (page) => {
@@ -253,6 +255,8 @@ export const scenes = {
     await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
+    // Its title's capitals as far under its top as its words stand from its side.
+    await expectCapsAtPadding(page, '[data-git-blame-card]', 'its title');
     await shot('hover');
     // The keys' way: the text's menu shows the commit of the caret's line, the focus in its card.
     await page.mouse.move(700, 500);
