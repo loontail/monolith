@@ -275,7 +275,7 @@ export const ROW_SIZES = {
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '12px 16px 16px' },
   code: { radius: 8 },
-  'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
+  'the code in a block': { at: '[data-measure="code"] pre', pad: '8px 13px' },
   'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },
 };
 
