@@ -899,7 +899,9 @@
   --space-card-in: calc(var(--space-card) - 1px);
   --space-panel: 16px;
   --space-dialog: 20px;
-  --space-dialog-top: 18px;
+  /* Over a dialog's title: the capitals of its line (snug, 16 px) stand 20 from the top, as far as
+     its words from the side. */
+  --space-dialog-top: 16px;
   --space-section: 18px;
   --space-stack: 14px;
   --space-page-x: 34px;

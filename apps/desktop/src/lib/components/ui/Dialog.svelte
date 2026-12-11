@@ -297,8 +297,8 @@
               {#if actions || aside}
                 <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>
               {/if}
-              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (16,
-                   past the panel's 14, so it keeps its own 6), its middle on the title's line. -->
+              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (14,
+                   the panel's radius, so it keeps its own 6), its middle on the title's line. -->
               <IconButton
                 label={t('ui.close')}
                 icon={X}
@@ -306,7 +306,7 @@
                 size="sm"
                 tip="left"
                 disabled={busy}
-                class="absolute top-4 right-4"
+                class="absolute top-3.5 right-3.5"
                 onclick={() => onclose('button')}
                 data-dialog-close
               />

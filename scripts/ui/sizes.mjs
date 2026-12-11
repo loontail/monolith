@@ -333,12 +333,12 @@ export const LAYER_SIZES = {
     'a row': { at: '[role="menuitem"]', h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   },
   cont: {
-    dialog: { w: 480, h: 251.9, radius: 14, pad: '18px 20px 20px' },
+    dialog: { w: 480, h: 249.9, radius: 14, pad: '16px 20px 20px' },
     move: { w: 440, h: 64.4, radius: 8, pad: '13px 16px' },
   },
   // Round one of review 4, 6 A: one card for every dialog, its width by kind.
   confirm: {
-    'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14, pad: '18px 20px 20px' },
+    'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14, pad: '16px 20px 20px' },
   },
   'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420 } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 420, h: 852, radius: 14 } },
