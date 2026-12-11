@@ -1,10 +1,8 @@
 // The live line: what the running turn does now, in one line where
 // its last stretch of work stands. Nothing is counted in it but the seconds until a retry.
 
-import type { Params, MessageKey } from '$lib/i18n/index.svelte';
-import { callView, isPage, isQuiet, type T, type TaskSubject } from './steps';
+import { isPage, isQuiet, type T } from './steps';
 import type { ChatItem, SubagentItem, ToolItem } from './timeline.svelte';
-import { fetchTarget, verbKey } from './tools';
 
 export type LiveState =
   | { kind: 'starting' }
@@ -52,51 +50,22 @@ export function liveState(f: LiveFacts): LiveState | null {
   return agents ? null : { kind: 'working' };
 }
 
-export interface LiveWords {
-  word: string;
-  /** What it acts on, or ''. */
-  target: string;
-  title: string;
-}
-
-/** `tasks`: the subject of the chat's task of an id, as its step names it ("Completing Write the test"). */
-export function liveWords(
-  state: LiveState,
-  now: number,
-  t: T,
-  cwd: string | null,
-  tasks?: TaskSubject,
-): LiveWords {
-  const say = (key: MessageKey, target = '', title = target, params?: Params): LiveWords => ({
-    word: t(key, params),
-    target,
-    title,
-  });
-  switch (state.kind) {
+/**
+ * The work line's word while the turn runs: a start, a retry ("Retrying in 9s") or a compaction says
+ * itself; anything else is Working, the step that runs stands in the opened work.
+ */
+export function liveWord(state: LiveState | null, now: number, t: T): string {
+  switch (state?.kind) {
     case 'starting':
-      return say('live.starting');
+      return t('live.starting');
     case 'retrying': {
       const left = state.at === null ? 0 : Math.ceil((state.at - now) / 1000);
-      return left > 0 ? say('live.retryingIn', '', '', { seconds: left }) : say('live.retrying');
+      return left > 0 ? t('live.retryingIn', { seconds: left }) : t('live.retrying');
     }
     case 'compacting':
-      return say('live.compacting');
-    case 'call': {
-      const view = callView(state.item, cwd);
-      // While its input streams only an edit says what is done: it is being written.
-      if (state.item.provisional)
-        return ['edit', 'write'].includes(state.item.toolKind) ? say(view.verb) : say('live.working');
-      const subject = view.task === undefined ? null : (tasks?.(view.task) ?? null);
-      return subject ? say(view.verb, subject) : say(view.verb, view.target, view.title);
-    }
-    case 'page': {
-      const page = fetchTarget(state.item.input);
-      return say(verbKey('fetch', true), page?.host ?? '', page?.url ?? '');
-    }
-    case 'thinking':
-      return say('live.thinking');
-    case 'working':
-      return say('live.working');
+      return t('live.compacting');
+    default:
+      return t('live.working');
   }
 }
 
