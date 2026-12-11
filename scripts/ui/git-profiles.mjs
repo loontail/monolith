@@ -950,7 +950,12 @@ export const scenes = {
     `${PROJECTS},git-repos,git-project-unreadable`,
     projectReady,
   ),
-  "sproj-looking": mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+  // Its spinner, and its words where there is no repository, stand in a row of a setting's height
+  // and inset: nothing under it moves when the repositories come.
+  "sproj-looking": {
+    ...mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+    sizes: { "the row's spinner": { at: '[data-setting-row="git-profile"]', h: 40, pad: "0px 14px" } },
+  },
   "sproj-failed": mock(`${PROJECTS},git-project-failed`, async (p) => {
     await page(p)
       .locator('[data-setting-row="git-profile"][data-row-state="failed"]')
@@ -967,6 +972,15 @@ export const scenes = {
       "New worktree waits for a repository",
       () => document.querySelector('[data-settings-group="worktree"]') === null,
     );
+    await expectThat(p, "its words stand in a row of a setting's height, 14 px in", () => {
+      const row = document.querySelector('[data-setting-row="git-profile"]');
+      const box = row?.getBoundingClientRect();
+      const card = row?.closest("[data-card]")?.getBoundingClientRect();
+      return (
+        (box && card && Math.round(box.height) === 40 && getComputedStyle(row).paddingLeft === "14px") ||
+        `${Math.round(box?.height ?? 0)} high, ${row && getComputedStyle(row).paddingLeft} in`
+      );
+    });
     await pause(p, 300);
   }),
   "sproj-menu": mock(PROJECTS, async (p) => {

@@ -14,6 +14,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import RowState from '../RowState.svelte';
+  import { ROW_STATE } from '../states';
   import { reason, refusal } from './words';
 
   let { project }: { project: ProjectItem } = $props();
@@ -53,7 +54,7 @@
 
 <CardList label={t('settings.projects.git')} density="settings" data-settings-group="git-profile">
   {#if known.state === 'loading'}
-    <LoadingState scale="row" data-setting-row="git-profile" />
+    <LoadingState scale="row" class={ROW_STATE} data-setting-row="git-profile" />
   {:else if known.state === 'failed'}
     <RowState
       label={t('settings.projects.git.repositories')}
@@ -62,7 +63,12 @@
       onretry={() => void projectRepos.retry(project.id)}
     />
   {:else if repos.length === 0}
-    <EmptyState scale="row" text={t('settings.projects.git.none')} data-setting-row="git-profile" />
+    <EmptyState
+      scale="row"
+      class={ROW_STATE}
+      text={t('settings.projects.git.none')}
+      data-setting-row="git-profile"
+    />
   {:else if repos.length === 1 && repos[0]}
     {@const repo = repos[0]}
     <SettingRow

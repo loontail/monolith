@@ -26,6 +26,7 @@
   import { fileName, problemText, refusalText } from '$lib/tools/file';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
   import RowState from '../RowState.svelte';
+  import { ROW_STATE } from '../states';
   import SettingsPage from '../SettingsPage.svelte';
   import RuleRow from './RuleRow.svelte';
 
@@ -60,7 +61,6 @@
   /** Between the groups of the page. */
   const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-page-gap';
 
-  const STATE = 'in-data-card:min-h-row-setting in-data-card:px-card';
   let retrying = $state(false);
 
   /**
@@ -102,7 +102,7 @@
      as every page of Settings waits. -->
 {#snippet waiting()}
   <CardList label={t(LIST_LABELS.allow)} density="settings" data-rules="allow">
-    <LoadingState scale="row" class={STATE} />
+    <LoadingState scale="row" class={ROW_STATE} />
   </CardList>
 {/snippet}
 
@@ -139,7 +139,7 @@
       <CardList density="settings" data-rules-error>
         <ErrorState
           scale="row"
-          class={STATE}
+          class={ROW_STATE}
           text={t('permissions.notRead', { reason: rules.error.message })}
           actions={[{ label: t('ui.tryAgain'), busy: rules.loading, onclick: () => void readRules() }]}
         />
@@ -165,7 +165,7 @@
                   <RuleRow {item} />
                 {/each}
                 {#if group.items.length === 0}
-                  <EmptyState scale="row" class={STATE} text={t('permissions.none')} />
+                  <EmptyState scale="row" class={ROW_STATE} text={t('permissions.none')} />
                 {/if}
               </CardList>
             {/if}
