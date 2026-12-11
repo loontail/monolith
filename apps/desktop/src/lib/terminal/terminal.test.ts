@@ -7,7 +7,7 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
-import { terminalTheme } from '$lib/palette';
+import { terminalTheme } from '$lib/terminal/theme';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import { useOs } from '$lib/platform';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';

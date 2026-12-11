@@ -21,14 +21,13 @@ import {
   REF_INK,
   REFS,
   SYNTAX_ROLES,
-  terminalTheme,
   toHex,
   toOklch,
   TOKENS,
   type Rgb,
   type Tokens,
-  xtermColor,
 } from './palette';
+import { terminalTheme, xtermColor } from './terminal/theme';
 import { DRAWN_THEMES, type TextSize, type Theme } from './theme.svelte';
 
 const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(

@@ -3,7 +3,6 @@
 // `palette.test.ts` compares this copy with the stylesheet, so neither can change alone. Also the
 // arithmetic of contrast and of OKLCH.
 
-import type { ITheme } from '@xterm/xterm';
 import type { TextSize, Theme } from './theme.svelte';
 
 /**
@@ -355,51 +354,6 @@ export const HOST_TONES: Readonly<Record<Theme, Readonly<Record<'gitlab', string
   dark: { gitlab: '#fc6d26' },
   light: { gitlab: '#e04127' },
 };
-
-// ---- The terminal ----
-
-/** A translucent token, `rgb(r g b / n%)`, as xterm.js reads it: `rgba(r, g, b, a)`. */
-export function xtermColor(token: string): string {
-  const m = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)%\)$/.exec(token);
-  if (!m) return token;
-  return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${Number(m[4]) / 100})`;
-}
-
-/**
- * xterm.js's colours for a theme: the ground of the well (side), the text colour as cursor, the
- * terminal's selection and the scroll bars' thumb.
- */
-export function terminalTheme(theme: Theme): ITheme {
-  const t = TOKENS[theme];
-  const a = ANSI[theme] as string[];
-  return {
-    background: t.side,
-    foreground: t.fg,
-    cursor: t.fg,
-    cursorAccent: t.side,
-    selectionBackground: xtermColor(t['terminal-selection']),
-    selectionInactiveBackground: xtermColor(t['terminal-selection-inactive']),
-    scrollbarSliderBackground: xtermColor(t.thumb),
-    scrollbarSliderHoverBackground: xtermColor(t['thumb-hover']),
-    scrollbarSliderActiveBackground: xtermColor(t['thumb-hover']),
-    black: a[0],
-    red: a[1],
-    green: a[2],
-    yellow: a[3],
-    blue: a[4],
-    magenta: a[5],
-    cyan: a[6],
-    white: a[7],
-    brightBlack: a[8],
-    brightRed: a[9],
-    brightGreen: a[10],
-    brightYellow: a[11],
-    brightBlue: a[12],
-    brightMagenta: a[13],
-    brightCyan: a[14],
-    brightWhite: a[15],
-  };
-}
 
 /** The size and line of code by text size, in CSS pixels (tokens `--fs-code`, `--lh-code`). */
 export function codeMetrics(size: TextSize): { fontSize: number; lineHeight: number } {
