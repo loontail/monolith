@@ -101,15 +101,7 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     'src/StickyFoot.svelte',
   ],
   'Kit/Data & identity': [
-    'src/AvatarRing.svelte',
-    'src/BrandMark.svelte',
-    'src/BrowserProfileMark.svelte',
-    'src/HostAccount.svelte',
-    'src/HostLogo.svelte',
-    'src/IdentityPicture.svelte',
     'src/MediaViewer.svelte',
-    'src/ProfileRing.svelte',
-    'src/ProjectMark.svelte',
   ],
   'App/Shell': [
     '$lib/components/QuitDialog.svelte',
