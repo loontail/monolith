@@ -166,7 +166,7 @@ describe('the base rules', () => {
     expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
     // But a field with no box, on frost where the faintest words do not read: the secondary there.
     expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([
-      'lib/components/ui/Input.svelte: placeholder:text-muted',
+      'design-system/Input.svelte: placeholder:text-muted',
     ]);
   });
 
