@@ -179,6 +179,7 @@
   --color-pressed: var(--pressed);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-line-frame: var(--line-frame);
   --color-edge: var(--edge);
   /* The rim of glass: a line on frost, from ring to ring. */
   --color-rim: var(--rim);
@@ -2835,6 +2836,7 @@
     --detail: Canvas;
     --line: CanvasText;
     --line-strong: CanvasText;
+    --line-frame: CanvasText;
     --edge: CanvasText;
     --edge-focus: CanvasText;
     --focus: CanvasText;

@@ -17,6 +17,7 @@
     onchange,
     onend,
     onreset,
+    frame = false,
     class: className,
     ...rest
   }: ResizeHandleProps = $props();
@@ -107,13 +108,16 @@
     ondblclick: restore,
   })}
 >
-  <!-- With the keys on it, the line is the focus ring's, 2 px of its colour: a 1 px line is not seen. -->
+  <!-- With the keys on it, the line is the focus ring's, 2 px of its colour: a 1 px line is not seen.
+       On the frame it is 2 px always: in the middle of the 8 px gap a 1 px line stands on half pixels,
+       drawn half as strong across two. -->
   <span
     class={cn(
-      'pointer-events-none block bg-line-strong opacity-0 group-hover:opacity-100 keys:group-focus-visible:bg-focus keys:group-focus-visible:opacity-100 group-data-dragging:opacity-100',
+      'pointer-events-none block opacity-0 group-hover:opacity-100 keys:group-focus-visible:bg-focus keys:group-focus-visible:opacity-100 group-data-dragging:opacity-100',
+      frame ? 'bg-line-frame' : 'bg-line-strong',
       axis === 'x'
-        ? 'h-full w-px keys:group-focus-visible:w-0.5'
-        : 'h-px w-full keys:group-focus-visible:h-0.5',
+        ? ['h-full keys:group-focus-visible:w-0.5', frame ? 'w-0.5' : 'w-px']
+        : ['w-full keys:group-focus-visible:h-0.5', frame ? 'h-0.5' : 'h-px'],
     )}
   ></span>
 </div>

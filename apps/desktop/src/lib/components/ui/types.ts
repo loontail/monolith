@@ -1796,6 +1796,8 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
    * though that is more than the room it has now.
    */
   onreset?: () => void;
+  /** On the frame between two islands: its line in the frame's own tone, seen on its drawing. */
+  frame?: boolean;
 }
 
 export interface IslandProps extends Plain {

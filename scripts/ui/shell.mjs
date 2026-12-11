@@ -1903,6 +1903,36 @@ export const scenes = {
     await pause(page, 200);
     same('back', Math.round((await box(page, '[data-panel]')).width), 392);
   }),
+  // Under the pointer the edge's line shows in the middle of the gap: clearly in Dusk, on the frame's
+  // drawing (3:1 and more), quietly in Fog (under 1.6:1).
+  ...Object.fromEntries(
+    [
+      ['dark', 3, Infinity],
+      ['light', 1.1, 1.6],
+    ].map(([theme, least, most]) => [
+      `panel-island-edge${theme === 'light' ? '-light' : ''}`,
+      checked(`panel-island-edge${theme === 'light' ? '-light' : ''}`, `ref,open:done,panel:changes,theme:${theme}`, async (page) => {
+        await pause(page, 900);
+        const edge = '[data-island-gap] [role="separator"]';
+        const gap = await box(page, edge);
+        const at = { x: gap.x + gap.width / 2, y: gap.y + gap.height / 2 };
+        await page.mouse.move(at.x, at.y);
+        await pause(page, 300);
+        const line = await page.locator(`${edge} > span`).boundingBox();
+        const x = Math.floor(line.x);
+        const [drawn, beside] = [await pixel(page, x, at.y), await pixel(page, x - 2, at.y)];
+        const lum = (c) =>
+          c
+            .map((v) => v / 255)
+            .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const [a, b] = [lum(drawn), lum(beside)].sort((m, n) => n - m);
+        const ratio = Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+        if (ratio < least || ratio > most)
+          throw new Error(`the edge's line reads ${ratio}:1 on the frame (${drawn} on ${beside}), not ${least} to ${most}`);
+      }),
+    ]),
+  ),
   'panel-floats': checked('panel-floats', 'ref,open:done,narrow', async (page) => {
     await pause(page, 900);
     const centre = await box(page, '[data-center]');
