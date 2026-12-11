@@ -46,6 +46,10 @@
     background: var(--window-close);
     color: var(--on-window-close);
   }
+  /* Its ring on the red in the glyph's colour: the focus's own would hardly stand out from it. */
+  :global(:root[data-keys]) .close :global(button:focus-visible) {
+    outline-color: var(--on-window-close);
+  }
   .close :global(button:active) {
     background: var(--window-close-pressed);
     color: var(--on-window-close-pressed);

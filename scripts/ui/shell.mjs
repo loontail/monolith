@@ -1634,6 +1634,20 @@ export const scenes = {
     const panel = await box(page, '[data-panel]');
     same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
   }),
+  // The window's close under the keys' focus turns red as under the pointer, its ring in its glyph's
+  // white: the focus's own colour would hardly stand out from the red.
+  'window-close-focus': checked('window-close-focus', 'ref,open:working,theme:light', async (page) => {
+    await pause(page, 900);
+    const close = page.locator('[data-measure="window-control"][aria-label="Close"]');
+    await close.focus();
+    await page.evaluate(() => (document.documentElement.dataset.keys = ''));
+    await pause(page, 300);
+    same(
+      'its ring',
+      await close.evaluate((el) => [el.matches(':focus-visible'), getComputedStyle(el).outlineColor]),
+      [true, 'rgb(255, 255, 255)'],
+    );
+  }),
   // In Fog the islands' ring runs round all four edges of each, inside its box (no outer ring): its
   // light along its top row, against the darker frame, and the ring's ink on the other three; the
   // frame row and the side bar paint nothing over them. Each island's frost is lighter than the frame
