@@ -205,6 +205,8 @@ describe('a question of a page', { timeout: 20_000 }, () => {
     expect(text($('[data-browser-prompt="prompt"]'))).toContain('The page says');
     await settled();
     const input = $('[data-browser-prompt="prompt"] input') as HTMLInputElement;
+    // The field follows the question it answers, among its words, not the buttons at the end.
+    expect(input.closest('[id$="-text"]')?.querySelector('[data-page-words]')).not.toBeNull();
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     Object.defineProperty(enter, 'isTrusted', { get: () => true });
     input.dispatchEvent(enter);
