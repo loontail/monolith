@@ -318,12 +318,12 @@ export const scenes = {
     await field.waitFor();
     await pause(page, 300);
     same('the name as a field: its look, its start and the line under it', await field.evaluate(look), before);
-    // Without glass no box of its own; under glass a small field's plate round the text, 5 px beside it
+    // Without glass no box of its own; under glass a small field's plate round the text, 6 px beside it
     // and taken back by its margins (InlineInput).
     const box = await field.evaluate((el) => {
       const s = getComputedStyle(el);
       const glass = document.documentElement.hasAttribute('data-glass');
-      return [glass || s.backgroundColor === 'rgba(0, 0, 0, 0)', s.borderTopWidth, s.outlineStyle, glass ? s.paddingLeft === '5px' && s.marginLeft === '-5px' : s.paddingLeft === '0px'];
+      return [glass || s.backgroundColor === 'rgba(0, 0, 0, 0)', s.borderTopWidth, s.outlineStyle, glass ? s.paddingLeft === '6px' && s.marginLeft === '-6px' : s.paddingLeft === '0px'];
     });
     same('the field’s box', box, [true, '0px', 'none', true]);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
@@ -350,8 +350,8 @@ export const scenes = {
     await field.press('Escape');
   }),
 
-  // A double click on the chat's tab makes its title the field itself, in its look, all of it
-  // selected.
+  // F2 on the chat's tab makes its title the field itself, in its look, all of it selected (a double
+  // click does not).
   'look-rename': checked('look-rename', CHAT, async (page) => {
     const title = page.locator('[data-header] [data-chat-title]').first();
     await title.waitFor();
@@ -371,7 +371,7 @@ export const scenes = {
       };
     };
     const before = await title.evaluate(look);
-    await title.dblclick();
+    await page.keyboard.press('F2');
     const field = title.locator('input');
     await field.waitFor();
     await pause(page, 200);
@@ -382,7 +382,7 @@ export const scenes = {
       const s = getComputedStyle(el);
       return [s.backgroundColor !== 'rgba(0, 0, 0, 0)', s.borderTopWidth, s.outlineStyle, s.paddingLeft, s.marginLeft];
     });
-    same('the field’s box', box, [true, '0px', 'none', '5px', '-5px']);
+    same('the field’s box', box, [true, '0px', 'none', '6px', '-6px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
     // A press in the tab beside the title keeps the edit, the caret back at the end.

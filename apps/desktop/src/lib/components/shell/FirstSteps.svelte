@@ -1,11 +1,12 @@
 <script lang="ts">
   // What New chat cannot start without: a row with one action for each thing that is
-  // missing. A thing that came turns into a check and its name; with the last one the card goes and
+  // missing, each with its own sign (the program a terminal's, an account the AI accounts' sparkle as
+  // in Settings, a project a folder). A thing that came turns into a check and its name; with the last one the card goes and
   // the focus is in the composer. The program is looked for again whenever the window gets the focus.
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { Button, CardList, ItemRow, type IconComponent } from '$lib/components/ui';
-  import { Check, Folder, Sparkle } from '$lib/components/ui/icons';
+  import { Check, Folder, Sparkle, SquareTerminal } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { accounts, app, cli, link, linkAccount, links, projects, win } from '$lib/stores';
@@ -52,7 +53,7 @@
   let steps = $derived.by((): Step[] => [
     {
       id: 'program',
-      icon: Sparkle,
+      icon: SquareTerminal,
       missing: program?.text ?? null,
       name: `${PROGRAM} ${cli.info?.version ?? ''}`.trim(),
       action: {

@@ -83,9 +83,10 @@ export const scenes = {
   ...bothChecked('search-cut', 'ref,open:done', async (page) => {
     await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
-    // Renamed in its header.
+    // Renamed in its head tab: F2 on it.
     const title = page.locator('[data-header] [data-chat-title]').first();
-    await title.dblclick();
+    await page.locator('[data-tab-strip] [data-tab-head]').focus();
+    await page.keyboard.press('F2');
     const field = title.locator('input');
     await field.waitFor();
     await field.fill(

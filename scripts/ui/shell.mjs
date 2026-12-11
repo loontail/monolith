@@ -426,7 +426,7 @@ export const scenes = {
         group: lastPinned ? gap(lastPinned, chats) : null,
         settings: Math.round(pane.y + pane.height - (settings.y + settings.height)),
       },
-      { band: 8, list: 14, group: 12, settings: 8 },
+      { band: 8, list: 12, group: 12, settings: 8 },
     );
     // The switcher at the pane's head, 8 px in from its top and sides as the rows under it are; its
     // square in its 14 round corner, 6 in from its side as from its top and foot, 4 px before the
@@ -656,7 +656,7 @@ export const scenes = {
       { inset: [8, 8], round: true },
     );
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\atlas-docs');
     same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
     await shot('side-clone-form');
   }),
@@ -673,7 +673,7 @@ export const scenes = {
     await page.locator('[data-clone-free]').click();
     await pause(page, 500);
     same('taken', await page.locator('[data-clone-name]').inputValue(), 'launcher-2');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\launcher-2');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\launcher-2');
   }),
   'side-clone-address': checked('side-clone-address', 'ref,open:done', async (page) => {
     await openClone(page);
@@ -681,7 +681,7 @@ export const scenes = {
     await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
     await pause(page, 500);
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'lighthouse');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\lighthouse');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\lighthouse');
     // An empty folder of that name takes the clone.
     await page.locator('input[data-git-address]').fill('https://github.com/team/harbor.git');
     await pause(page, 500);
@@ -752,8 +752,8 @@ export const scenes = {
       'atlas',
     );
   }),
-  // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
-  // double click on the name), a chat's title on its tile and, by F2 on its head, in its header. The
+  // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2; never
+  // a double click), a chat's title on its tile and, by F2 on its head tab, there. The
   // text itself takes the caret, all of it selected and the caret at its start, so a long one stays
   // where its label stood; Esc and Enter give the keys back to what started it.
   'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
@@ -783,10 +783,10 @@ export const scenes = {
     await pause(page, 300);
     same('F2 on the switcher', await caret('[data-project-name-field]'), end('billing-api'));
     await press(page, 'Escape');
+    // A double click is no rename: no name turns into a field under the pointer.
     await page.locator('[data-project-name]').dblclick();
     await pause(page, 400);
-    same('a double click on the name', await caret('[data-project-name-field]'), end('billing-api'));
-    same('the list it opened went', await page.locator('[data-project-switch]').count(), 0);
+    same('a double click on the name', await page.locator('[data-project-name-field]').count(), 0);
     await press(page, 'Escape');
     // A chat's tile: ⋯ › Rename, then Enter.
     const tile = page.locator('[data-side-list] [data-chat-tile]').first();
@@ -823,14 +823,13 @@ export const scenes = {
     same('a long title opens at its start', await atStart(), true);
     await shot('side-rename-long');
     await press(page, 'Escape');
-    // The chat's head tab is its title: a double click on it and F2 on it rename the chat there.
+    // The chat's head tab is its title: F2 on it renames the chat there, a double click does not.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
     await head.dblclick();
     await pause(page, 300);
-    same('a double click on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
-    await press(page, 'Escape');
-    same('Esc gives the keys back', await focus(page), 'tab chat');
+    same('a double click on the head', await page.locator('[data-tab-head] [data-chat-title] input').count(), 0);
+    same('the head has the keys', await focus(page), 'tab chat');
     await press(page, 'F2');
     await pause(page, 300);
     same('F2 on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
@@ -948,15 +947,29 @@ export const scenes = {
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
     same('End', await focus(page), 'row settings');
+    // The pane's head: its toggle is the title row's.
     await press(page, 'Home');
-    same('Home', await focus(page), 'row toggle');
+    same('Home', await focus(page), 'row project');
     // One tab stop in the list, whatever its length.
     const stops = await page.locator('[data-side-list] [tabindex="0"]').evaluateAll((all) => all.length);
     same('the list’s tab stops', stops, 1);
   }),
 
   // The strip.
-  'tabs-many': mock(`ref,open:done,tabs:${MANY},narrow`, (page) => pause(page, 900)),
+  // Scrolled to the document on screen at its end, the row fades at its start as it does at its end
+  // (tabs-narrow-more): its room there clear, then the fade, so what is cut beside the head is gone
+  // before it shows.
+  'tabs-many': checked('tabs-many', `ref,open:done,tabs:${MANY},narrow`, async (page) => {
+    await pause(page, 900);
+    const start = await page
+      .locator('[data-tab-docs]')
+      .evaluate((el) => getComputedStyle(el).maskImage.split(/, (?=linear-gradient)/u)[0]);
+    same(
+      'its fade at the start',
+      start,
+      'linear-gradient(to left, rgb(0, 0, 0) calc(100% - 30px), rgba(0, 0, 0, 0) calc(100% - 6px))',
+    );
+  }),
   'tabs-all': mock(`ref,open:done,tabs:${MANY},narrow`, async (page) => {
     await pause(page, 900);
     await page.locator('[data-tab-overflow]').click();
@@ -1402,8 +1415,9 @@ export const scenes = {
       );
       await ends(git, 'under the pointer');
       same('the whole name under the pointer', await whole(git), true);
-      // Its plate a step of the way from the frame to the tab on screen, and only that one with an
-      // edge: the one under the pointer never stands out over it.
+      // Under the pointer a faint veil on the frame (under glass of the light in Dusk, of the ink in
+      // Fog), which stands out of the frame less than the tab on screen does, and only that one has
+      // an edge: the one under the pointer never stands out over it.
       const on = await box(page, '[data-tab-docs] [aria-selected="true"]');
       const tone = (rgb) => rgb.reduce((sum, c) => sum + c, 0);
       const [frame, hover, shown] = await Promise.all([
@@ -1412,9 +1426,8 @@ export const scenes = {
         pixel(page, Math.round(on.x + 4), Math.round(on.y + on.height - 4)),
       ]);
       same(
-        'the plate under the pointer between the frame and the tab on screen',
-        Math.sign(tone(hover) - tone(frame)) === Math.sign(tone(shown) - tone(frame)) &&
-          Math.abs(tone(hover) - tone(frame)) < Math.abs(tone(shown) - tone(frame)),
+        'the plate under the pointer, fainter than the tab on screen',
+        tone(hover) !== tone(frame) && Math.abs(tone(hover) - tone(frame)) < Math.abs(tone(shown) - tone(frame)),
         true,
       );
       same(
@@ -1621,12 +1634,26 @@ export const scenes = {
     const panel = await box(page, '[data-panel]');
     same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
   }),
+  // The window's close under the keys' focus turns red as under the pointer, its ring in its glyph's
+  // white: the focus's own colour would hardly stand out from the red.
+  'window-close-focus': checked('window-close-focus', 'ref,open:working,theme:light', async (page) => {
+    await pause(page, 900);
+    const close = page.locator('[data-measure="window-control"][aria-label="Close"]');
+    await close.focus();
+    await page.evaluate(() => (document.documentElement.dataset.keys = ''));
+    await pause(page, 300);
+    same(
+      'its ring',
+      await close.evaluate((el) => [el.matches(':focus-visible'), getComputedStyle(el).outlineColor]),
+      [true, 'rgb(255, 255, 255)'],
+    );
+  }),
   // In Fog the islands' ring runs round all four edges of each, inside its box (no outer ring): its
   // light along its top row, against the darker frame, and the ring's ink on the other three; the
   // frame row and the side bar paint nothing over them. Each island's frost is lighter than the frame
   // all round it, and the frame stands between the side bar's pane and the island. The tab on screen
   // is the chosen plate with a ring of its own, inside it too, and a short shadow, and joins no
-  // island: the island under it keeps its lit top row, the frame between the two.
+  // pane: the one under it (the side bar's here) keeps its lit top row, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1662,7 +1689,9 @@ export const scenes = {
     await lit('its top row under the tab', tab.x + tab.width / 2, sheet.y);
     const plate = await pixel(page, tab.x + 2, tab.y + tab.height / 2);
     await inked('the plate’s left column', tab.x, tab.y + tab.height / 2, plate);
-    near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
+    // The frame's glow shifts across the row: the gap under the plate is the frame over it, at its x.
+    const below = tab.x + tab.width / 2;
+    near('between the plate and the pane under it', await pixel(page, below, sheet.y - 3), await pixel(page, below, 2));
     /** The pixel at `light` is lighter than the one at `dark`, a step of 1.05:1 and more. */
     const above = async (where, light, dark) => {
       const [l, d] = await Promise.all([pixel(page, ...light), pixel(page, ...dark)]);
@@ -1800,9 +1829,9 @@ export const scenes = {
     await pause(page, 900);
     const button = '[data-panel-button="context"]';
     const before = await box(page, button);
-    // In the frame row's layout group, right before the terminal's toggle.
+    // In the frame row's layout group, the row's one gap (6) before the terminal's toggle.
     const terminal = await box(page, '[data-layout-group] [data-measure="title-terminal"]');
-    same('before the terminal’s toggle', Math.round(terminal.x - before.x - before.width), 2);
+    same('before the terminal’s toggle', Math.round(terminal.x - before.x - before.width), 6);
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     same('with a panel', await box(page, button), before);

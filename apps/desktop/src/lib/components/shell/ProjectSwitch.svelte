@@ -261,6 +261,7 @@
                       <Pressable
                         {...tipped}
                         {...props}
+                        inset
                         aria-label={spoken}
                         class="flex h-10 w-full min-w-0 items-center gap-icon rounded-nested pe-row-end ps-1.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}

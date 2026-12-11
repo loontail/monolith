@@ -318,7 +318,14 @@
           inset
           aria-current={selected ? 'page' : undefined}
           tabindex={stop ? 0 : -1}
-          class={cn(box, 'row-press', selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover')}
+          class={cn(
+            box,
+            'row-press',
+            selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
+            // The pointer on its menu's button, which stands over the tile and not in it, and the
+            // menu open: the tile keeps the plate it has under the pointer.
+            !selected && (hover || menuOpen || held) && 'bg-hover',
+          )}
           {...pressPick(open)}
           {onkeydown}
           data-side-row={row.id}
@@ -348,6 +355,7 @@
                 size="xs"
                 icon={Ellipsis}
                 label={t('shell.chat.menu')}
+                tip={menuOpen ? false : undefined}
                 tabindex={-1}
                 {@attach takes}
                 data-chat-menu

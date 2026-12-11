@@ -292,23 +292,27 @@
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
   <CutText text={projectName(chat)} tip class="max-w-name" />
-  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. Its room is
-       every row's, unseen at rest, so the facts before it stand on one right line and stay there as
-       the light moves; the account is read out as words, seen or not. -->
+  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. At rest it
+       is gone and keeps no room, so the facts end at the row's end; shown, it takes its room after
+       them. The account is read out as words, seen or not. -->
   <span class="sr-only">{chat.profileLabel}</span>
-  <Tip text={chat.profileLabel} names>
-    {#snippet children({ props: tip })}
-      <AccountAvatar
-        letter={accountLetter(chat.profileLabel)}
-        color={chat.profileColor}
-        {...signOf(accounts.view(chat.session.profileId))}
-        size={16}
-        {...tip}
-        class="invisible [[data-pick-row]:hover_&]:visible [[data-pick-row][aria-selected=true]_&]:visible"
-        data-account-avatar={chat.session.profileId}
-      />
-    {/snippet}
-  </Tip>
+  <span
+    class="hidden [[data-pick-row]:hover_&]:contents [[data-pick-row][aria-selected=true]_&]:contents"
+    data-search-account
+  >
+    <Tip text={chat.profileLabel} names>
+      {#snippet children({ props: tip })}
+        <AccountAvatar
+          letter={accountLetter(chat.profileLabel)}
+          color={chat.profileColor}
+          {...signOf(accounts.view(chat.session.profileId))}
+          size={16}
+          {...tip}
+          data-account-avatar={chat.session.profileId}
+        />
+      {/snippet}
+    </Tip>
+  </span>
 {/snippet}
 
 {#snippet state(chat: SessionListItem)}
