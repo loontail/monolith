@@ -138,6 +138,17 @@ try {
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
+    // What a story's `play` threw: Storybook tells its channel, and the play still comes to its end.
+    await page.addInitScript(() => {
+      const listen = () => {
+        const channel = globalThis.__STORYBOOK_ADDONS_CHANNEL__;
+        if (!channel) return void setTimeout(listen, 10);
+        channel.on('playFunctionThrewException', (e) => {
+          globalThis.__shootPlayError = String(e?.message ?? e);
+        });
+      };
+      listen();
+    });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e?.message ?? e)));
     for (const id of wanted) {
@@ -158,19 +169,24 @@ try {
       } catch {
         errors.push('the story did not render in 20 s');
       }
-      // A story's `play` (a click that opens a menu, a dialog the window brings) ends before it is shot.
-      try {
-        await page.waitForFunction(
+      // A story's `play` (the clicks that open a menu or a dialog) has run to its end.
+      const phase = await page
+        .waitForFunction(
           () => {
-            const phase = window.__STORYBOOK_PREVIEW__?.currentRender?.phase;
-            return phase === undefined || ['completed', 'finished', 'errored', 'aborted'].includes(phase);
+            // A story without a render of its own (docs, an error page) has no phase to wait for.
+            const now = globalThis.__STORYBOOK_PREVIEW__?.currentRender?.phase;
+            if (now === undefined || now === 'completed') return 'finished';
+            return ['finished', 'errored', 'aborted'].includes(now) ? now : false;
           },
           null,
-          { timeout: 20_000 },
-        );
-      } catch {
-        errors.push('the story did not finish its play in 20 s');
-      }
+          { timeout: 30_000 },
+        )
+        .then((handle) => handle.jsonValue())
+        .catch(() => 'unfinished');
+      if (phase !== 'finished')
+        errors.push(`the story's play ${phase === 'unfinished' ? 'did not end in 30 s' : phase}`);
+      const threw = await page.evaluate(() => globalThis.__shootPlayError ?? null);
+      if (threw) errors.push(`its play threw: ${threw}`);
       await page.evaluate(() => document.fonts.ready);
       // The states are put on a frame after the story draws; the mocks' first answers come late.
       await page.waitForTimeout(400);
