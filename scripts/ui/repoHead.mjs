@@ -7,7 +7,7 @@
 // after "Changes" as in Git. Long names (`git-long-names`), the smallest window, and one repository,
 // where there is nothing to pick. Each in Dusk and in Fog.
 
-import { checked, pause, same } from './lib.mjs';
+import { checked, keptReads, pause, same, watchKeptReads } from './lib.mjs';
 
 const GIT = 'ref,open:working,tabs:git=atlas,column:changes,git-repos,git-long-names';
 const CHAT = 'ref,open:done,tabs:git=atlas+chat,panel:changes,git-repos,git-long-names';
@@ -156,6 +156,44 @@ export const scenes = {
     same('the title whole', (await headOf(page)).titleWhole, true);
     await away(page);
     await tools.shot('rh-tab-900');
+  }),
+  // Several repositories' tabs, the one that showed kept behind the other: what is in it reads no
+  // layout or style while it is kept (Chromium lays out what `content-visibility` skips for each
+  // such read, and says so), whatever happens around it (another repository, the window resized, a
+  // font loaded); once it shows, its cut texts are measured again for the room they have then.
+  'rh-tab-kept': checked('rh-tab-kept', GIT, async (page, tools) => {
+    await watchKeptReads(page);
+    await gitOpened(page, tools);
+    await keptReads(page);
+    await toTenants(page);
+    await page.locator(`${TOOLBAR} [data-git-repository="picker"]`).click();
+    await page.getByRole('menuitemradio', { name: /^web/u }).first().click();
+    await pause(page, 800);
+    await tools.resize(1440, 760);
+    await pause(page, 600);
+    await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+    await pause(page, 600);
+    await tools.resize(1100, 760);
+    await pause(page, 600);
+    const reads = await keptReads(page);
+    if (reads.length > 0) throw new Error(`a kept view read its layout: ${reads.slice(0, 4).join('; ')}`);
+    // Back to the first, narrower than it was: its cut texts stand in their room, whole or cut.
+    await page.locator('[data-tab-docs] [role="tab"]').first().click();
+    await page.locator('[data-center-view="git"]:not([data-kept]) [data-git-row]').first().waitFor();
+    await pause(page, 800);
+    const off = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-center-view="git"]:not([data-kept]) [data-cut-text]')]
+        // A column of the graph folded away at this width clips its words: not its cut texts' room.
+        .filter((el) => el.getBoundingClientRect().width > 20)
+        .filter((el) => {
+          if (el.dataset.cut === undefined) return el.scrollWidth > el.clientWidth + 0.5;
+          const mark = el.querySelector('.mark')?.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return mark !== undefined && (mark.left < box.left - 0.5 || mark.right > box.right + 9);
+        })
+        .map((el) => el.textContent.trim().slice(0, 30)),
+    );
+    if (off.length > 0) throw new Error(`texts that run over once it shows: ${off.join(', ')}`);
   }),
   // Its menu under it: the project's repositories by their names, a second line only for a problem.
   ...both('rh-repos', GIT, async (page, tools) => {

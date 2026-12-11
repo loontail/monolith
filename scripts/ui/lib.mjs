@@ -141,6 +141,61 @@ export const cutFlips = (page) =>
   });
 
 /**
+ * Reloads the page with every read of layout or style by the page's own scripts (not Playwright's,
+ * which run in a world of their own) written down where it reads an element of a view kept behind
+ * another tab (`data-kept`): such a read makes the engine lay out what it skips. `keptReads` gives
+ * what was read since the last time it was asked, by what and where.
+ */
+export async function watchKeptReads(page) {
+  await page.addInitScript(() => {
+    const reads = new Map();
+    window.__keptReads = reads;
+    const kept = (el) => el instanceof Element && el.closest('[data-kept] *') !== null;
+    const note = (api, el) => {
+      if (!kept(el)) return;
+      const data = [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => a.name);
+      const at = (new Error().stack ?? '').split('\n')[3]?.trim() ?? '';
+      const key = `${api} of ${el.tagName.toLowerCase()}[${data.join(',')}] ${at}`;
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+    };
+    for (const key of ['getBoundingClientRect', 'getClientRects']) {
+      const read = Element.prototype[key];
+      Element.prototype[key] = function (...args) {
+        note(key, this);
+        return read.apply(this, args);
+      };
+    }
+    const getters = [
+      [HTMLElement.prototype, ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']],
+      [Element.prototype, ['clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft']],
+    ];
+    for (const [proto, keys] of getters)
+      for (const key of keys) {
+        const own = Object.getOwnPropertyDescriptor(proto, key);
+        Object.defineProperty(proto, key, {
+          ...own,
+          get() {
+            note(key, this);
+            return own.get.call(this);
+          },
+        });
+      }
+    const style = window.getComputedStyle;
+    window.getComputedStyle = function (el, ...rest) {
+      note('getComputedStyle', el);
+      return style.call(this, el, ...rest);
+    };
+  });
+  await page.reload();
+}
+export const keptReads = (page) =>
+  page.evaluate(() => {
+    const out = [...window.__keptReads].map(([what, n]) => `${n} × ${what}`);
+    window.__keptReads.clear();
+    return out;
+  });
+
+/**
  * Starts writing down, frame by frame, what a `Handover` (`box`, its element) shows: whether one of
  * its views is seen, and how far its spinner faded in. `handoverBlinks` reads what was written.
  */

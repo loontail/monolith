@@ -282,6 +282,32 @@ describe('a text the page lays out whole', () => {
   });
 });
 
+describe('a cut text in a view kept behind another tab', () => {
+  it('reads no style while it is kept, and is cut for the room it has once it shows', async () => {
+    measureCuts(() => 400);
+    show(CutList, { texts: [TITLE] });
+    await settle();
+    const row = one('[data-cut-row="0"]');
+    expect(seen(row)).toBe(TITLE);
+    const view = one('[data-first-cut]');
+    view.setAttribute('data-kept', '');
+    await settle();
+    const style = vi.spyOn(window, 'getComputedStyle');
+    // The page's look changes and its room narrows while it is kept: nothing is read, nothing cut.
+    document.documentElement.classList.add('text-large');
+    await resizeCuts(() => ROOM);
+    await settle();
+    expect(style.mock.calls.filter(([el]) => view.contains(el))).toHaveLength(0);
+    expect(seen(row)).toBe(TITLE);
+    // It shows: its font is read, and it is cut for its room.
+    view.removeAttribute('data-kept');
+    await settle();
+    expect(style.mock.calls.some(([el]) => el === row)).toBe(true);
+    expect(seen(row)).toBe('Monolith Git host browser…');
+    document.documentElement.classList.remove('text-large');
+  });
+});
+
 describe('a thousand cut texts', () => {
   it('are cut in one pass that reads no layout, under a millisecond each', async () => {
     const words = ['Fix', 'the', 'Git', 'host', 'browser', 'sign-in', 'flow', 'for', 'tabs', 'pills'];

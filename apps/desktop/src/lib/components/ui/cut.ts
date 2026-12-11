@@ -6,11 +6,13 @@
 // font, widths kept; tabular digits as the page lays them out), and the one watch over every cut text (`watchCut`): a shared ResizeObserver
 // for the room, a shared MutationObserver for the classes and style of the element, its parent and
 // the page, the fonts as they load, and a check after each new cut that its ellipsis stands inside
-// the room and that the page does not lay the whole text out in it. Reads come before writes: an
+// the room and that the page does not lay the whole text out in it; what stands in a view kept
+// behind another tab reads nothing until it shows (keptView.ts). Reads come before writes: an
 // observer's callback reads every element first (layout is clean there), then hands each owner its
 // box; what waits for a frame waits for one `requestAnimationFrame` together.
 
 import { canvasFont } from '$lib/typography';
+import { isKept, KEPT_MARK } from './keptView';
 
 export type CutAt = 'end' | 'start';
 
@@ -197,7 +199,10 @@ export function measureWith(measure: ((font: string) => Width) | null): void {
   fonts.clear();
   sizes?.disconnect();
   looks?.disconnect();
-  sizes = looks = null;
+  shows?.disconnect();
+  sizes = looks = shows = null;
+  waiting.clear();
+  due.clear();
   watched.clear();
   restyled.clear();
   checked.clear();
@@ -252,6 +257,33 @@ const checked = new Map<HTMLElement, string>();
 /** Every font is measured again: one has loaded. */
 let reloaded = false;
 let frame = 0;
+/**
+ * What stands in a view kept behind another tab (keptView.ts): its reads wait until the view shows, with
+ * the text of a cut that waits to be checked. Then its font is read and its box handed again (`due`).
+ */
+const waiting = new Map<HTMLElement, string | null>();
+const due = new Set<HTMLElement>();
+let shows: MutationObserver | null = null;
+
+/** `el` stands in a kept view: what it would read waits (`text`: a cut to check then). */
+function wait(el: HTMLElement, text: string | null = null): void {
+  waiting.set(el, text ?? waiting.get(el) ?? null);
+}
+
+/** A kept view shows again: what waited in it reads now. */
+function shown(records: readonly MutationRecord[]): void {
+  for (const { target } of records) {
+    if (!(target instanceof HTMLElement) || target.hasAttribute(KEPT_MARK)) continue;
+    for (const [el, text] of waiting) {
+      if (!target.contains(el) || isKept(el)) continue;
+      waiting.delete(el);
+      restyled.add(el);
+      due.add(el);
+      if (text !== null) checked.set(el, text);
+    }
+  }
+  if (restyled.size > 0) later();
+}
 
 function hand(at: Watched): void {
   at.set({ room: Math.max(0, at.room - at.slack), font: at.font, turn });
@@ -274,6 +306,12 @@ function resized(entries: readonly ResizeObserverEntry[] = []): void {
     const at = watched.get(entry.target as HTMLElement);
     const room = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width;
     if (!at || typeof room !== 'number') continue;
+    // In a kept view: its room is kept, its font read once it shows.
+    if (isKept(entry.target)) {
+      at.room = room;
+      wait(entry.target as HTMLElement);
+      continue;
+    }
     const font = fontKey(getComputedStyle(entry.target));
     if (room === at.room && font === at.font) continue;
     refont(at, font);
@@ -334,16 +372,25 @@ function nextFrame(): void {
   for (const el of restyled) {
     const at = watched.get(el);
     if (!at || at.room < 0) continue;
+    if (isKept(el)) {
+      wait(el);
+      continue;
+    }
     const font = fontKey(getComputedStyle(el));
-    if (font === at.font && !reloaded) continue;
+    if (font === at.font && !reloaded && !due.has(el)) continue;
     refont(at, font);
     changed.add(at);
   }
   restyled.clear();
+  due.clear();
   reloaded = false;
   for (const [el, text] of checked) {
     const at = watched.get(el);
     if (!at || changed.has(at)) continue;
+    if (isKept(el)) {
+      wait(el, text);
+      continue;
+    }
     // It holds another text by now (a live line that went on): what the page lays out is not the
     // cut that was drawn. A cut of the new text is checked by itself.
     const held = el.textContent ?? '';
@@ -451,6 +498,11 @@ export function watchCut(
     looks.observe(document.documentElement, { attributes: true });
     document.fonts?.addEventListener('loadingdone', fontsLoaded);
   }
+  if (!shows) {
+    // A view kept behind another tab that shows again.
+    shows = new MutationObserver(shown);
+    shows.observe(document.body, { attributes: true, attributeFilter: [KEPT_MARK], subtree: true });
+  }
   watched.set(el, { set, room: -1, font: '', slack: 0, text: '', rounds: 0, mark });
   sizes.observe(el);
   const classes = { attributes: true, attributeFilter: ['class', 'style'] };
@@ -460,6 +512,8 @@ export function watchCut(
     watched.delete(el);
     restyled.delete(el);
     checked.delete(el);
+    waiting.delete(el);
+    due.delete(el);
     sizes?.unobserve(el);
   };
 }

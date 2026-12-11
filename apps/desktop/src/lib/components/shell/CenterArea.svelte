@@ -116,7 +116,10 @@
     if (layout.beside) return islands.claim({ left: column + ISLAND_GAP, right: 0 });
   });
 
-  /** A view kept behind another tab: unseen, untouched, and skipped by the engine. */
+  /**
+   * A view kept behind another tab: unseen, untouched, and skipped by the engine; marked `data-kept`,
+   * so what measures in it waits until it shows (ui/keptView.ts).
+   */
   const HIDDEN = 'pointer-events-none invisible [content-visibility:hidden]';
 
   /** On screen: the active tab (or the one that stays through a press's frame), and the chat beside a page. */
@@ -152,6 +155,7 @@
         style={on ? place(tab) : undefined}
         inert={!on}
         aria-hidden={!on}
+        data-kept={on ? undefined : ''}
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}
@@ -171,6 +175,7 @@
         style={on ? place(tab) : undefined}
         inert={!on}
         aria-hidden={!on}
+        data-kept={on ? undefined : ''}
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}
