@@ -1507,19 +1507,11 @@ export const scenes = {
     await pause(page, 400);
     same('runs left', await page.locator('[data-git-gap]').count(), 3);
   }),
-  // What opens Find with a condition: a commit's menu, its author's row, the refs' filter.
+  // A commit's menu filters nothing: its author and its day are Filters' (Find), and its author's row.
   'git-find-menu': tab('', async (page) => {
     await settled(page);
     await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
-    same('by its author', await page.getByRole('menuitem', { name: 'Filter by Kim' }).count(), 1);
-  }),
-  'git-find-menu-chosen': tab('', async (page) => {
-    await settled(page);
-    await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
-    await choose(page, 'Filter by Kim');
-    await page.locator('[data-find-window]').waitFor();
-    await pause(page, 500);
-    same('Kim', await chipLabel(page, 'author'), 'Author: Kim');
+    same('no filters', await page.getByRole('menuitem', { name: /^Filter/u }).count(), 0);
   }),
   'git-find-refs': refsTab('', async (page) => {
     await page.locator('[data-git-refs-head] input').fill('resize');
@@ -2031,19 +2023,19 @@ export const scenes = {
     same('the rest', (await page.locator('[data-few-more]').innerText()).trim(), '37 more');
     same('Enter', await page.evaluate(() => document.activeElement?.hasAttribute('data-stash')), true);
   }),
-  // Discard changes as the core asks it, only before a hard reset: it names the commit the branch
-  // moves to.
+  // A hard reset asks first; with changes it would write over the core names them, and the question
+  // names the commit the branch moves to.
   'git-need-resetHard': checked('git-need-resetHard', `${TABS},git-need:resetHard`, async (page) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
     await menuOf(page, row(page, 3));
-    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
-    await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+    await page.getByRole('menuitem', { name: 'Reset main to this commit' }).hover();
+    await page.getByRole('menuitem', { name: /^Hard…/ }).click();
     const ask = page.locator('[role="alertdialog"]');
     await ask.waitFor({ timeout: 5000 });
     await pause(page, 600);
     const text = await ask.innerText();
-    if (!/Moving main to [0-9a-f]{7} writes over what is changed in them\./u.test(text))
+    if (!/A hard reset of main to [0-9a-f]{7} writes over what is changed in them\./u.test(text))
       throw new Error(`the question names no commit: ${text}`);
   }),
   'git-need-overwritten-more': refsTab('git-need:overwritten', async (page) => {
@@ -2154,7 +2146,7 @@ export const scenes = {
   'git-pick-onto': tab('', async (page) => {
     await ready(page);
     await menuOf(page, row(page, 3));
-    await choose(page, 'Cherry-pick');
+    await choose(page, 'Cherry-pick commit');
     await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
   }),
@@ -2555,19 +2547,40 @@ export const scenes = {
   }, 'stashes'),
   'git-dialog-tag': tab('', async (page) => {
     await menuOf(page, row(page, 3));
-    await choose(page, 'Tag here');
+    await choose(page, 'New tag here');
   }),
   'git-dialog-delete-tag': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="tag"]'));
     await choose(page, 'Delete');
   }, 'tags'),
-  // Move main here: beside its row, what becomes of the changes, each with a line of its own.
-  'git-menu-move': tab('', async (page) => {
-    await menuOf(page, row(page, 3));
-    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
-    await page.getByRole('menuitem', { name: /^Discard changes/ }).waitFor();
-    await pause(page, 300);
-    same('the choices', await page.locator('[data-overlay="menu"]').count(), 2);
+  // Reset main to this commit: beside its row, soft, mixed and hard, each with a line of its own.
+  ...Object.fromEntries(
+    [
+      ['git-menu-reset', ''],
+      ['git-menu-reset-light', 'theme:light'],
+    ].map(([name, look]) => [
+      name,
+      tab(look, async (page) => {
+        await menuOf(page, row(page, 3));
+        await page.getByRole('menuitem', { name: 'Reset main to this commit' }).hover();
+        await page.getByRole('menuitem', { name: /^Hard…/ }).waitFor();
+        await pause(page, 300);
+        same('the choices', await page.locator('[data-overlay="menu"]').count(), 2);
+      }),
+    ]),
+  ),
+  // A commit main does not contain: Revert stays where it was, off, its reason in its tooltip, also
+  // after the commit's read comes back.
+  'git-menu-revert-off': tab('', async (page) => {
+    await ready(page);
+    await menuOf(page, page.locator('[data-git-row]', { hasText: 'Stage by hunk in the Git panel' }));
+    const revert = page.getByRole('menuitem', { name: 'Revert commit' });
+    same('off', await revert.getAttribute('aria-disabled'), 'true');
+    const at = await revert.boundingBox();
+    await revert.hover();
+    await pause(page, 1500);
+    same('still there', (await revert.boundingBox())?.y, at?.y);
+    same('its reason', await revert.getAttribute('aria-description'), 'main does not contain this commit: there is nothing to take back');
   }),
   // Several commits, by Ctrl+click: the right column lists them under how many they are, their menu
   // has what applies, the same in the head's More actions.
@@ -2740,10 +2753,21 @@ export const scenes = {
   // Discard changes asks first while there are changes it would write over, and says how many.
   'git-dialog-move': tab('', async (page) => {
     await menuOf(page, row(page, 3));
-    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
-    await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+    await page.getByRole('menuitem', { name: 'Reset main to this commit' }).hover();
+    await page.getByRole('menuitem', { name: /^Hard…/ }).click();
     await page.locator('[role="alertdialog"]').waitFor();
     await pause(page, 300);
+  }),
+  // With nothing uncommitted a hard reset still asks: the commits after it leave the branch.
+  'git-dialog-reset-hard': tab('git-clean', async (page) => {
+    await ready(page);
+    await menuOf(page, row(page, 2));
+    await page.getByRole('menuitem', { name: 'Reset main to this commit' }).hover();
+    await page.getByRole('menuitem', { name: /^Hard…/ }).click();
+    const ask = page.locator('[role="alertdialog"]');
+    await ask.waitFor();
+    await pause(page, 300);
+    same('the question', /^Reset main to [0-9a-f]{7}, hard\?/u.test(await ask.innerText()), true);
   }),
   'git-dialog-clone': tab('git-none', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
@@ -2860,13 +2884,13 @@ export const scenes = {
     same('the next name', (await page.locator('[data-remote-free-name]').textContent())?.trim(), 'Use atlas-2');
   }),  'git-dialog-worktree': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
-    await choose(page, 'New worktree');
+    await choose(page, 'New worktree from task/usage-ring');
     await pause(page, 600);
   }),
   // Without a name Create says what it waits for in its tooltip; the foot has no words of it.
   'git-dialog-worktree-empty': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
-    await choose(page, 'New worktree');
+    await choose(page, 'New worktree from task/usage-ring');
     await page.locator('[data-worktree-branch]').fill('');
     const create = page.locator('[role="dialog"] button[type="submit"][data-why]');
     await create.waitFor();
@@ -2877,7 +2901,7 @@ export const scenes = {
   // An existing branch, and the new chat in it ticked (Git offers it; New chat starts in it anyway).
   'git-dialog-worktree-existing': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
-    await choose(page, 'New worktree');
+    await choose(page, 'New worktree from task/usage-ring');
     await page.getByRole('radio', { name: 'Existing branch' }).click();
     await page.locator('[data-worktree-chat]').click();
     await pause(page, 400);

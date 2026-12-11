@@ -1113,7 +1113,7 @@ export const scenes = {
     const tab = await gitTabOfOne(page);
     const before = listed();
     await tab.locator('[data-ref-row="local k/binary"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'New worktree', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New worktree from k/binary', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'New worktree' });
     const review = dialog.getByRole('button', { name: 'Review folder…', exact: true });
     const create = dialog.getByRole('button', { name: 'Create', exact: true });

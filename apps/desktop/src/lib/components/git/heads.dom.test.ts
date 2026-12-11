@@ -91,7 +91,9 @@ describe('the commit pane’s head', () => {
     expect(head.lastElementChild).toBe(more);
     expect(more.dataset.iconButton).toBe('ghost');
     await click(more);
-    expect(items()).toEqual(expect.arrayContaining(['Check out', 'New branch here', 'Copy hash']));
+    expect(items()).toEqual(
+      expect.arrayContaining(['Check out this commit', 'New branch here', 'Copy commit hash']),
+    );
   });
 
   it('draws nothing while the uncommitted changes are selected: they are the Changes panel’s', async () => {

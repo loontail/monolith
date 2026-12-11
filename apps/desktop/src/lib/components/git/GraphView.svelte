@@ -1042,7 +1042,7 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content
         label={t('git.graph.list')}
-        long={menu !== null && menu !== 'work' && 'tip' in menu}
+        long={menu !== null && menu !== 'work' && !('ids' in menu)}
       >
         {#if menu === 'work'}
           <WorkMenu {repo} />
