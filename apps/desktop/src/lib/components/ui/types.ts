@@ -317,10 +317,17 @@ export interface ChipsProps<V extends string> extends Root {
 }
 
 export interface ChipButtonProps extends RootButton {
+  ref?: HTMLButtonElement | null;
   /** Its words. */
   label: string;
+  /** Before the words, 14 px: what it filters by (an author, a time). */
+  icon?: IconComponent;
   /** After the words, 12 px: a chevron where it opens a menu, which it shows on while open. */
   trailing?: IconComponent;
+  /** It is set: the selected ground, the strong line. */
+  on?: boolean;
+  /** A × at its end that takes it out: its name, what it does, and marks for it (`data-*`). */
+  clear?: { label: string; onclick: () => void } & { [mark: `data-${string}`]: string | true | undefined };
 }
 
 export interface ChipToggleProps extends RootButton {
@@ -1177,6 +1184,8 @@ export interface PickItemProps {
   disabled?: boolean;
   /** One of several picks: a box at its start, checked or not (`aria-checked`). */
   checked?: boolean;
+  /** A switch it turns on and off: drawn at its end as a menu's row has it (`aria-checked`). */
+  on?: boolean;
   /** The id of what says more of the row: why the rows could not be read, for Try again. */
   describedby?: string;
   onselect: () => void;
