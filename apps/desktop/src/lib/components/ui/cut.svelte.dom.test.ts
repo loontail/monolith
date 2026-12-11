@@ -294,7 +294,7 @@ describe('a cut text in a view kept behind another tab', () => {
     await settle();
     const style = vi.spyOn(window, 'getComputedStyle');
     // The page's look changes and its room narrows while it is kept: nothing is read, nothing cut.
-    document.documentElement.classList.add('text-large');
+    document.documentElement.setAttribute('data-look-probe', 'large');
     await resizeCuts(() => ROOM);
     await settle();
     expect(style.mock.calls.filter(([el]) => view.contains(el))).toHaveLength(0);
@@ -304,7 +304,7 @@ describe('a cut text in a view kept behind another tab', () => {
     await settle();
     expect(style.mock.calls.some(([el]) => el === row)).toBe(true);
     expect(seen(row)).toBe('Monolith Git host browser…');
-    document.documentElement.classList.remove('text-large');
+    document.documentElement.removeAttribute('data-look-probe');
   });
 });
 
