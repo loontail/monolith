@@ -1,5 +1,6 @@
-// A pane's head (`Bar`) has no line at rest; what scrolls under it ends on its foot line while the
-// pane is scrolled (`scrollEdge`) or split (`data-split`), and a `line` bar has it always.
+// A pane's head (`Bar`): its foot line is the stylesheet's (paneHead.test.ts), for every head in a
+// pane and for a `line` bar outside one. Its pane is marked while what scrolls under it is scrolled
+// (`scrollEdge`): a glass head over it frosts then.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -31,7 +32,7 @@ describe('a pane’s head', () => {
     expect(id('head').hasAttribute('data-over')).toBe(false);
   });
 
-  it('is a head with no line of its own at rest, and a `line` bar says it always has one', () => {
+  it('is a head with no border of its own, and a `line` bar says it has its line', () => {
     show(Paned, {});
     const head = id('head');
     expect(head.hasAttribute('data-pane-head')).toBe(true);
@@ -41,7 +42,7 @@ describe('a pane’s head', () => {
     expect(id('always').hasAttribute('data-line')).toBe(true);
   });
 
-  it('closes what scrolls under it while any list of its pane is scrolled, and not at the top', async () => {
+  it('marks its pane while any list of it is scrolled, and not at the top', async () => {
     show(Paned, {});
     expect(scrolled()).toBe(false);
     await scroll('first', 40);
@@ -54,7 +55,7 @@ describe('a pane’s head', () => {
     expect(scrolled()).toBe(false);
   });
 
-  it('lets the line go with a list that goes while scrolled', async () => {
+  it('lets the mark go with a list that goes while scrolled', async () => {
     show(Paned, {});
     await scroll('second', 30);
     expect(scrolled()).toBe(true);

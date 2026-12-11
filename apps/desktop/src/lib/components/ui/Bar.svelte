@@ -34,13 +34,13 @@
 </script>
 
 <script lang="ts">
-  // A pane's head: 44 px on the pane's own ground, with no line at rest. A line at its foot closes
-  // what passes under it (styles/theme.css, `[data-pane-head]`): while its pane (`[data-pane]`) is
-  // scrolled (`scrollEdge`, ./scrollEdge.ts) or split into columns under it (`data-split`), and
-  // always with `line`, for a bar that always has a split view under it. So no line begins or ends
-  // in empty space. One `over` its pane's scroller stands over its top (the glass head, styles/
-  // theme.css): opaque at rest, so its words keep the sharpest text, and frost while what scrolled
-  // under it is seen through; the scroller keeps the head's height free at its top (`--head-room`).
+  // A pane's head: 44 px on the pane's own ground, a 1 px line at its foot, always, from edge to
+  // edge, that closes what scrolls or stands in columns under it (styles/theme.css,
+  // `[data-pane-head]`): in a pane (`[data-pane]`), and with `line` outside one. One `over` its
+  // pane's scroller stands over its top (the glass head, styles/theme.css): opaque at rest, so its
+  // words keep the sharpest text, and frost while its pane is scrolled (`scrollEdge`, ./scrollEdge.ts)
+  // and what scrolled under it is seen through; the scroller keeps the head's height free at its top
+  // (`--head-room`).
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import type { BarProps } from './types';

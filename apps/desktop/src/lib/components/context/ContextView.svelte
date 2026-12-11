@@ -144,6 +144,7 @@
         class={['flex min-h-0 flex-1 flex-col', log && 'pt-bar']}
         style:--head-room={log ? `${band}px` : undefined}
         data-pane={log || undefined}
+        data-head-on={log || undefined}
         {onkeydown}
       >
         {#if log}<LogFilter bind:value={filter} bind:height={band} />{/if}

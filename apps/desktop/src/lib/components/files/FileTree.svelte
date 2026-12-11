@@ -1331,8 +1331,9 @@
             {@attach scrollEdge}
             class={[
               // It runs on under the panel's find field (FilesPanel), which floats over its top, and
-              // keeps the field's height free over its first row (`--head-room`).
-              'relative -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto pt-(--head-room) pb-1.5 focus-region',
+              // keeps the field's height free over its first row (`--head-room`); across, from the
+              // panel's edge to its edge, so its bar stands at the edge, the rows 6 px in.
+              'relative -mx-1.5 -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto px-1.5 pt-(--head-room) pb-1.5 focus-region',
               !settled && 'pointer-events-none opacity-0',
             ]}
             aria-busy={!settled || undefined}

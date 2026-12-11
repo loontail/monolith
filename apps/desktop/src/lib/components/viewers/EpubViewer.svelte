@@ -22,7 +22,6 @@
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
-  import { keepsLine } from '../file/pane';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
@@ -191,7 +190,6 @@
           <nav
             class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
             aria-label={t('preview.epub.contents')}
-            {@attach keepsLine}
           >
             {#each book.chapters as item, i (i)}
               <Pressable
@@ -210,8 +208,7 @@
           </nav>
         </IslandSide>
       {/if}
-      <!-- The book's page scrolls in its frame, where the app cannot see: the head keeps its line. -->
-      <div class="relative min-w-0 flex-1 bg-paper" {@attach available?.available ? keepsLine : null}>
+      <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}
           <ViewerFrame
             page="html"

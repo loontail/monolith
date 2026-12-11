@@ -1,9 +1,8 @@
-// What scrolls under a pane's head ends on a line, not in empty space. A pane is the element that
-// carries `data-pane` (the right panel, a column of the Git tab, a file's tab, the terminal), its
-// head a `Bar` (`data-pane-head`). While a scroller of the pane is scrolled away from its top, the
-// pane carries `data-scrolled`, and styles/theme.css draws a 1 px line at the head's foot; at the
-// top it goes. Its owner sets `data-split` on the pane, for the same line, while the view under the
-// head splits into columns.
+// What scrolled under a pane's head is seen through it. A pane is the element that carries
+// `data-pane` (the right panel, a column of the Git tab, a file's tab, the terminal), its head a
+// `Bar` (`data-pane-head`), whose foot line is always drawn. While a scroller of the pane is scrolled
+// away from its top, the pane carries `data-scrolled`, and styles/theme.css frosts a glass head over
+// it (`over`); at the top it is opaque again.
 
 import type { Attachment } from 'svelte/attachments';
 import { placeFrost } from '$lib/frost';

@@ -59,7 +59,8 @@
 </script>
 
 {#snippet body()}
-  <div class={cn('flex min-h-0 min-w-0 flex-1 flex-col', className)} {...attrs}>
+  <!-- A pane of its own (`data-pane`): its head ends on its line, as the view's does. -->
+  <div class={cn('flex min-h-0 min-w-0 flex-1 flex-col', className)} data-pane {...attrs}>
     {@render children()}
   </div>
 {/snippet}

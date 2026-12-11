@@ -319,7 +319,7 @@
      last row stands over the dock and the conversation reads as ended, and a row the keys or a
      search bring into view never lands under it. It runs under the chat's head (ChatHead), to the
      island's top, keeping the head's height free over its first row (`--head-room`): the head is
-     frost with a line at its foot while it is scrolled, opaque with none at its top. The column glides to its new place as the right panel opens or closes beside it
+     frost while it is scrolled, opaque at its top, a line at its foot. The column glides to its new place as the right panel opens or closes beside it
      (columnGlide.ts); the wrapper draws nothing of its own. -->
 <div class="contents" {@attach glideIn(':scope > [role="log"] > div')}>
   <VirtualList

@@ -13,9 +13,9 @@
           actions: 'justify-center',
         },
         panel: {
-          root: 'flex flex-col items-start p-4 text-left',
-          title: 'font-semibold wrap-anywhere',
-          text: 'mt-1 mb-3 wrap-anywhere',
+          root: 'flex flex-col items-start px-4 pt-3 pb-4 text-left',
+          title: 'mb-1 font-semibold wrap-anywhere',
+          text: 'mb-3 wrap-anywhere',
         },
         row: {
           // A row of a card, a plain line elsewhere.

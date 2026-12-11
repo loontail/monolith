@@ -6,7 +6,7 @@
   // picked in the right column's head (Changes). The right panel stands beside it, the row's last island, with what the graph selects
   // (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
   // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
-  // its head ends on a line there (`scrollEdge`).
+  // its head ends on its head's line.
   // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays for a moment, then gives way to a spinner in the middle of the graph's island

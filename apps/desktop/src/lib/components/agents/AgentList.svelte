@@ -109,7 +109,7 @@
 </script>
 
 {#if empty}
-  <div class="p-2 pt-[calc(var(--head-room,0px)+--spacing(2))]" data-agents-state="empty">
+  <div class="p-2 pt-[calc(var(--head-room,0px)+--spacing(1))]" data-agents-state="empty">
     <p class="px-2 py-2 text-muted">{t('agents.empty')}</p>
   </div>
 {:else}

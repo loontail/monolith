@@ -248,7 +248,8 @@
      the field, or under a list's head, and ends on that head's line, from the panel's edge to the
      window's, rather than under the panel's head above them. Over the tree the field is a glass head
      (`data-over`): the tree runs on under it, seen through its frost while scrolled, and keeps its
-     height free over its first row (`--head-room`). -->
+     height free over its first row (`--head-room`). Its head goes on from the panel's (`data-head-on`):
+     the line is under it, none between the two. -->
 <div
   class={[
     'relative flex min-h-0 flex-1 flex-col px-1.5',
@@ -256,6 +257,7 @@
   ]}
   style:--head-room="{band}px"
   data-pane
+  data-head-on
   data-files-panel
 >
   {#if !project}

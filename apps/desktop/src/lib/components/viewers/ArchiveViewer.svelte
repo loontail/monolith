@@ -75,7 +75,6 @@
     type ArchiveRow,
   } from '$lib/workspace/previewData';
   import { nameProblem } from '$lib/workspace/tree';
-  import { keepsLine } from '../file/pane';
   import ArchiveCard from '../files/ArchiveCard.svelte';
   import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
   import ArchiveTreeMenu, {
@@ -987,12 +986,7 @@
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1">
       <!-- The tree: an island of its own beside the file's, its filter in its head. -->
-      <IslandSide
-        rest={VIEW}
-        {...paneSide('previewSide', t('viewer.sideWidth'))}
-        data-archive-side
-        {@attach keepsLine}
-      >
+      <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))} data-archive-side>
         <Bar inset="browser" gap={8}>
           {#if listing}
             <SearchField

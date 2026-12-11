@@ -26,7 +26,7 @@
     'flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pt-(--head-room) has-data-foot:pb-0',
     sections
       ? 'gap-2 px-1.5 pt-[calc(var(--head-room,0px)+--spacing(1.5))] pb-1.5'
-      : 'gap-section px-panel pt-[calc(var(--head-room,0px)+--spacing(3.5))] pb-section',
+      : 'gap-section px-panel pt-[calc(var(--head-room,0px)+--spacing(3))] pb-section',
     className,
   )}
   data-panel-body={sections ? 'sections' : undefined}

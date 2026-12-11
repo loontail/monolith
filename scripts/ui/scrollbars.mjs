@@ -165,6 +165,29 @@ async function behaves(page, what, selector) {
   same(`${what}: bars once the pointer left`, (await bars(page)).length, 0);
 }
 
+/**
+ * The boxes in the right column (`aside[data-panel]`) that scroll, or could, and stand in from its
+ * right edge: their bar would stand in from it too.
+ */
+async function insetScrollers(page) {
+  return page.evaluate((describe) => {
+    const name = eval(describe);
+    const aside = document.querySelector('aside[data-panel]');
+    if (!aside) return ['no right column'];
+    const a = aside.getBoundingClientRect();
+    const edge = a.right - (parseFloat(getComputedStyle(aside).borderRightWidth) || 0);
+    return [...aside.querySelectorAll('*')]
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        // A field's own text scrolls in the field, its bar at the field's edge.
+        if (!/auto|scroll/.test(s.overflowY) || el.offsetWidth === 0 || el.matches('textarea')) return false;
+        const r = el.getBoundingClientRect();
+        return Math.abs(r.right - (parseFloat(s.borderRightWidth) || 0) - edge) > 0.5;
+      })
+      .map((el) => `${name(el)} ${Math.round(edge - el.getBoundingClientRect().right)}px in`);
+  }, DESCRIBE);
+}
+
 const LONG_CHAT = 'ref,chat-long,open:done';
 const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
@@ -206,6 +229,61 @@ export const scenes = {
     await pause(page, 400);
     await noRoom(page, 'the Files panel');
     await behaves(page, 'the Files tree', '[data-files-panel] [role="tree"]');
+  }),
+  // Every pane of the right column scrolls from edge to edge: its bar stands at the column's edge, as
+  // every other bar stands at its island's, and the rows keep their inset inside the scroller.
+  'scroll-bars:column-edge': checked('scroll-bars:column-edge', FILES, async (page, { resize, shot }) => {
+    await resize(1440, 560);
+    const found = {};
+    for (const [id, inner] of [
+      ['agents'],
+      ['changes'],
+      ['files'],
+      ['context'],
+      ['context', 'Log'],
+      ['context', 'Session'],
+    ]) {
+      await openPanel(page, id, inner);
+      await pause(page, 400);
+      const inset = await insetScrollers(page);
+      if (inset.length > 0) found[inner ?? id] = inset;
+    }
+    same('the right column: scrollers in from its edge', found, {});
+    // The tree's bar under the pointer, at the column's edge.
+    await resize(1440, 420);
+    await openPanel(page, 'files');
+    for (let i = 0; i < 4; i++) {
+      const shut = page.locator('[data-files-panel] [data-file-row][aria-expanded="false"]');
+      if ((await shut.count()) === 0) break;
+      await shut.first().click();
+      await pause(page, 250);
+    }
+    const tree = await scroller(page, '[data-files-panel] [role="tree"]');
+    const r = await tree.boundingBox();
+    await page.mouse.move(r.x + r.width - BAND / 2, r.y + r.height / 2);
+    await pause(page, 400);
+    const [bar] = await bars(page);
+    if (!bar) throw new Error('the Files tree: no bar in its strip');
+    const aside = await page.locator('aside[data-panel]').boundingBox();
+    same('the Files tree: its thumb 2 px from the column’s edge', Math.round(aside.x + aside.width - (bar.thumb.x + bar.thumb.w / 2)), 2);
+    await shot('scroll-bars-column-edge');
+  }),
+  // Beside Git: Changes, and a commit's details with its list of files.
+  'scroll-bars:column-edge-git': checked('scroll-bars:column-edge-git', GIT, async (page, { resize, shot }) => {
+    await resize(1440, 560);
+    const rows = page.locator('[data-git-rows] [data-git-row]:not([data-git-row="work"]):not([data-git-stash-row])');
+    await rows.nth(2).waitFor({ timeout: 20_000 });
+    await pause(page, 400);
+    const found = {};
+    const changes = await insetScrollers(page);
+    if (changes.length > 0) found.changes = changes;
+    await rows.nth(1).click();
+    await page.locator('aside[data-panel] [data-git-details]').waitFor();
+    await pause(page, 500);
+    const commit = await insetScrollers(page);
+    if (commit.length > 0) found.commit = commit;
+    await shot('scroll-bars-column-edge-git');
+    same('the right column beside Git: scrollers in from its edge', found, {});
   }),
   'scroll-bars:editor': checked('scroll-bars:editor', FILE, async (page, { resize }) => {
     await resize(1440, 700);

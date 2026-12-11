@@ -286,7 +286,7 @@
           {#snippet child({ props })}
             <div
               {...props}
-              class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
+              class="-mx-1.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5"
               role="list"
               {@attach scrollEdge}
               data-problems
@@ -372,7 +372,7 @@
     <EmptyState text={t('list.noReferences')} />
   {:else}
     <div
-      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
+      class="-mx-1.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5"
       role="list"
       {@attach scrollEdge}
       data-references

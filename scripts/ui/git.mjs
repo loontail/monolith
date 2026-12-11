@@ -1536,7 +1536,7 @@ export const scenes = {
   // Each pane owns its head, 44 each side by side: the graph's path and tools, and beside the tab the
   // right column's, Commit details' with a commit clicked; their tops on one line and their words and
   // icons on one middle. The graph's stands in its island's flow at its top, across it: no plate, no
-  // rim, no frost, and no line at rest (none of them has one); what is under it starts at its foot.
+  // rim, no frost; each ends on its line, as every pane's head does; what is under it starts at its foot.
   // The split runs from the top of the tab to its foot, no head across it.
   'git-heads': tab('', async (page) => {
     await settled(page);
@@ -1590,7 +1590,7 @@ export const scenes = {
     const lines = await page
       .locator('[data-git-tab] [data-pane-head]')
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
-    same('no lines at rest', lines.every((l) => l === 'none'), true);
+    same('each on its line', lines.every((l) => /0px 1px 0px/.test(l)), true);
   }),
   // At 900 x 560 the graph has the whole tab, its head's first group in the island's corner (Pull and
   // Push carry the counts); the branch menu opens under the Branch tool (shot `git-narrow-branches`);

@@ -18,7 +18,6 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
-  import { keepsLine } from '../file/pane';
 
   export interface GridColumn {
     name: string;
@@ -87,7 +86,6 @@
   bind:clientHeight={height}
   {@attach scrollStop}
   {@attach sideScroll}
-  {@attach keepsLine}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   role="grid"
   aria-rowcount={total + 1}

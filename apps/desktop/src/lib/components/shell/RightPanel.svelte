@@ -1,7 +1,7 @@
 <script lang="ts">
   // The right column's frame, the last island of the row (layout/island.svelte.ts): a rounded sheet
   // of its own on the frame beside the view's islands, 8 px of the frame between them and no line,
-  // the row's whole height: its head (44, no line at rest) with the pane's name, the page it shows and
+  // the row's whole height: its head (44, a line at its foot) with the pane's name, the page it shows and
   // its own action at its end, and the pane's view under it; a pane that draws its own head (Git's
   // Commit details) has its view alone. One column beside every tab that has it, as wide in each
   // (`layout.panelSize`); the buttons stand in the frame row. Its edge is that gap (IslandGap):

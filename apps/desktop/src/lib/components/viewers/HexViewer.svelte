@@ -11,7 +11,6 @@
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
-  import { keepsLine } from '../file/pane';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import BarGap from './BarGap.svelte';
   import CannotShow from './CannotShow.svelte';
@@ -250,13 +249,7 @@
     {#if inspector}
       <!-- An island of its own beside the file's, after it. Wide enough for a 64-bit number, 20
            digits and their label, in the large text too. -->
-      <IslandSide
-        at="end"
-        rest={VIEW}
-        {...paneSide('hexSide', t('viewer.sideWidth'))}
-        data-hex-inspector
-        {@attach keepsLine}
-      >
+      <IslandSide at="end" rest={VIEW} {...paneSide('hexSide', t('viewer.sideWidth'))} data-hex-inspector>
         <Bar
           inset="panel"
           title={selected === null
