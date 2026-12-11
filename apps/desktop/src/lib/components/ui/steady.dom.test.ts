@@ -57,7 +57,7 @@ describe('Steady', () => {
     const asking = latest.load('b', () => b.promise);
     flushSync();
     pass(GRACE_MS - 1);
-    expect([shown(), loading(), box()?.classList.contains('invisible')]).toEqual([['A'], 0, false]);
+    expect([shown(), loading(), box()?.classList.contains('give-way')]).toEqual([['A'], 0, false]);
     expect([box()?.dataset.steady, box()?.getAttribute('aria-busy')]).toEqual(['pending', 'true']);
     const before = box();
     b.give('B');
@@ -77,7 +77,7 @@ describe('Steady', () => {
     flushSync();
     pass(GRACE_MS);
     // What showed is laid out still, unseen, with the spinner over it: seen, in the middle of the box.
-    expect([shown(), box()?.classList.contains('invisible'), box()?.dataset.late]).toEqual([
+    expect([shown(), box()?.classList.contains('give-way'), box()?.dataset.late]).toEqual([
       ['A'],
       true,
       'true',
@@ -100,7 +100,7 @@ describe('Steady', () => {
     c.give('C');
     await again;
     flushSync();
-    expect([shown(), late().length, box()?.classList.contains('invisible'), box() === before]).toEqual([
+    expect([shown(), late().length, box()?.classList.contains('give-way'), box() === before]).toEqual([
       ['C'],
       0,
       false,
@@ -120,7 +120,7 @@ describe('Steady', () => {
     const asking = latest.load('b', () => b.promise);
     flushSync();
     pass(GRACE_MS);
-    expect([shown(), late()[0]?.dataset.loading, box()?.classList.contains('invisible')]).toEqual([
+    expect([shown(), late()[0]?.dataset.loading, box()?.classList.contains('give-way')]).toEqual([
       [],
       'row',
       false,
@@ -140,7 +140,7 @@ describe('Steady', () => {
     const asking = latest.load('b', () => b.promise);
     flushSync();
     pass(GRACE_MS);
-    expect([shown(), late().length, box()?.classList.contains('invisible'), box()?.dataset.late]).toEqual([
+    expect([shown(), late().length, box()?.classList.contains('give-way'), box()?.dataset.late]).toEqual([
       ['A'],
       0,
       false,

@@ -317,18 +317,22 @@ describe('the window', () => {
     ]);
     expect([
       box.dataset.steady,
-      box.classList.contains('invisible'),
+      box.classList.contains('give-way'),
       all('[data-steady-late]').length,
     ]).toEqual(['pending', true, 1]);
     give(loaded);
     await settle();
     expect($('#settings-page h3').textContent).not.toBe(title);
     expect(all('[data-settings-page]')).toHaveLength(1);
-    expect([
-      box.dataset.steady,
-      box.classList.contains('invisible'),
-      all('[data-steady-late]').length,
-    ]).toEqual(['ready', false, 0]);
+    // Read under the spinner, which stands its time alone before the page shows.
+    expect([box.dataset.steady, box.classList.contains('give-way')]).toEqual(['ready', true]);
+    await vi.waitFor(() =>
+      expect([
+        box.dataset.steady,
+        box.classList.contains('give-way'),
+        all('[data-steady-late]').length,
+      ]).toEqual(['ready', false, 0]),
+    );
   });
 
   it('a page that cannot be loaded says why and is loaded again', async () => {

@@ -376,6 +376,14 @@
   }
 }
 
+/* What showed gives way to a wait's spinner (`Steady`, `Handover`, hold.svelte.ts): it stays seen,
+   as it was, while the spinner fades in over it (`--motion-wait`, LoadingState), then it is unseen,
+   still laid out; it is seen again at once. No frame shows neither. A spinner inside it is `visible`. */
+@utility give-way {
+  visibility: hidden;
+  transition: visibility 0s linear var(--motion-wait);
+}
+
 /* A control under the pointer, or pressed, unless it is off or cannot be used for now. What opens a
    menu or a popover is never drawn pressed: it opens at the press, and the page under what opened
    takes no pointer, so a pressed look would come for a frame or two and go before the open one. */

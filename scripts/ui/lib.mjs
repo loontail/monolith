@@ -140,6 +140,52 @@ export const cutFlips = (page) =>
       .map((list) => list.map((e) => `f${e.frame}:${e.cut ?? 'whole'}`).join(' '));
   });
 
+/**
+ * Starts writing down, frame by frame, what a `Handover` (`box`, its element) shows: whether one of
+ * its views is seen, and how far its spinner faded in. `handoverBlinks` reads what was written.
+ */
+export const watchHandover = (page, box) =>
+  page.evaluate((selector) => {
+    const seen = { frames: [], on: true };
+    window.__handover = seen;
+    const tick = (now) => {
+      if (!seen.on) return;
+      const el = document.querySelector(selector);
+      const views = el ? [...el.querySelectorAll(':scope > [data-handover-view]')] : [];
+      const spinner = el?.querySelector(':scope > [data-steady-late] .late');
+      seen.frames.push({
+        at: now,
+        view: views.some((v) => getComputedStyle(v).visibility === 'visible'),
+        spinner: spinner ? Number(getComputedStyle(spinner).opacity) : 0,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, box);
+/**
+ * What blinked since `watchHandover`: frames that showed neither a view nor a spinner that faded
+ * in, and a spinner alone for less than `alone` ms before a view came back.
+ */
+export const handoverBlinks = (page, alone) =>
+  page.evaluate((least) => {
+    const seen = window.__handover;
+    seen.on = false;
+    const out = [];
+    const { frames } = seen;
+    frames.forEach((f, i) => {
+      if (!f.view && f.spinner < 0.9) out.push(`frame ${i}: no view, the spinner at ${f.spinner.toFixed(2)}`);
+    });
+    for (let i = 0; i < frames.length; i++) {
+      if (frames[i].view) continue;
+      let end = i;
+      while (end < frames.length && !frames[end].view) end++;
+      if (end < frames.length && frames[end].at - frames[i].at < least)
+        out.push(`frames ${i}-${end - 1}: the spinner alone ${Math.round(frames[end].at - frames[i].at)} ms`);
+      i = end;
+    }
+    return { frames: frames.length, out };
+  }, alone);
+
 // ---- Search, Settings ----
 
 export const openSearch = async (page, text = '') => {

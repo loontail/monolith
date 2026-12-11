@@ -1,7 +1,9 @@
 // What a view shows while the next thing it is to show is on its way: the last one that was ready
 // stays as it was for a moment (`GRACE_MS`), so what comes at once takes its place with no flash;
 // past that moment it gives way to a spinner in the middle of the view's room, and the next takes
-// the spinner's place as it is ready. Where nothing showed yet there is a wait to show only
+// the spinner's place as it is ready. What showed stays seen while the spinner fades in over it
+// (`FADE_MS`, theme.css `give-way`), so no frame shows neither; once it is unseen the spinner stays
+// at least `ALONE_MS`, so it never blinks. Where nothing showed yet there is a wait to show only
 // (`Steady`, whose spinner is LoadingState's). An answer to an older ask never replaces a newer one.
 //
 // - `Held`: of what a store has, or not yet (a commit read by id, a repository's first reads): its
@@ -15,6 +17,19 @@
  * place with no spinner coming and going, and anything later is a wait the user sees as one.
  */
 export const GRACE_MS = 100;
+
+/**
+ * How long a spinner takes to fade in over what showed, ms (tokens.css `--motion-wait`): what showed
+ * stays seen meanwhile, and an answer within it takes its place at once.
+ */
+export const FADE_MS = 150;
+
+/**
+ * How long a spinner left alone in the place of what showed stays at least, ms: an answer that
+ * lands right after what showed went unseen waits for it, so the view never blinks (content, a
+ * spinner for a frame, content).
+ */
+export const ALONE_MS = 250;
 
 /** What `Steady` reads of a `Held` or a `Latest`. */
 export interface SteadyOf<T> {
@@ -133,17 +148,20 @@ export class Latest<T, E = unknown> implements SteadyOf<T> {
 
 /**
  * `pending` held longer than `GRACE_MS`: what showed gives way to the spinner (`late`), until it is
- * no longer pending. A wait that goes on through another ask does not start its moment again. Make it
- * where a component's `$derived` would stand: it runs an effect.
+ * no longer pending. Once what showed went unseen (`FADE_MS` after), the spinner stays at least
+ * `ALONE_MS`, whatever came meanwhile. A wait that goes on through another ask does not start its
+ * moment again. Make it where a component's `$derived` would stand: it runs effects.
  */
 export class Overdue {
   readonly #pending: () => boolean;
   readonly #now: boolean = $derived.by(() => this.#pending());
   /** The moment passed while it was pending: bookkeeping, `late` is what is read. */
   #over = $state(false);
+  /** What showed went unseen and the spinner has not stood alone its time yet: bookkeeping too. */
+  #alone = $state(false);
 
-  /** Pending past the moment. */
-  readonly late: boolean = $derived.by(() => this.#now && this.#over);
+  /** Pending past the moment, or its spinner alone for less than its time. */
+  readonly late: boolean = $derived.by(() => (this.#now && this.#over) || this.#alone);
 
   constructor(pending: () => boolean) {
     this.#pending = pending;
@@ -153,6 +171,17 @@ export class Overdue {
         return;
       }
       const timer = setTimeout(() => (this.#over = true), GRACE_MS);
+      return () => clearTimeout(timer);
+    });
+    // An answer while the spinner fades in takes its place at once: what showed is still seen.
+    $effect(() => {
+      if (!(this.#now && this.#over)) return;
+      const timer = setTimeout(() => (this.#alone = true), FADE_MS);
+      return () => clearTimeout(timer);
+    });
+    $effect(() => {
+      if (!this.#alone) return;
+      const timer = setTimeout(() => (this.#alone = false), ALONE_MS);
       return () => clearTimeout(timer);
     });
   }

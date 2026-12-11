@@ -135,14 +135,14 @@ describe('another chat', () => {
     expect(view.inert).toBe(true);
     // Past the moment it gives way, laid out still where it stands, unseen, to a spinner.
     await vi.waitFor(() => expect(all('[data-chat-tab] > [data-steady-late]')).toHaveLength(1));
-    expect([one('[data-chat-view]'), one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+    expect([one('[data-chat-view]'), one('[data-chat-tab]').classList.contains('give-way')]).toEqual([
       view,
       true,
     ]);
     await slow.open();
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.sketch]);
     expect(one('[data-chat-tab]').dataset.steady).toBe('ready');
-    expect([one('[data-chat-view]').inert, one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+    expect([one('[data-chat-view]').inert, one('[data-chat-tab]').classList.contains('give-way')]).toEqual([
       false,
       false,
     ]);

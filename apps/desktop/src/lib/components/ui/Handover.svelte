@@ -9,9 +9,11 @@
   // behind it and reads, and goes once the one that comes has something to show, in one step.
   // Something to show: no LoadingState of a page or a panel left in it (a row's wait of its own holds
   // nothing). Meanwhile the box is busy for a screen reader; past a moment (`GRACE_MS`) the one that
-  // showed gives way, unseen where it stands, to LoadingState's spinner in the middle of the box,
-  // until the one that comes takes its place. Where nothing showed yet the view shows at once, with
-  // its own wait. Back to the key that still shows, what was coming goes and it shows again. Each
+  // showed gives way to LoadingState's spinner in the middle of the box, seen while the spinner fades
+  // in over it, then unseen where it stands (`give-way`), until the one that comes takes its place;
+  // one that came while the spinner stood alone for less than its time (`ALONE_MS`) waits for it,
+  // unseen, so no frame shows neither and the spinner never blinks. Where nothing showed yet the
+  // view shows at once, with its own wait. Back to the key that still shows, what was coming goes and it shows again. Each
   // view gets the value of its key: the one that comes as it changes, the one that goes the last it
   // had.
   //
@@ -79,8 +81,9 @@
   /** The view that showed gave way to the spinner. */
   const overdue = new Overdue(() => coming);
 
+  /** What came while the spinner had not stood its time waits for it, unseen. */
   const stateOf = (view: View): HandoverState =>
-    view.id !== on ? 'coming' : !coming ? 'shown' : overdue.late ? 'hidden' : 'going';
+    view.id !== on ? 'coming' : overdue.late ? 'hidden' : coming ? 'going' : 'shown';
 
   function handOver(id: number): void {
     const last = views.at(-1);
@@ -134,8 +137,8 @@
 <div
   {...rest}
   class={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', className)}
-  aria-busy={coming || undefined}
-  data-handover={coming ? 'pending' : 'ready'}
+  aria-busy={coming || overdue.late || undefined}
+  data-handover={coming || overdue.late ? 'pending' : 'ready'}
 >
   {#each views as view (view.id)}
     {@const state = stateOf(view)}
@@ -145,7 +148,8 @@
       class={cn(
         box ?? 'flex min-h-0 min-w-0 flex-1 flex-col',
         state === 'coming' && 'invisible absolute inset-0',
-        state === 'hidden' && 'invisible',
+        // The one that showed stays seen while the spinner fades in; one that came, unseen.
+        state === 'hidden' && (coming ? 'give-way' : 'invisible'),
       )}
       data-handover-view={state}
       {@attach state === 'coming' && watch(view.id)}
@@ -153,7 +157,7 @@
       <HandoverPlace {state}>{@render children(view.value)}</HandoverPlace>
     </div>
   {/each}
-  {#if coming && overdue.late}
+  {#if overdue.late}
     <LoadingState scale="panel" after={0} class="absolute inset-0" data-steady-late />
   {/if}
 </div>
