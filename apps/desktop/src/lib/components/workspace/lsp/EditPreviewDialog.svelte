@@ -2,7 +2,7 @@
   // The preview of a language server's edit (rename, code actions, a solicited applyEdit):
   // every file and changed line, before and after. Only Apply (the user's click) writes; Cancel, Esc
   // and closing write nothing.
-  import { Button, CutText, Dialog, DiffRows, type DiffLine } from '$lib/components/ui';
+  import { Button, CutText, Dialog, DiffRows, type DiffLine } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { PREVIEW_ROWS, type PlannedFile } from '$lib/workspace/lsp/edits';
   import { lspUi } from '$lib/workspace/lsp/ui.svelte';

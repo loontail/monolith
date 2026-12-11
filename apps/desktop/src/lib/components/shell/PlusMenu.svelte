@@ -5,8 +5,8 @@
   // its repositories where it has several; the projects are listed only while none is in view. Every
   // step is as wide (that of a file's, whose field and paths need it), so a step that leads to another
   // changes what the panel holds, never its width, nor where its edge stands near the window's.
-  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
-  import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
+  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '@monolith/design-system';
+  import { Check, File, Git, Globe, Plus } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
   import { openRepoTab } from '$lib/git/tabs';

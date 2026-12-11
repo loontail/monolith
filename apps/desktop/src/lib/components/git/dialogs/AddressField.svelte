@@ -1,7 +1,7 @@
 <script lang="ts">
   // The address of a repository: what is wrong with it is said under
   // the field.
-  import { Field, Input } from '$lib/components/ui';
+  import { Field, Input } from '@monolith/design-system';
   import { addressProblem, isPlainHttp, type AddressProblem } from '$lib/git/names';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 

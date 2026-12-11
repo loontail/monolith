@@ -14,7 +14,7 @@
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { afterPaint } from '$lib/afterPaint';
-import { Held, type SteadyOf } from '$lib/components/ui/hold.svelte';
+import { Held, type SteadyOf } from '@monolith/design-system/hold.svelte';
 import type { SessionId } from '$lib/runtime/types';
 import { sessions } from '$lib/stores';
 

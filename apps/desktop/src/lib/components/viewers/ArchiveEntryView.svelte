@@ -8,7 +8,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
-  import { LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ArchiveEntry, FileKind, FsStat, RootInfo } from '$lib/ipc/bindings';
   import type { TabTarget } from '$lib/layout/strip';

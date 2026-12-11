@@ -9,7 +9,7 @@ import { gitProfiles } from '$lib/git-profiles';
 import type { RepoIdentity } from '$lib/git-profiles/contract';
 import type { ProfilesDialog } from '$lib/git-profiles/store.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import GitProfilesPage from './GitProfilesPage.svelte';
 import IdentityPicker from './IdentityPicker.svelte';
 import NewProfileDialog from './NewProfileDialog.svelte';

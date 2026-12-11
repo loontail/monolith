@@ -10,7 +10,7 @@
   // was on screen (none yet, or the one kept behind New chat) the view waits, its spinner after its
   // moment, and the chat comes whole. `data-chat-view` names the chat a column is for, so the keys
   // never go into the one that is on its way out (focus.ts).
-  import { Steady, type SteadyOf } from '$lib/components/ui';
+  import { Steady, type SteadyOf } from '@monolith/design-system';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app } from '$lib/stores';
   import ChatHead from '../../chat/header/ChatHead.svelte';

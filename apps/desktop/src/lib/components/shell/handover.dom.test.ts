@@ -8,7 +8,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabRename } from '$lib/chat/titleEdit.svelte';
-import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';

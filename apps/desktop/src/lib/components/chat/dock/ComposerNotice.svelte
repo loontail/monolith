@@ -3,8 +3,8 @@
   // time, the newest first: a refused send, a control that failed (a pick, a queue action), a file
   // that cannot be attached, or Monolith's own trouble with the chat. Each closes; none names or
   // offers another account.
-  import { Notice } from '$lib/components/ui';
-  import { CircleAlert, ShieldAlert } from '$lib/components/ui/icons';
+  import { Notice } from '@monolith/design-system';
+  import { CircleAlert, ShieldAlert } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import type { CommandError } from '$lib/runtime/types';

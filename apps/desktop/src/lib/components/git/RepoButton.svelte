@@ -7,14 +7,14 @@
   // of the Changes window's head, before ↗ and ⋯, the chats' pick: short of room its name gives way
   // before the branch's, and where the column is narrow it is its sign and chevron alone. Its tooltip names it. With one row it is the same words without the
   // chevron: nothing to press or to Tab to.
-  import { CutText, Pressable, Tip } from '$lib/components/ui';
-  import { BookBookmark, ChevronDown, FolderGit2 } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CutText, Pressable, Tip } from '@monolith/design-system';
+  import { BookBookmark, ChevronDown, FolderGit2 } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
   import type { PanelChat } from '$lib/git/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import RepoMenu, { repoRows } from './RepoMenu.svelte';
 
   interface Props {

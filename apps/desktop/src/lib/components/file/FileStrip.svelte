@@ -2,8 +2,8 @@
   // The one strip under a file's header: what keeps the file from being saved,
   // read or shown as it is, and what can be done about it. It never closes by itself, and nothing is
   // written without a click.
-  import { Button, KeysText, Strip } from '$lib/components/ui';
-  import { CircleX, Info, TriangleAlert } from '$lib/components/ui/icons';
+  import { Button, KeysText, Strip } from '@monolith/design-system';
+  import { CircleX, Info, TriangleAlert } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { keymap, layout } from '$lib/stores';

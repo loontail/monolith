@@ -14,7 +14,7 @@
 // - What the user typed lives in a form only and is gone once it was handed over.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { clicked, Gate, READ_MS, type UserEvent } from '$lib/gate.svelte';
+import { clicked, Gate, READ_MS, type UserEvent } from '@monolith/design-system/gate';
 import type { CommandError, FileProblem, ProfileId, ProjectId, Result, ShownFile } from '$lib/runtime/types';
 import type { TerminalSize, TerminalSource } from '$lib/runtime/ports';
 import { AddFlow, untrusted } from './add.svelte';

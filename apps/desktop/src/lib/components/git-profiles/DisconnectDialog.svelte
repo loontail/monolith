@@ -2,7 +2,7 @@
   // "Disconnect {host}?": what goes, as the core worked it
   // out for the sign-in. A sign-in the profile keeps on its own is signed out; the user's own, one
   // another profile shares, and a key are forgotten.
-  import { ConfirmDialog } from '$lib/components/ui';
+  import { ConfirmDialog } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';

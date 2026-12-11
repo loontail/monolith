@@ -4,8 +4,8 @@
   // tone says (`tonesOf`). It is no commit and cannot be selected; under the pointer it has the rows'
   // veil (`row-hover`) and says Show, pressed it is pressed as they are (`row-press`), and a click
   // shows the run again, grey. The keys at it ring it and say Show too (Enter shows the run).
-  import { CutText } from '$lib/components/ui';
-  import { ChevronsUpDown } from '$lib/components/ui/icons';
+  import { CutText } from '@monolith/design-system';
+  import { ChevronsUpDown } from '@monolith/design-system/icons';
   import type { CellRow } from '$lib/git/graph/layout';
   import { lanesWidth, pastEdges } from '$lib/git/graph/paths';
   import type { Tone } from '$lib/git/graph/tones';

@@ -6,7 +6,7 @@
   // The pressed button keeps the focus while its click runs; when the click changed what the detail
   // offers, the focus goes to what took its place.
   import { untrack } from 'svelte';
-  import { Button, CutText, Pressable } from '$lib/components/ui';
+  import { Button, CutText, Pressable } from '@monolith/design-system';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import type { ContextReads } from '$lib/context/reads';
   import { needsProcess, serverButtons, serverDetail, toolLines, type ServerItem } from '$lib/context/model';

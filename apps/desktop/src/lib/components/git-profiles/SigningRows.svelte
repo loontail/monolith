@@ -15,8 +15,8 @@
     Switch,
     Tip,
     type Choice,
-  } from '$lib/components/ui';
-  import { ExternalLink, KeyRound, Plus } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ExternalLink, KeyRound, Plus } from '@monolith/design-system/icons';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';
   import { firstLine, hostTitle, refusalText } from '$lib/git-profiles/model';

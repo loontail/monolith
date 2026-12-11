@@ -16,8 +16,8 @@
     MarkEdit,
     SettingRow,
     Spinner,
-  } from '$lib/components/ui';
-  import { Sparkle } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Sparkle } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LabelProblem } from '$lib/accounts/names';
   import { accounts, cli, link } from '$lib/stores';

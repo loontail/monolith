@@ -9,7 +9,7 @@ import { parseToFrame, type FromFrame, type ToFrame, type ViewerPage } from '../
 
 export * from '../../src/lib/viewers/protocol';
 // The page's scroll bars are the app's: the same layer over it (main.ts imports their stylesheet).
-export { followScrollbars } from '../../src/lib/scrollbars';
+export { followScrollbars } from '../../../../packages/design-system/src/base/scrollbars';
 
 function embedder(): string | null {
   if (window.parent === window) return null;

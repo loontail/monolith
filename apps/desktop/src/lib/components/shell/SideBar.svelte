@@ -12,8 +12,8 @@
   // they were left, with the chat it showed last (else its New chat); a chat of another project
   // coming in view brings its list. The arrows go down the column.
   import { untrack } from 'svelte';
-  import { ErrorState, LoadingState, NavRow } from '$lib/components/ui';
-  import { Inbox, Plus, Search, Sliders, SquarePen } from '$lib/components/ui/icons';
+  import { ErrorState, LoadingState, NavRow } from '@monolith/design-system';
+  import { Inbox, Plus, Search, Sliders, SquarePen } from '@monolith/design-system/icons';
   import { chatMark } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';

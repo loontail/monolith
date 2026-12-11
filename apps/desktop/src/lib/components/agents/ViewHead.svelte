@@ -6,10 +6,10 @@
   // ring stands at the title's left edge and the words 8 px after it, its 16 px box 2 px further
   // left, 6 px before them.
   import type { Snippet } from 'svelte';
-  import { Button, Tip } from '$lib/components/ui';
-  import { ChevronLeft } from '$lib/components/ui/icons';
+  import { Button, Tip } from '@monolith/design-system';
+  import { ChevronLeft } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props {
     title: string;

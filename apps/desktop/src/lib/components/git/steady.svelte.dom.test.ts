@@ -14,7 +14,7 @@ import { gitApi, gitBindings, useGitApi, type DiffSource, type GitApi } from '$l
 import { forgetDiffs } from '$lib/git/diff/doc.svelte';
 import { ROW } from '$lib/git/graph/paths';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import HarnessOf from './CentreHarness.svelte';
 import ColumnOf from './CommitColumn.svelte';
 import HistoryOf from './FileHistory.svelte';

@@ -2,8 +2,8 @@
   // "Clone into this folder": the folder itself while it is empty,
   // else a new one in it, called as the repository. Its button shows the Git profile the core gives a
   // clone of the address typed until another is picked.
-  import { Button, CutText, Dialog, ProgressBar, Spinner } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, Dialog, ProgressBar, Spinner } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';

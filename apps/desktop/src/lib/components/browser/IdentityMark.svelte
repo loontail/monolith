@@ -1,10 +1,10 @@
 <script lang="ts">
   // The mark of an identity: the browser profile's, or that of one that keeps nothing. Its name stands
   // beside it, but where the mark stands alone.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import type { Identity } from '$lib/browser/model';
-  import { BrowserProfileMark } from '$lib/components/ui';
-  import { CircleDashed, EyeOff } from '$lib/components/ui/icons';
+  import { BrowserProfileMark } from '@monolith/design-system';
+  import { CircleDashed, EyeOff } from '@monolith/design-system/icons';
   import { browser } from '$lib/stores';
   import { identityName } from './identity';
 

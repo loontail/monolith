@@ -48,7 +48,7 @@
     LoadingState,
     ruledGround,
     Spinner,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import type { StashRef, Tip } from '$lib/git/api';
   import { marksOf } from '$lib/git/find';
   import { hiddenView } from '$lib/git/graph/hidden';

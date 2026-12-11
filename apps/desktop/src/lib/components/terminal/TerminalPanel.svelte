@@ -4,15 +4,15 @@
   // the shells a UI reload left running. Starting and ending one are the user's clicks and keys; the
   // panel never types into a shell. It is never a chat view: chats keep no terminal.
   import { tick, untrack } from 'svelte';
-  import { EmptyState, IconButton } from '$lib/components/ui';
-  import { Plus, X } from '$lib/components/ui/icons';
+  import { EmptyState, IconButton } from '@monolith/design-system';
+  import { Plus, X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, keymap, layout, ui } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
   import { tabName, tabShellKey } from '$lib/terminal/names';
   import type { ShellTab } from '$lib/terminal/panel.svelte';
   import { PANEL_INSET, sizeFor } from '$lib/terminal/theme';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ShellView from './ShellView.svelte';
   import TerminalTab from './TerminalTab.svelte';
 

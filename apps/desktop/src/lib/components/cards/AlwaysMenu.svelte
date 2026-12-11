@@ -2,11 +2,11 @@
   // "Always allow…": per suggestion of the request its rule (or
   // "Mode", "Folder"), then the scopes the request offered for it, in the runtime's order. A row
   // saves and allows on its pick; saving for everyone in the repository asks once more first.
-  import { Button, ConfirmDialog, Menu, MonoText } from '$lib/components/ui';
+  import { Button, ConfirmDialog, Menu, MonoText } from '@monolith/design-system';
   import type { AlwaysGroup, AlwaysRow, RowWords } from '$lib/cards/decision';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     groups: readonly AlwaysGroup[];

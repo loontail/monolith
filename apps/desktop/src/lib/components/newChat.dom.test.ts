@@ -5,7 +5,7 @@
 // refused says why; `@` lists the folder the chat will run in.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS, LOONTAIL } from '$lib/dev/mocks/reference';
 import { i18n } from '$lib/i18n/index.svelte';

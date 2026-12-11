@@ -15,7 +15,7 @@
     type CommandNode,
   } from '$lib/agents/model';
   import { agentTitle } from '$lib/agents/words';
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, ui } from '$lib/stores';
   import { ShownChat } from '../chat/shown.svelte';

@@ -29,8 +29,16 @@
   import { phaseBranch } from '$lib/agents/phases';
   import { agentTitle, agentValue, nowWords, scheduleTitle, workflowEnded } from '$lib/agents/words';
   import { formatMoment, formatSpan } from '$lib/chat/format';
-  import { CardList, ItemRow, KidList, KidRow, PanelBody, Pressable, scrollEdge } from '$lib/components/ui';
-  import { ChevronRight, Clock } from '$lib/components/ui/icons';
+  import {
+    CardList,
+    ItemRow,
+    KidList,
+    KidRow,
+    PanelBody,
+    Pressable,
+    scrollEdge,
+  } from '@monolith/design-system';
+  import { ChevronRight, Clock } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { focusShown } from './focus.svelte';
   import { AGENT_MARK } from './marks';

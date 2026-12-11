@@ -3,8 +3,8 @@
 // nothing) until the CLI answered; so does the model plate, and the menus' rows wait too.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { READ_MS } from '$lib/gate.svelte';
+import { $, all, cleanup, press, settle, show, trusted } from '@monolith/design-system/dom';
+import { READ_MS } from '@monolith/design-system/gate';
 import { i18n } from '$lib/i18n/index.svelte';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { ApplyOutcome, BypassResult, Result } from '$lib/runtime/types';

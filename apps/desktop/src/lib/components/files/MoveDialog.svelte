@@ -5,8 +5,8 @@
   // cannot be replaced (a file with unsaved edits or one agents read as they start, a link, a file and
   // a folder of one name) stays where it is, and the question says so. Nothing moves without the
   // click. Names show as the rows show them: their hidden characters as tokens.
-  import { visibleText } from '$lib/cards/visibleText';
-  import { Button, Dialog } from '$lib/components/ui';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { Button, Dialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { type MovePlan, nameOf } from '$lib/workspace/tree';
   import ReplaceFilesDialog from './ReplaceFilesDialog.svelte';

@@ -8,12 +8,20 @@
   // while the next is drawn (the frame keeps it meanwhile), then a spinner covers it until the next
   // shows; the first one waits with a spinner after its own moment.
   import { onDestroy } from 'svelte';
-  import { Bar, CutText, IconButton, IslandSide, LoadingState, Overdue, Pressable } from '$lib/components/ui';
-  import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
+  import {
+    Bar,
+    CutText,
+    IconButton,
+    IslandSide,
+    LoadingState,
+    Overdue,
+    Pressable,
+  } from '@monolith/design-system';
+  import { ChevronLeft, ChevronRight, ListTree } from '@monolith/design-system/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { resolveResource, viewerStatus } from '$lib/viewers/files';
   import { appLook, type Lease } from '$lib/viewers/frames.svelte';

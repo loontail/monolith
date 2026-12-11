@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT } from '$lib/dev/mocks/reference';
 import { accounts, link } from '$lib/stores';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import LinkAccountDialog from './LinkAccountDialog.svelte';
 import SignInDialog from './SignInDialog.svelte';
 

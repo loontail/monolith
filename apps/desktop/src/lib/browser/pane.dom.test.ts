@@ -4,10 +4,10 @@
 // the registry is read: a chat that streams beside the page costs the pane nothing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
-import Layers from '$lib/components/ui/fixtures/Layers.svelte';
-import { overlays } from '$lib/overlays.svelte';
-import { PANEL_RADIUS } from '$lib/sizes';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
+import Layers from '@monolith/design-system/fixtures/Layers.svelte';
+import { overlays } from '@monolith/design-system/overlays';
+import { PANEL_RADIUS } from '@monolith/design-system/sizes';
 import type { Rect } from './model';
 import { FREEZE_CAP_MS, MAX_HOLES, PaneController } from './pane.svelte';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneHole, type PaneRect } from './port';

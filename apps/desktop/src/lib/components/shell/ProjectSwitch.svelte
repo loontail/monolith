@@ -23,17 +23,17 @@
     Pressable,
     ProjectMark,
     Tip,
-  } from '$lib/components/ui';
-  import { Branch, ChevronsUpDown } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, ChevronsUpDown } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
   import { oneRepository, whereItLies } from '$lib/projects/folder';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { app, projectMeta, projects } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ProjectItems from './ProjectItems.svelte';
   import { side } from './sideState.svelte';
   import SwitchList from './SwitchList.svelte';

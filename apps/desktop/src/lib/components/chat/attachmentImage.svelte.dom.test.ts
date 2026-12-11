@@ -7,7 +7,7 @@ import type { ImageRef } from '$lib/chat/events/attachments';
 import { clearThumbnails } from '$lib/chat/thumbnails';
 import { notConnected, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import ImageOf from './AttachmentImage.svelte';
 
 const AttachmentImage = ImageOf as unknown as Component<Record<string, unknown>>;

@@ -7,14 +7,14 @@
   // column or nowhere, and no dialog, menu or list is open. Esc does nothing here (the frame keeps it
   // from the chat); a menu inside closes on it.
   import { untrack } from 'svelte';
-  import { IconButton } from '$lib/components/ui';
-  import { ChevronLeft, ChevronRight } from '$lib/components/ui/icons';
+  import { IconButton } from '@monolith/design-system';
+  import { ChevronLeft, ChevronRight } from '@monolith/design-system/icons';
   import { decisionKind, SETTLE_MS } from '$lib/cards/decision';
   import { countdown } from '$lib/cards/model';
-  import { Gate } from '$lib/gate.svelte';
+  import { Gate } from '@monolith/design-system/gate';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
-  import { overlays } from '$lib/overlays.svelte';
+  import { overlays } from '@monolith/design-system/overlays';
   import { app, keymap, layout, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

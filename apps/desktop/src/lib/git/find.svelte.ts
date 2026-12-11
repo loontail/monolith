@@ -9,7 +9,7 @@
 // Only matches, to come back a moment later.
 
 import { untrack } from 'svelte';
-import { Held } from '$lib/components/ui/hold.svelte';
+import { Held } from '@monolith/design-system/hold.svelte';
 import {
   gitApi,
   gitChannel,

@@ -1,7 +1,7 @@
 // The changed files of a checkout as the lists show them: the
 // groups, and what staging moves before the core has answered.
 
-import type { FileStatus } from '$lib/components/ui';
+import type { FileStatus } from '@monolith/design-system';
 import type { ChangeEntry, ChangeGroup, DiffSource } from './api';
 
 /** Staged or unstaged on its way: the paths a click named. */

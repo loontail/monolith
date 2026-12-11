@@ -8,7 +8,7 @@
   // commit), and no button is lit while it shows, nor while the graph lays Changes over the column
   // (a click on the uncommitted changes): the lit one is the user's panel, the same beside every tab.
   // Esc on the lit button of a column that floats closes it, as Esc in it does.
-  import { PanelButton } from '$lib/components/ui';
+  import { PanelButton } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';

@@ -15,10 +15,10 @@
   import { untrack, type Snippet } from 'svelte';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
   import { signedIn } from '$lib/accounts/signin';
-  import { CutText, Menu, type Align } from '$lib/components/ui';
+  import { CutText, Menu, type Align } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId, ProfileView, SessionId } from '$lib/runtime/types';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { accounts, continuing, limits, link, linkAccount, sessions, ui } from '$lib/stores';
   import AccountCard from './AccountCard.svelte';
   import AccountMark from './AccountMark.svelte';

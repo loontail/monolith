@@ -10,8 +10,8 @@
   // from being told (no repository, a file git does not track, one too long, lines git counts
   // otherwise, a failure) is a strip over the text, which stays editable.
   import { mount, unmount, untrack } from 'svelte';
-  import { Button, Strip } from '$lib/components/ui';
-  import { CircleX, Info } from '$lib/components/ui/icons';
+  import { Button, Strip } from '@monolith/design-system';
+  import { CircleX, Info } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import type { BlameCommit, GitError } from '$lib/git/api';
   import { commitsOf, gitLinesOf, keptLines } from '$lib/git/blame';

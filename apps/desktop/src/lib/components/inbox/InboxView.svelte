@@ -13,7 +13,7 @@
   // the most recent first; a click opens the chat. The side bar's Inbox row opens this page. Rows are
   // buttons: Up and Down move between them, Enter opens one; the mouse opens one as its button goes
   // down (`press-pick.ts`), a touch on the click.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { tick } from 'svelte';
   import { agentTitle, askText, type AskLine } from '$lib/agents/words';
   import {
@@ -28,7 +28,7 @@
   import { minute } from '$lib/git/minute.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accountLetter } from '$lib/accounts/names';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import {
     AccountAvatar,
     Button,
@@ -44,7 +44,7 @@
     PageBody,
     pressPick,
     Tip,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionId } from '$lib/runtime/types';
   import { plainTitle } from '$lib/layout/title';

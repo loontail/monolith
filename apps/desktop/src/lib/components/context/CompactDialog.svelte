@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Compact now": an optional focus, then Compact sends exactly `/compact`
   // or `/compact <focus>` as the user's own message, on that click. Cancel sends nothing.
-  import { Button, Dialog, Field, Textarea } from '$lib/components/ui';
+  import { Button, Dialog, Field, Textarea } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions } from '$lib/stores';
 

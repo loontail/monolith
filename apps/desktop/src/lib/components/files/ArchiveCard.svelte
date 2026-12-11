@@ -4,8 +4,8 @@
   // a new archive. It closes by its cross, by the next operation, or after a while. Changes inside an
   // archive and its password are told the same way.
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, StatusCard } from '$lib/components/ui';
-  import { CircleAlert, CircleCheck, Undo2 } from '$lib/components/ui/icons';
+  import { Button, StatusCard } from '@monolith/design-system';
+  import { CircleAlert, CircleCheck, Undo2 } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SkipReason } from '$lib/ipc/bindings';
   import { archiveOps, type Card } from '$lib/workspace/archiveOps.svelte';

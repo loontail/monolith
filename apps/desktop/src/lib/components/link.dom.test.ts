@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands } from '$lib/ipc/bindings';
 import { links } from '$lib/stores';
 import type { LinkPane } from '$lib/stores/links.svelte';
-import { $, all, cleanup, click, focused, press, settle, show } from './ui/dom';
+import { $, all, cleanup, click, focused, press, settle, show } from '@monolith/design-system/dom';
 import LinkDialog from './LinkDialog.svelte';
 
 let opened: string[];

@@ -2,7 +2,7 @@
   // A new branch: its name, where it starts ("From": where you are, the selected commit, a branch,
   // a tag), and whether HEAD goes to it, said before the click with what becomes of the uncommitted
   // changes: they come along, as git carries them, or stay where they are.
-  import { Button, Checkbox, CutText, Input, Popover } from '$lib/components/ui';
+  import { Button, Checkbox, CutText, Input, Popover } from '@monolith/design-system';
   import {
     Branch,
     ChevronDown,
@@ -10,13 +10,13 @@
     GitBranchPlus,
     GitCommitHorizontal,
     Tag,
-  } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
-  import { cn } from '$lib/utils';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
+  import { cn } from '@monolith/design-system/utils';
   import NewBranchStart, { type BranchStart } from './NewBranchStart.svelte';
 
   interface Props {

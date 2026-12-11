@@ -1,8 +1,16 @@
 <script lang="ts">
   // A question of the core about an operation: nothing has changed yet,
   // and the user's answer sends the same operation again.
-  import { Button, CardList, ConfirmDialog, Dialog, ItemRow, MonoText, RadioGroup } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import {
+    Button,
+    CardList,
+    ConfirmDialog,
+    Dialog,
+    ItemRow,
+    MonoText,
+    RadioGroup,
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitOps } from '$lib/git';
   import type { OpAnswer } from '$lib/git/api';
   import { split } from '$lib/git/changes';

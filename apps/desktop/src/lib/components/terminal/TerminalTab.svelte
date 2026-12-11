@@ -1,9 +1,9 @@
 <script lang="ts">
   // One tab of the terminal panel: what runs in it and where, and under the pointer the
   // mark that ends its shell. The panel hears its clicks and keys.
-  import { CutText, TabClose } from '$lib/components/ui';
+  import { CutText, TabClose } from '@monolith/design-system';
   import type { ShellTab } from '$lib/terminal/panel.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props {
     tab: ShellTab;

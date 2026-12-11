@@ -1,6 +1,6 @@
 <script lang="ts" generics="K extends SettingKey">
   // A setting that is one of a few: a list that opens, or for two or three short words all of them.
-  import { Segmented, Select } from '$lib/components/ui';
+  import { Segmented, Select } from '@monolith/design-system';
   import type { SettingKey } from '$lib/ipc/client';
   import { settings } from '$lib/stores';
   import type { SettingValue } from '$lib/stores/settings.svelte';

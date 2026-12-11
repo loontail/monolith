@@ -64,7 +64,7 @@ import {
   type TabKind,
   type TabRef,
 } from '$lib/layout/strip';
-import { ISLAND_GAP } from '$lib/layout/island.svelte';
+import { ISLAND_GAP } from '@monolith/design-system/islands';
 import type { SessionId } from '$lib/runtime/types';
 import type { Lists } from './app.svelte';
 

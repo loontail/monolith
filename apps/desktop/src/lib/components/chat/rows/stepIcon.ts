@@ -26,7 +26,7 @@ import {
   Terminal,
   Workflow,
   Wrench,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 
 const BY_KIND: Readonly<Partial<Record<ToolKind, Component>>> = {
   read: FileText,

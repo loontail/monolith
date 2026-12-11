@@ -47,7 +47,7 @@
   // or History. An unsaved new file is text only: no folder and no pills until Ctrl+S gives it a place.
   // Another pill picked: what shows stays until the next body has something to show (Handover).
   import { untrack } from 'svelte';
-  import { Handover, LoadingState } from '$lib/components/ui';
+  import { Handover, LoadingState } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { seemsInHead } from '$lib/git/marks';

@@ -2,7 +2,7 @@
 
 import { Text } from '@codemirror/state';
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
 import type { EditPlan, PlannedFile } from '$lib/workspace/lsp/edits';
 import { lspUi } from '$lib/workspace/lsp/ui.svelte';
 import EditPreviewDialog from './EditPreviewDialog.svelte';

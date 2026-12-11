@@ -4,7 +4,7 @@
   // the tool (or the account and its limit), and a click only opens, never answers.
   // "A chat needs you" also drives the count on the taskbar button. Where Windows shows none of them,
   // a line under the label says so; the switches keep their values.
-  import { Button, CardList } from '$lib/components/ui';
+  import { Button, CardList } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { NOTIFY_ROWS } from '$lib/settings/general';
   import { windowOptions } from '$lib/stores';

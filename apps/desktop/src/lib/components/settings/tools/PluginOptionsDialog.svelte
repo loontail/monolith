@@ -2,7 +2,7 @@
   // A plugin's options (the row menu's Options): the form its schema describes.
   // A sensitive field is masked, never prefilled, and cleared as soon as it was handed to Claude Code on
   // its standard input; Monolith keeps nothing of it.
-  import { Button, CardList, Dialog, Input, LoadingState, Select, SettingRow } from '$lib/components/ui';
+  import { Button, CardList, Dialog, Input, LoadingState, Select, SettingRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { tools } from '$lib/stores';
   import { changedValues } from '$lib/tools/catalog';

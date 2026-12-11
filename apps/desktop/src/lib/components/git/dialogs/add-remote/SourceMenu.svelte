@@ -2,13 +2,13 @@
   // What the list of Add a remote shows, beside its search: all the integrations of the repository's
   // Git profile, one of them, or one owner of one, each with how many repositories it has; one whose
   // sign-in ended has an amber mark. Connect an integration is its last row.
-  import { Button, CutText, HostAccount, Menu } from '$lib/components/ui';
-  import { Layers } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, HostAccount, Menu } from '@monolith/design-system';
+  import { Layers } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { Source } from '$lib/git/addRemote';
   import type { AddRemote } from '$lib/git/addRemote.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     model: AddRemote;

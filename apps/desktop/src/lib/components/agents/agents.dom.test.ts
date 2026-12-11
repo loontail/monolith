@@ -6,7 +6,7 @@
 // Esc and the keys go on working.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import type { Value } from '$lib/ipc/client';
 import { notConnected, useRuntime } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';

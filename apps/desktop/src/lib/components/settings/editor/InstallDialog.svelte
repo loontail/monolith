@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Install basedpyright for Python": what it brings and where from, before
   // anything is requested. A click on Install is the consent to run it too.
-  import { Button, CardList, Dialog, KeyValueRow } from '$lib/components/ui';
+  import { Button, CardList, Dialog, KeyValueRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sizeLabel } from '$lib/lsp/languages';
   import { lsp } from '$lib/stores';

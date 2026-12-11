@@ -8,8 +8,8 @@
   // lighter. What it does and its facts stand under its name. A row that opens its agents is a button that says whether it is open.
   import type { HTMLAttributes } from 'svelte/elements';
   import type { FactPart } from '$lib/agents/words';
-  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
-  import { cn } from '$lib/utils';
+  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '@monolith/design-system';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props extends Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> {
     mark: MarkState;

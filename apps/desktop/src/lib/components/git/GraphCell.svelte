@@ -17,14 +17,14 @@
   // turning from one to the other along its stroke. Every grey is solid: crossing lines make no blots.
   // What runs on the node (`live`) turns as a spinner of its line's colour where the selected ring
   // stands, in its stead; what went well there spreads one ring of it; what failed rims it in red.
-  import { IdentityPicture, Tip } from '$lib/components/ui';
-  import { Archive } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { IdentityPicture, Tip } from '@monolith/design-system';
+  import { Archive } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, nodeAt, pastEdges, ROW, type GraphNode } from '$lib/git/graph/paths';
   import type { Tone } from '$lib/git/graph/tones';
-  import { identityColor } from '$lib/identity';
+  import { identityColor } from '@monolith/design-system/identity';
   import LaneEdges from './LaneEdges.svelte';
   import LaneLines from './LaneLines.svelte';
   import RefLink from './RefLink.svelte';

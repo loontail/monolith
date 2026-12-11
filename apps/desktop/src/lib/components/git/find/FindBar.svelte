@@ -19,7 +19,15 @@
   // Alt+C and Alt+R (⌥⌘C and ⌥⌘R on macOS) switch Aa and .*; Esc closes the list first, then Find,
   // giving the focus back to where it was before it last came into the row (else to the rows).
   import { tick, untrack } from 'svelte';
-  import { ChipButton, FieldToggle, IconButton, Input, PickControl, Popover, Tip } from '$lib/components/ui';
+  import {
+    ChipButton,
+    FieldToggle,
+    IconButton,
+    Input,
+    PickControl,
+    Popover,
+    Tip,
+  } from '@monolith/design-system';
   import {
     ArrowDown,
     ArrowUp,
@@ -32,15 +40,15 @@
     Search,
     User,
     X,
-  } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import type { When } from '$lib/git/find';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { capsOf } from '$lib/keys/chord';
   import { isMac } from '$lib/platform';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import FindAuthors from './FindAuthors.svelte';
   import FindBranches from './FindBranches.svelte';
   import FindDates from './FindDates.svelte';

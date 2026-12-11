@@ -3,7 +3,7 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { git } from '$lib/git';
 import { gitBindings, useGitApi } from '$lib/git/api';
 import { fakeGitApi, ok, repoList, repoView } from '$lib/git/fake';

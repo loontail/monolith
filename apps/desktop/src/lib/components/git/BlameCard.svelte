@@ -1,14 +1,14 @@
 <script lang="ts">
   // A commit of Blame: its subject, who and when, its hash, and the way to
   // it in the Git tab. It hangs at the line's "who" cell, 320 wide.
-  import { Button, CutText, Popover } from '$lib/components/ui';
+  import { Button, CutText, Popover } from '@monolith/design-system';
   import { fullTime } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import type { BlameCommit } from '$lib/git/api';
   import { openCommit } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
 
   interface Props {

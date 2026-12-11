@@ -17,8 +17,8 @@
     LoadingState,
     SettingRow,
     Steady,
-  } from '$lib/components/ui';
-  import { visibleLine } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { placeKey, LIST_LABELS, ruleGroups } from '$lib/permissions/model';
   import type { FileProblem } from '$lib/runtime/types';

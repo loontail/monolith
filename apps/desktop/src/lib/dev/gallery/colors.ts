@@ -1,6 +1,6 @@
 // The colours of the gallery's accounts, Git profiles and browser profiles.
 
-import { AVATAR_COLORS, RING_COLORS } from '$lib/identity';
+import { AVATAR_COLORS, RING_COLORS } from '@monolith/design-system/identity';
 
 type Four = readonly [string, string, string, string, ...string[]];
 

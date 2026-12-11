@@ -31,14 +31,14 @@
   import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import type { TransitionConfig } from 'svelte/transition';
-  import { NoticeCard, scrollFade } from '$lib/components/ui';
-  import { Ban, Check } from '$lib/components/ui/icons';
+  import { NoticeCard, scrollFade } from '@monolith/design-system';
+  import { Ban, Check } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ease, EASE_EXIT, moveMs, outMs } from '$lib/motion';
-  import { overlays } from '$lib/overlays.svelte';
+  import { ease, EASE_EXIT, moveMs, outMs } from '@monolith/design-system/motion';
+  import { overlays } from '@monolith/design-system/overlays';
   import { layout, notices, updates } from '$lib/stores';
   import { expires, NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { focusInto } from './focus';
   import {
     keepClear,

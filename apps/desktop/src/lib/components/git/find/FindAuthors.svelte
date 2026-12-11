@@ -5,9 +5,9 @@
   // menu's does. As the Author chip's menu it has a field of its own that finds one by name or
   // address, and a row picked turns on or off; opened by `author:` in Find's field (`control`) that
   // field has the keys and what follows the word finds one, and a row picked is `onpick`'s.
-  import { PickList, type PickControl } from '$lib/components/ui';
-  import { User } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { PickList, type PickControl } from '@monolith/design-system';
+  import { User } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { matchRanges } from '$lib/chat/composer';
   import { gitProfiles } from '$lib/git-profiles';
   import { authorKey } from '$lib/git/find';

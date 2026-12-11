@@ -5,9 +5,9 @@
   // what it does now or its report, a server's arguments and what it returned; the pictures, PDF
   // pages and links a call returned besides; why a call was denied. Long content is cut inside it and
   // shown whole on its own button (`whole` is kept by the transcript).
-  import { CopyButton, CutText, Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, ExternalLink, FileCode } from '$lib/components/ui/icons';
-  import { DiffRows, type DiffLine } from '$lib/components/ui';
+  import { CopyButton, CutText, Pressable } from '@monolith/design-system';
+  import { ChevronDown, ChevronUp, ExternalLink, FileCode } from '@monolith/design-system/icons';
+  import { DiffRows, type DiffLine } from '@monolith/design-system';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { agentFacts, patchOf, readFacts, resourceLinks } from '$lib/chat/cards';
   import { foldContext } from '$lib/cards/diff';
@@ -21,7 +21,7 @@
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
   import { shortTokens } from '$lib/usage/tokens';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import VisibleCut from '../../cards/VisibleCut.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';

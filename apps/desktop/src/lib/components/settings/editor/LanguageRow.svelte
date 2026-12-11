@@ -2,7 +2,7 @@
   // One language of Settings, Editor and terminal: installed or found it has its
   // switch, else what there is to do about it. Every click and key hands its event on: the store
   // refuses one that is not the user's.
-  import { Button, ProgressBar, SettingRow, Switch } from '$lib/components/ui';
+  import { Button, ProgressBar, SettingRow, Switch } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { megabytes } from '$lib/lsp/languages';
   import type { LspPhase } from '$lib/lsp/port';

@@ -13,7 +13,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { scopeOf } from '$lib/git/solo';
-import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import BarOf from './FindBar.svelte';
 
 const FindBar = BarOf as unknown as Component<Record<string, unknown>>;

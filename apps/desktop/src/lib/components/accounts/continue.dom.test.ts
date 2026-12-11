@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
 import { accounts, app, continuing, limits, link, sessions, ui } from '$lib/stores';
-import { $, all, cleanup, click, focused, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, focused, settle, show } from '@monolith/design-system/dom';
 import AccountChip from './AccountChip.svelte';
 import ContinueDialog from './ContinueDialog.svelte';
 

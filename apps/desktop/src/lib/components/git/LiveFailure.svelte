@@ -4,14 +4,14 @@
   // the failure comes, with the focus in it unless the user is typing somewhere; Tab goes through its
   // buttons and Esc or × closes the failure. A press elsewhere only puts it away: the place keeps its
   // red rim, and a click on it brings the popup back.
-  import { Button, IconButton, Popover } from '$lib/components/ui';
-  import { Ban, X } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, IconButton, Popover } from '@monolith/design-system';
+  import { Ban, X } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { GitFailure, GitOp } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { ACTION_WORDS, failureText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { FailureActs } from './failureActs.svelte';
 
   interface Props {

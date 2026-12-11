@@ -5,9 +5,9 @@
   // shows where it was started (`repo.live`) the card leaves to it, and says it to a screen reader
   // alone; scrolled out of view, the card says it again. What is unfinished is the banner's
   // over the commit panel (OpBanner).
-  import { Button, Notice, StatusCard, type IconComponent, type Tone } from '$lib/components/ui';
-  import { Ban, CircleCheck, Info, TriangleAlert } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Notice, StatusCard, type IconComponent, type Tone } from '@monolith/design-system';
+  import { Ban, CircleCheck, Info, TriangleAlert } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitOps } from '$lib/git';
   import { openRepo } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
@@ -16,8 +16,8 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { ACTION_WORDS, doneText, failureText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { outMs } from '$lib/motion';
-  import { cn } from '$lib/utils';
+  import { outMs } from '@monolith/design-system/motion';
+  import { cn } from '@monolith/design-system/utils';
   import { FailureActs } from './failureActs.svelte';
   import Working from './Working.svelte';
 

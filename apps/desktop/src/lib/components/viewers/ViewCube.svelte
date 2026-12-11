@@ -4,8 +4,8 @@
   // corner for the view between (the frame flies the camera there). The part under the pointer
   // lights on every face it is seen on. Under it Fit, and the button that turns which axis of the
   // file is up. The keys stay the frame's: the arrows turn, Home fits.
-  import { IconButton } from '$lib/components/ui';
-  import { House, RotateCcw } from '$lib/components/ui/icons';
+  import { IconButton } from '@monolith/design-system';
+  import { House, RotateCcw } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ModelUp } from '$lib/viewers/protocol';
   import { cubeFaces, FACE_UNITS, type FaceId, type Toward } from '$lib/viewers/viewCube';

@@ -2,7 +2,7 @@
   // Where the sign-in on screen is: rows of the
   // card it stands in, in the dialogs and in the account's Sign-in card. Every way on is the user's
   // click.
-  import { Button, Spinner } from '$lib/components/ui';
+  import { Button, Spinner } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { link } from '$lib/stores';
   import type { LinkState, SignInFailure } from '$lib/stores/link.svelte';

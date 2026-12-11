@@ -10,8 +10,8 @@
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { chatMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel } from '$lib/chat/models';
-  import { ConfirmDialog, IconButton } from '$lib/components/ui';
-  import { ArrowUp, Stop } from '$lib/components/ui/icons';
+  import { ConfirmDialog, IconButton } from '@monolith/design-system';
+  import { ArrowUp, Stop } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
   import { chipView, effortMarks } from '$lib/stores/options.svelte';

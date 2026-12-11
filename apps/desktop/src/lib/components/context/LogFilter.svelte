@@ -3,7 +3,7 @@
   // the Log's own head over its lines (`data-over`, ContextView): they run on under it, seen through
   // its frost while scrolled, and end on the line at its foot. 10 px over the chips and 6 under them,
   // as the Files panel's field stands under its head.
-  import { Chips } from '$lib/components/ui';
+  import { Chips } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LogFilter } from './LogPage.svelte';
 

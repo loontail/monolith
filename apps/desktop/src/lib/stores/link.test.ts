@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { notConnected } from '$lib/runtime';
 import type { LinkRun, Runtime, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import type { AccountLook, LinkEnd, PendingLinkView, ProfileView, Result } from '$lib/runtime/types';
-import { AVATAR_COLORS } from '$lib/identity';
+import { AVATAR_COLORS } from '@monolith/design-system/identity';
 import { LinkStore } from './link.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });

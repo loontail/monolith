@@ -23,7 +23,7 @@
     Textarea,
     Window,
     type CloseReason,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowRight,
     Book,
@@ -46,7 +46,7 @@
     Sun,
     Terminal,
     Workflow,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS, PICTURE } from './colors';
   import { LONG } from './long';
   import SetPage from './SetPage.svelte';

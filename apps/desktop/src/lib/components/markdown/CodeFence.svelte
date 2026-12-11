@@ -14,8 +14,8 @@
   // A fenced code block in a message, whole: the language, a copy button, and syntax colours once
   // the fence is complete (a fence that still streams stays plain, and so does one too long to
   // colour). Text and spans only.
-  import { CodeBlock, ContextMenu } from '$lib/components/ui';
-  import { Copy } from '$lib/components/ui/icons';
+  import { CodeBlock, ContextMenu } from '@monolith/design-system';
+  import { Copy } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Run } from '$lib/chat/highlight';
   import { copyText } from '$lib/workspace/external';

@@ -6,7 +6,7 @@
   // numbers and staged, unstaged or discarded from the bar over them; a double click or Enter opens
   // Edit at the line.
   import { untrack } from 'svelte';
-  import { LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { tabDiff } from '$lib/git/open';

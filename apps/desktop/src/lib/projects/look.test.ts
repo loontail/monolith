@@ -3,8 +3,8 @@
 // gives back.
 
 import { describe, expect, it } from 'vitest';
-import { lettersAt } from '$lib/components/ui/glyphs';
-import { paletteColor } from '$lib/identity';
+import { lettersAt } from '@monolith/design-system/glyphs';
+import { paletteColor } from '@monolith/design-system/identity';
 import {
   editorLook,
   lookToStore,

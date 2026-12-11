@@ -13,7 +13,7 @@ import {
   RotateCw,
   Stash,
   Undo2,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import { gitOps } from '$lib/git';
 import type { OpClass, RunningOp } from '$lib/git/ops.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';

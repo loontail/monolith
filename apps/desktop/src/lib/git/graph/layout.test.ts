@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ColumnStore, ColumnWidths } from '$lib/components/ui/columns.svelte';
+import { ColumnStore, ColumnWidths } from '@monolith/design-system/columns.svelte';
 import { brokenLines, looseEnds } from './continuity';
 import { createLayout, HUES, type CellRow, type CommitLike, type Piece } from './layout';
 import {

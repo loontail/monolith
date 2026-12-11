@@ -4,7 +4,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import ViewCube from './ViewCube.svelte';
 
 afterEach(cleanup);

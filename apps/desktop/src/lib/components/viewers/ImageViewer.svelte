@@ -7,10 +7,10 @@
   // core, at most 4096 pixels a side. A new version on disk shows at the same zoom, the one before
   // staying until it is drawn (Chromium's own way with a new address); the first one waits with
   // LoadingState until it is, so a view switched to it keeps what showed until then (Handover).
-  import { IconButton, LoadingState } from '$lib/components/ui';
-  import { Grid2x2, Maximize2, Minus, Plus } from '$lib/components/ui/icons';
+  import { IconButton, LoadingState } from '@monolith/design-system';
+  import { Grid2x2, Maximize2, Minus, Plus } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { fileUrl, pictureUrl } from '$lib/workspace';
   import BarGap from './BarGap.svelte';
   import BarValue from './BarValue.svelte';

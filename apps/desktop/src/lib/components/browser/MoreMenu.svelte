@@ -5,8 +5,8 @@
   // blank tab every row is off. A new tab is the + menu's, the settings are Settings'.
   import { siteOf } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { IconButton, Menu } from '$lib/components/ui';
-  import { Ellipsis } from '$lib/components/ui/icons';
+  import { IconButton, Menu } from '@monolith/design-system';
+  import { Ellipsis } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { capsOf } from '$lib/keys/chord';
   import { isMac } from '$lib/platform';

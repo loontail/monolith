@@ -5,7 +5,7 @@
   // Cancel end it there, and once the CLI ended the focus goes to Close. When it ends with 0 the
   // chat reconnects the server, as part of the same click, and the console closes.
   import { tick } from 'svelte';
-  import { Button, CutText, Dialog, Spinner } from '$lib/components/ui';
+  import { Button, CutText, Dialog, Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TerminalEvent } from '$lib/runtime/types';
   import { ownSetup, sessions } from '$lib/stores';

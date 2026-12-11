@@ -37,9 +37,9 @@
     LoadingState,
     Menu,
     ResizeHandle,
-  } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, RotateCcw, X } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { ChevronDown, ChevronUp, RotateCcw, X } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { gitApi, type GitError } from '$lib/git/api';
   import { split } from '$lib/git/changes';

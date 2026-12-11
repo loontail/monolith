@@ -3,7 +3,7 @@
   // goes to this view only, never recorded or parsed; what is typed is the user's, but for Esc: that
   // key stays the dialog's, which it cancels as Cancel does, so the keyboard always has a way out of
   // the console (every other key, Tab too, is the CLI's).
-  import { Spinner } from '$lib/components/ui';
+  import { Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sizeFor } from '$lib/terminal/theme';
   import { link } from '$lib/stores';

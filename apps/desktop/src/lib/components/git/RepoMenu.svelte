@@ -23,8 +23,8 @@
   // worktrees are made and shown from Filters, the Worktrees panel and the refs' menus. Opening it
   // reads the list again, for what is wrong: nothing of their changes is read for it.
   import type { Snippet } from 'svelte';
-  import { Menu } from '$lib/components/ui';
-  import { BookBookmark, FolderGit2 } from '$lib/components/ui/icons';
+  import { Menu } from '@monolith/design-system';
+  import { BookBookmark, FolderGit2 } from '@monolith/design-system/icons';
   import { openRepoTab } from '$lib/git/tabs';
   import { i18n } from '$lib/i18n/index.svelte';
 

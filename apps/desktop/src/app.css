@@ -6,10 +6,10 @@
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import './styles/tokens.css';
-@import './styles/theme.css';
-@import './styles/scrollbars.css';
-@import './styles/prose.css';
+@import '../../../packages/design-system/src/styles/tokens.css';
+@import '../../../packages/design-system/src/styles/theme.css';
+@import '../../../packages/design-system/src/styles/scrollbars.css';
+@import '../../../packages/design-system/src/styles/prose.css';
 @import './styles/editor.css';
 
 /* Tests name classes that must not exist. */

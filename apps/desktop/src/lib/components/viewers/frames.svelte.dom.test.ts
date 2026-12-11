@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { targetId, type TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import { frames, PAGE_URL } from '$lib/viewers/frames.svelte';
-import { all, cleanup, settle, show } from '../ui/dom';
-import { ALONE_MS, FADE_MS, GRACE_MS } from '../ui/hold.svelte';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
+import { ALONE_MS, FADE_MS, GRACE_MS } from '@monolith/design-system/hold.svelte';
 import FrameHandedOverOf from './fixtures/FrameHandedOver.svelte';
 
 const FrameHandedOver = FrameHandedOverOf as unknown as Component<Record<string, unknown>>;

@@ -3,8 +3,8 @@
   // its history is a parent's up to here (it forked), a summary of it started another chat, or a
   // summary of another chat started this one. Each but the first is one centred line between the
   // rules: the fork's sign, the words, a chat's title as a quiet link cut to fit, the time.
-  import { Button, CutText, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
-  import { GitFork } from '$lib/components/ui/icons';
+  import { Button, CutText, Divider, ErrorState, LoadingState, Pressable } from '@monolith/design-system';
+  import { GitFork } from '@monolith/design-system/icons';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';

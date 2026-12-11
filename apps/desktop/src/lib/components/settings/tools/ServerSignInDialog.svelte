@@ -2,7 +2,7 @@
   // A server's sign-in from Settings, Tools: Claude Code's own
   // `claude mcp login`. The CLI opens the browser and keeps what it gets; Monolith never sees it.
   // "In a console" runs the same sign-in in a console the user drives.
-  import { Button, Dialog, Spinner } from '$lib/components/ui';
+  import { Button, Dialog, Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TerminalEvent } from '$lib/runtime/types';
   import { tools } from '$lib/stores';

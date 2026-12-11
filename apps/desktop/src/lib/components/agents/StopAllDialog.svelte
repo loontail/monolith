@@ -16,7 +16,7 @@
   // "Stop all" asks first: it lists what stops and
   // writes nothing before the click. While the Stops go out the button reads "Stopping…"; when some
   // refuse, one line says how many and why, and the dialog stays. Esc and a click outside cancel.
-  import { Button, CardList, Dialog, ItemRow, type MarkState } from '$lib/components/ui';
+  import { Button, CardList, Dialog, ItemRow, type MarkState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { StopResult } from '$lib/stores/activity.svelte';
 

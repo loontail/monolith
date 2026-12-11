@@ -2,8 +2,8 @@
   // The menu of several commits: what applies to all of them. Squash a run of the branch's own line,
   // pick what HEAD has none of (oldest first), take back what it has all of (newest first), copy
   // their hashes.
-  import { ContextMenu } from '$lib/components/ui';
-  import { Cherry, FoldVertical, Hash, RotateCcw } from '$lib/components/ui/icons';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Cherry, FoldVertical, Hash, RotateCcw } from '@monolith/design-system/icons';
   import { gitDialogs } from '$lib/git';
   import { severalOf } from '$lib/git/picks';
   import type { RepoState } from '$lib/git/repo.svelte';

@@ -29,14 +29,14 @@
     Pressable,
     SearchField,
     Spinner,
-  } from '$lib/components/ui';
-  import { EyeOff, Focus } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { EyeOff, Focus } from '@monolith/design-system/icons';
   import { heldOf, refGroups, type RefGroup } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusedIn } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { INSET, ROW, ROW_GAP } from '$lib/sizes';
-  import { cn } from '$lib/utils';
+  import { INSET, ROW, ROW_GAP } from '@monolith/design-system/sizes';
+  import { cn } from '@monolith/design-system/utils';
   import { GROUP_ICONS } from './RefRow.svelte';
   import RefsCreate from './RefsCreate.svelte';
   import RefsFocus from './RefsFocus.svelte';

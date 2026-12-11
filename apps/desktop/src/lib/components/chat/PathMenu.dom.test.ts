@@ -3,7 +3,7 @@
 // not offer it.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { app, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';

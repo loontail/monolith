@@ -15,10 +15,10 @@
   // head of tools too, its own head at the island's top, and closed it gives the head and the graph
   // back as they were (GraphView keeps where its rows were).
   import { tick, untrack } from 'svelte';
-  import { Island, LoadingState, Steady } from '$lib/components/ui';
+  import { Island, LoadingState, Steady } from '@monolith/design-system';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { dayOf } from '$lib/days';
+  import { dayOf } from '@monolith/design-system/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { headCommit, paneOf } from '$lib/git/pane';
@@ -41,7 +41,7 @@
   import { BRANCHES_CHORD, FILTERS_CHORD, pressed } from './toolbar';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keysMoveFocus } from '$lib/keys/modality';
-  import { islands } from '$lib/layout/island.svelte';
+  import { islands } from '@monolith/design-system/islands';
   import { layout } from '$lib/stores';
   import { GIT_GRAPH_LEAST } from '$lib/stores/layout.svelte';
 

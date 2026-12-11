@@ -6,7 +6,7 @@
 
 import type { Attachment } from 'svelte/attachments';
 import { SvelteSet } from 'svelte/reactivity';
-import { ISLAND_GAP } from '$lib/layout/island.svelte';
+import { ISLAND_GAP } from '@monolith/design-system/islands';
 
 /** What is marked, as it is on the page: the stack looks again when one comes or goes. */
 const marked = new SvelteSet<HTMLElement>();

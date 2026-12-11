@@ -1,8 +1,14 @@
 <script lang="ts">
   // What was asked and how it was answered: questions with their answers, a plan (which opens its own
   // version of the plan document), a server's form, or what nobody answered.
-  import { CardList, Pressable, Spinner } from '$lib/components/ui';
-  import { Check, ChevronRight, CircleQuestionMark, ClipboardList, Plug } from '$lib/components/ui/icons';
+  import { CardList, Pressable, Spinner } from '@monolith/design-system';
+  import {
+    Check,
+    ChevronRight,
+    CircleQuestionMark,
+    ClipboardList,
+    Plug,
+  } from '@monolith/design-system/icons';
   import type { CardRecord } from '$lib/chat/records';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout, sessions } from '$lib/stores';

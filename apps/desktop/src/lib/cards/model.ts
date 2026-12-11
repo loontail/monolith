@@ -7,7 +7,7 @@
 import { workflowPlan } from '$lib/activity/workflow';
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import { valueHasHidden } from './visibleText';
+import { valueHasHidden } from '@monolith/design-system/visibleText';
 import type {
   InteractionAnswer,
   InteractionKind,

@@ -10,7 +10,7 @@ import type { SearchEvent_Serialize } from '$lib/ipc/bindings';
 import { useWorkspace, workspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { NO_MARKS } from '$lib/workspace/treeMarks';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import FilesPanelOf from './FilesPanel.svelte';
 import ResultListOf from './ResultList.svelte';
 

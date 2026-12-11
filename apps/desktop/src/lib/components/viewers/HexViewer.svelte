@@ -5,10 +5,10 @@
   // byte. View only; executables and unknown binaries open here, never with their app. A new version
   // on disk is read again at the same place.
   import { untrack } from 'svelte';
-  import { Bar, Button, IconButton, Input, IslandSide } from '$lib/components/ui';
-  import { PanelRight } from '$lib/components/ui/icons';
+  import { Bar, Button, IconButton, Input, IslandSide } from '@monolith/design-system';
+  import { PanelRight } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
   import { paneSide } from '../shell/PaneEdge.svelte';

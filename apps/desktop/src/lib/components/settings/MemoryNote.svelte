@@ -1,6 +1,6 @@
 <script lang="ts">
   // The settings do not outlive this run, and why can be read in the logs.
-  import { Button, CardList, SettingRow } from '$lib/components/ui';
+  import { Button, CardList, SettingRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { openLogs } from './calls';
 

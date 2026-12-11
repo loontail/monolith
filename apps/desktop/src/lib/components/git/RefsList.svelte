@@ -15,9 +15,9 @@
   // goes back where it came from (`onback`).
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { ContextMenu, CutText, ErrorState, LoadingState, Menu, Pressable } from '$lib/components/ui';
-  import { Search } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { ContextMenu, CutText, ErrorState, LoadingState, Menu, Pressable } from '@monolith/design-system';
+  import { Search } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
@@ -35,7 +35,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { keysMoveFocus } from '$lib/keys/modality';
   import { app, layout } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';

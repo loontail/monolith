@@ -3,8 +3,8 @@
   // hairline and Cancel; when it is saved, where it went and the way to it; when it was not, that. The
   // file's name is the page's word. It shows in whichever browser tab is on screen.
   import { downloadShare, sizeDone, sizeText, type DownloadInfo } from '$lib/browser/model';
-  import { Button, QuestionStrip, Strip } from '$lib/components/ui';
-  import { ArrowDownToLine, Check, CircleX } from '$lib/components/ui/icons';
+  import { Button, QuestionStrip, Strip } from '@monolith/design-system';
+  import { ArrowDownToLine, Check, CircleX } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
 

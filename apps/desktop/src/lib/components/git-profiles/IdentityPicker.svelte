@@ -4,7 +4,7 @@
   // A pick is written into the repository's own settings by the core; it shows at once and goes
   // back when it could not be written. Without a repository (`value`: Clone) it only
   // picks a profile for what is made, and a profile made from its menu is picked.
-  import { Button, CutText, Menu } from '$lib/components/ui';
+  import { Button, CutText, Menu } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import { chipFace, drifted, menuRows, type ChipFace, type MenuRow } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';

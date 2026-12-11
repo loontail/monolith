@@ -4,8 +4,8 @@
   // shows the page (the home where it was scrolled, another at its top); the focus comes back to this
   // step, or, on the way home, to the home's row that showed a thing of Loaded. Esc here, as anywhere
   // on a page, goes home.
-  import { Crumb, Menu, type IconComponent } from '$lib/components/ui';
-  import { Gauge, Info, Package, ScrollText } from '$lib/components/ui/icons';
+  import { Crumb, Menu, type IconComponent } from '@monolith/design-system';
+  import { Gauge, Info, Package, ScrollText } from '@monolith/design-system/icons';
   import { CONTEXT_PAGES, type ContextPage } from '$lib/context/pages';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';

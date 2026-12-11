@@ -4,7 +4,7 @@
 // cannot be attached.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $ as one, all, cleanup, press, settle, show } from '$lib/components/ui/dom';
+import { $ as one, all, cleanup, press, settle, show } from '@monolith/design-system/dom';
 import type { DraftAttachment } from '$lib/chat/composer';
 import PromptBox from './PromptBox.svelte';
 

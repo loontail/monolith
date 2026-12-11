@@ -11,7 +11,7 @@
 // - What the user typed lives in the form only and is gone once it was handed over (an Edit's failed
 //   add keeps it, so that Save can try the add again).
 
-import { clicked, type Gate, type UserEvent } from '$lib/gate.svelte';
+import { clicked, type Gate, type UserEvent } from '@monolith/design-system/gate';
 import type { CommandError, ProfileId, ProjectId, Result, ShownFile } from '$lib/runtime/types';
 import { OFFICIAL_SOURCE, searchCatalog } from './catalog';
 import { cliScope, rowProject } from './model';

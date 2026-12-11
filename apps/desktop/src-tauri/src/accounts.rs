@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(next_color(&["#2f6fd0".into(), "#123456".into()]), "#8457c9");
         let all: Vec<String> = COLORS.iter().map(|c| c.to_string()).collect();
         assert_eq!(next_color(&all), COLORS[0]);
-        let ui = include_str!("../../src/lib/identity.ts");
+        let ui = include_str!("../../../../packages/design-system/src/base/identity.ts");
         let list = ui.split("AVATAR_COLORS").nth(1).and_then(|t| t.split("];").next()).unwrap();
         let listed: Vec<&str> = list.split('\'').filter(|t| t.starts_with('#')).collect();
         assert_eq!(listed, COLORS, "the design system's list");
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn the_signs_are_the_ones_the_ui_draws() {
-        let ui = include_str!("../../src/lib/identity.ts");
+        let ui = include_str!("../../../../packages/design-system/src/base/identity.ts");
         let groups =
             ui.split("export const GLYPH_GROUPS = [").nth(1).and_then(|t| t.split("] as const;").next()).unwrap();
         let mut listed = vec!["initial"];
@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn the_palette_is_the_one_the_ui_draws() {
-        let ui = include_str!("../../src/lib/identity.ts");
+        let ui = include_str!("../../../../packages/design-system/src/base/identity.ts");
         let list = ui.split("export const IDENTITY_COLORS").nth(1).and_then(|t| t.split("];").next()).unwrap();
         let listed: Vec<&str> = list.split('\'').filter(|t| t.starts_with('#')).collect();
         assert_eq!(listed, mark::COLORS);

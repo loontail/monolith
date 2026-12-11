@@ -11,7 +11,7 @@
   import { onMount } from 'svelte';
   import type { CommandNode } from '$lib/agents/model';
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, CopyButton, CutText, Spinner } from '$lib/components/ui';
+  import { Button, CopyButton, CutText, Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

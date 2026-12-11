@@ -15,15 +15,15 @@
   // its message git's; "Commit, merge and push" where the button pushes), Continue of a rebase, a
   // pick or a revert (the message git's own). Where the project has several repositories, what it
   // commits into names the repository too.
-  import { Button, CardList, Keys, Menu, SplitButton, Textarea } from '$lib/components/ui';
+  import { Button, CardList, Keys, Menu, SplitButton, Textarea } from '@monolith/design-system';
   import {
     ArrowUpFromLine,
     GitCommitHorizontal,
     GitMerge,
     PenLine,
     ShieldOff,
-  } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';

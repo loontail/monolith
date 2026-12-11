@@ -17,8 +17,8 @@
     LoadingState,
     Overdue,
     ruledGround,
-  } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
   import { errorOf } from '$lib/git/errors';
   import { createLayout, type CellRow, type Layout } from '$lib/git/graph/layout';

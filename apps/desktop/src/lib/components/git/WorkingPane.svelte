@@ -18,7 +18,7 @@
     ResizeHandle,
     scrollEdge,
     StickyFoot,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowLeft,
     ArrowRight,
@@ -28,7 +28,7 @@
     Pencil,
     Plus,
     TriangleAlert,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
   import { listRoom, shareOf } from '$lib/git/listRoom';

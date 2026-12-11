@@ -778,7 +778,7 @@ fn the_profiles_wire_is_the_documented_one() {
 /// The colours are the design system's rings, in its order.
 #[test]
 fn the_colours_are_the_ring_colours() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/identity.ts");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/design-system/src/base/identity.ts");
     let source = std::fs::read_to_string(path).unwrap();
     let list = source.split("RING_COLORS: readonly string[] = [").nth(1).unwrap().split("];").next().unwrap();
     let colors: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();

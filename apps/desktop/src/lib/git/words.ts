@@ -1,8 +1,8 @@
 // What the core's codes are in words: failures with their
 // one action, what runs, what Undo takes back, what a tool will do and why it cannot.
 
-import type { FileStatus, RefPillProps } from '$lib/components/ui';
-import { visibleText } from '$lib/cards/visibleText';
+import type { FileStatus, RefPillProps } from '@monolith/design-system';
+import { visibleText } from '@monolith/design-system/visibleText';
 import { gitProfiles } from '$lib/git-profiles';
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type {

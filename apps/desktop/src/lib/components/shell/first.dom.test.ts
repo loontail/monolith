@@ -2,7 +2,7 @@
 // each missing thing, a check for what came, the composer's focus when nothing is missing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { useRuntime, type Runtime } from '$lib/runtime';
 import type { CliInfo, ProfileView } from '$lib/runtime/types';
 import { accounts, app, cli, links, projects, ui, win } from '$lib/stores';

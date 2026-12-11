@@ -3,7 +3,7 @@
 
 import { patchRows, type Hunk } from '$lib/chat/cards';
 import type { DiffRow, DiffLine as TextLine } from '$lib/cards/diff';
-import type { DiffLine } from '$lib/components/ui';
+import type { DiffLine } from '@monolith/design-system';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 
 /** A patch; between its parts stands where the next one starts. */

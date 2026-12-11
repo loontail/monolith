@@ -3,8 +3,8 @@
   // of its code, and for an AI vendor's site the way to the system browser, through the link dialog.
   import { errorKey } from '$lib/browser/model';
   import type { Page, PageError } from '$lib/browser/store.svelte';
-  import { Button, Strip } from '$lib/components/ui';
-  import { Ban } from '$lib/components/ui/icons';
+  import { Button, Strip } from '@monolith/design-system';
+  import { Ban } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, links } from '$lib/stores';
 

@@ -3,7 +3,7 @@
 // Only forms whose meaning the words keep are read; every other rule is shown as it is written, and the
 // tooltip has that in any case. Hidden characters and line breaks show as tokens.
 
-import { visibleLine } from '$lib/cards/visibleText';
+import { visibleLine } from '@monolith/design-system/visibleText';
 
 /** Tools whose rules name files. */
 const FILES = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'Glob', 'Grep']);

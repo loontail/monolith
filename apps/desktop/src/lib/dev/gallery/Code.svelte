@@ -11,8 +11,8 @@
     ResizeHandle,
     Tabs,
     type DiffLine,
-  } from '$lib/components/ui';
-  import { Ellipsis, X } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Ellipsis, X } from '@monolith/design-system/icons';
 
   let tab = $state('loaded');
   let mode = $state('diff');

@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
-import { cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
+import { cleanup, click, settle, show, trusted } from '@monolith/design-system/dom';
 import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result, SessionEvent } from '$lib/runtime/types';

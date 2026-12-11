@@ -4,7 +4,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { all, $, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { git, gitDialogs } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
 import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList, repoView } from '$lib/git/fake';

@@ -16,7 +16,7 @@
 //
 // Calls are made one at a time and only the last wanted place is sent.
 
-import { overlays, type Overlay } from '$lib/overlays.svelte';
+import { overlays, type Overlay } from '@monolith/design-system/overlays';
 import { paneRect, touches, type Rect } from './model';
 import { browserPort, type PaneHole } from './port';
 

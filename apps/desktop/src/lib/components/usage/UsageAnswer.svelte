@@ -6,9 +6,9 @@
   import { formatCost } from '$lib/chat/format';
   import { formatWhen } from '$lib/chat/usage';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { CutText, Tip } from '$lib/components/ui';
+  import { CutText, Tip } from '@monolith/design-system';
   import { shortTokens } from '$lib/usage/tokens';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let { report }: { report: AnswerReport } = $props();
   const t = i18n.t;

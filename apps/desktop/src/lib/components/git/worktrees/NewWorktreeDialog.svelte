@@ -17,9 +17,9 @@
     Segmented,
     Select,
     Tip,
-  } from '$lib/components/ui';
-  import { Folder, GitBranch } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Folder, GitBranch } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { problemText } from '$lib/components/worktrees/text';
   import { git } from '$lib/git';
   import { dashed, validName } from '$lib/git/names';

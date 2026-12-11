@@ -16,14 +16,14 @@
     SearchField,
     Spinner,
     Tag,
-  } from '$lib/components/ui';
-  import { Building2, Check, Lock, RotateCw } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Building2, Check, Lock, RotateCw } from '@monolith/design-system/icons';
   import { shortAge } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { Listed, Source } from '$lib/git/addRemote';
   import type { AddRemote } from '$lib/git/addRemote.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import SourceMenu from './SourceMenu.svelte';
 
   interface Props {

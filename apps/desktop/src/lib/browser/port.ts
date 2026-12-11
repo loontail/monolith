@@ -5,7 +5,7 @@
 // The UI talks to these calls and the engine's capability flags only: nothing here names the
 // engine. Every call that answers a page or changes a choice is made from a click.
 
-import type { MarkSign } from '$lib/identity';
+import type { MarkSign } from '@monolith/design-system/identity';
 import { commands, events } from '$lib/ipc/bindings';
 import type {
   Answer,

@@ -7,11 +7,11 @@
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
-  import { CutText, ResizeHandle } from '$lib/components/ui';
+  import { CutText, ResizeHandle } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
-  import { onLook } from '$lib/theme.svelte';
+  import { onLook } from '@monolith/design-system/theme';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';

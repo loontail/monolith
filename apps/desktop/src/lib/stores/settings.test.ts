@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { SettingKey, Value } from '$lib/ipc/client';
-import { DEFAULT_THEME } from '$lib/theme.svelte';
+import { DEFAULT_THEME } from '@monolith/design-system/theme';
 import { readSetting, settingDefault, SettingsStore, type SettingsApi } from './settings.svelte';
 
 function core(stored: Partial<Record<SettingKey, Value>> = {}) {

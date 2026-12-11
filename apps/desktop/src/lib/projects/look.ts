@@ -4,8 +4,14 @@
 // those of every mark, lib/identity.ts); without that the letters come from the project's name and
 // the colour from its folder, so a project looks the same on every start. Pure.
 
-import { emojiShaped } from '$lib/emoji';
-import { glyphOf, identityTone, paletteColor, type MarkGlyph, type MarkLook } from '$lib/identity';
+import { emojiShaped } from '@monolith/design-system/emoji';
+import {
+  glyphOf,
+  identityTone,
+  paletteColor,
+  type MarkGlyph,
+  type MarkLook,
+} from '@monolith/design-system/identity';
 import type { ProjectItem } from '$lib/ipc/client';
 
 /** The colours a folder gives a project, by a hash of its path (all of the palette). */

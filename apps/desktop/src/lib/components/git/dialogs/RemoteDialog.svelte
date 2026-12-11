@@ -1,8 +1,8 @@
 <script lang="ts">
   // The address of a remote that is there. A new one is Add a remote's (add-remote/). Save waits for
   // another address than the one it has; what is wrong with one is said under the field.
-  import { Button, Dialog } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { addressProblem } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

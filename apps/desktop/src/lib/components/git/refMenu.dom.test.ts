@@ -10,7 +10,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import CommitBoxOf from './fixtures/CommitMenuBox.svelte';
 import TipBoxOf from './fixtures/TipMenuBox.svelte';
 import RefsOf from './RefsList.svelte';

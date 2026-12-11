@@ -2,11 +2,11 @@
   // What a Workflow call would run: its name and description, its
   // planned phases as rows, where it comes from (a saved name, a file), and the script and input on a
   // click. Only what the call's input says; the card's buttons answer it.
-  import { CardList, CodeBlock, MonoText, Pressable } from '$lib/components/ui';
-  import { ChevronRight } from '$lib/components/ui/icons';
+  import { CardList, CodeBlock, MonoText, Pressable } from '@monolith/design-system';
+  import { ChevronRight } from '@monolith/design-system/icons';
   import type { WorkflowPlan } from '$lib/activity/workflow';
   import { prettyJson } from '$lib/cards/model';
-  import { visibleRuns, visibleText } from '$lib/cards/visibleText';
+  import { visibleRuns, visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Value } from '$lib/ipc/client';
   import VisibleText from './VisibleText.svelte';

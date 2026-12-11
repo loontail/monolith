@@ -9,7 +9,7 @@
   // chat's CLI for anything. Another chat leaves the panel of the one that shows until its events
   // are read, as the chat's column does.
   import { tick, untrack } from 'svelte';
-  import { EmptyState, LoadingState, PanelBody, scrollEdge, Steady } from '$lib/components/ui';
+  import { EmptyState, LoadingState, PanelBody, scrollEdge, Steady } from '@monolith/design-system';
   import { trackContextReads } from '$lib/context/reads.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout, sessions } from '$lib/stores';

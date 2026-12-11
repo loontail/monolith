@@ -5,7 +5,7 @@
   // off, saying why; what decides it is known when the menu opens, so no row changes under the
   // pointer. Filtering by its author or day is Find's (its Filters).
   import { untrack } from 'svelte';
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import {
     Copy,
     ExternalLink,
@@ -14,8 +14,8 @@
     Hash,
     Link2,
     Tag,
-  } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { commitFacts } from '$lib/git/menuFacts';
   import { openWorktree } from '$lib/git/open';

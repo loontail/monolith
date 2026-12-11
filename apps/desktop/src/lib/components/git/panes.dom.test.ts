@@ -11,7 +11,7 @@ import { git } from '$lib/git';
 import { change } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { layout } from '$lib/stores';
-import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import MenuOf from './BranchMenu.svelte';
 import FilesOf from './FileList.svelte';
 import ColumnOf from './CommitColumn.svelte';

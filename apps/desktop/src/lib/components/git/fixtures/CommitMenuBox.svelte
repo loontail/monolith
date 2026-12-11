@@ -1,6 +1,6 @@
 <script lang="ts">
   // Test-only: the menu of a commit of the graph, on a right click on the box.
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import type { RepoState } from '$lib/git/repo.svelte';
   import CommitMenu from '../CommitMenu.svelte';
 

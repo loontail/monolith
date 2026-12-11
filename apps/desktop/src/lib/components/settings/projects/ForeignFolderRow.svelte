@@ -4,8 +4,8 @@
   // after which Monolith's git refuses the folder again, so the page's other cards read what git
   // still reads. Nothing shows while there is none.
   import { untrack } from 'svelte';
-  import { Button, SettingRow } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, SettingRow } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A plugin's Update: exactly what it runs, then the run; a command its
   // marketplace declares is shown and runs only after its own click.
-  import { Button, CardList, Dialog, LoadingState } from '$lib/components/ui';
+  import { Button, CardList, Dialog, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { tools } from '$lib/stores';
   import { failureText } from '$lib/tools/errors';

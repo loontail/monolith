@@ -8,7 +8,7 @@
   // moves the lanes and not the rows; any other is the rows' own, so a trackpad's swipe down never
   // stalls on the little it goes sideways.
   import { gestureOf, type Gesture } from '$lib/git/graph/gesture';
-  import { scrollsForUser } from '$lib/scrollbars';
+  import { scrollsForUser } from '@monolith/design-system/scrollbars';
 
   interface Props {
     /** Where the Graph column begins, and its width, px. */

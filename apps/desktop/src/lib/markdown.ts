@@ -10,7 +10,7 @@
 // drawn by KaTeX in a lazy chunk ($lib/katex), or shown as their source when it refuses.
 
 import { Marked, type Token, type TokenizerExtension, type Tokens } from 'marked';
-import { token } from '$lib/cards/visibleText';
+import { token } from '@monolith/design-system/visibleText';
 import { namedReference } from './entities';
 
 export type Inline =

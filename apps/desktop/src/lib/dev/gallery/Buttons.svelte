@@ -18,7 +18,7 @@
     TabClose,
     type ButtonProps,
     type IconButtonProps,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowLeft,
     ArrowUp,
@@ -37,7 +37,7 @@
     Trash2,
     User,
     X,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS } from './colors';
   import Row from './Row.svelte';
 

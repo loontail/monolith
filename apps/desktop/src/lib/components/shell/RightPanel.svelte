@@ -22,13 +22,13 @@
   // pane's button, beside Git to the graph's rows; F6 there goes round Git's parts as in the tab.
   import { onMount, untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
-  import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
+  import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
-  import { ISLAND_GAP } from '$lib/layout/island.svelte';
-  import { easeAway, panelOutMs } from '$lib/motion';
+  import { ISLAND_GAP } from '@monolith/design-system/islands';
+  import { easeAway, panelOutMs } from '@monolith/design-system/motion';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { panelMoved } from '../chat/columnGlide';
   import { cycleGit } from '../git/cycle';
   import { focusPanelButton, panelContext } from './panel';

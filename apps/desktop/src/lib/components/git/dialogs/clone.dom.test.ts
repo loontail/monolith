@@ -7,7 +7,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { gitOps } from '$lib/git';
 import { gitProfiles } from '$lib/git-profiles';
 import { app } from '$lib/stores';
-import { $, all, cleanup, click, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import CloneDialog from './CloneDialog.svelte';
 
 const chip = () => $('[data-clone-profile] [data-identity-picker]');

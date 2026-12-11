@@ -21,10 +21,10 @@
     RefPill,
     scrollEdge,
     Tip,
-  } from '$lib/components/ui';
-  import { Branch, Cloud, GitCommitVertical, GitMerge, Hash } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, Cloud, GitCommitVertical, GitMerge, Hash } from '@monolith/design-system/icons';
   import { fullTime, longAge, mediumTime } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { Author, Tip as RefTip } from '$lib/git/api';
   import { branchesOf, branchHere, branchName, mergeNames, type MergeNames } from '$lib/git/merge';
   import { minute } from '$lib/git/minute.svelte';

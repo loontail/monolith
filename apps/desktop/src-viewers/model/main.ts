@@ -8,8 +8,8 @@
 // The names of textures and files that were not used show here, as text; the parent gets
 // their number only.
 
-import '../../src/styles/tokens.css';
-import '../../src/styles/scrollbars.css';
+import '../../../../packages/design-system/src/styles/tokens.css';
+import '../../../../packages/design-system/src/styles/scrollbars.css';
 import './style.css';
 import {
   followScrollbars,

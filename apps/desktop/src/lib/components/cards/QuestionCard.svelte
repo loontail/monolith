@@ -14,7 +14,7 @@
     Radio,
     RadioGroup,
     StepDots,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { answerFor, optionGroups } from '$lib/cards/model';
   import {
     answerValues,
@@ -29,7 +29,7 @@
     type Question,
     type QuestionDraft,
   } from '$lib/cards/question';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, sessions } from '$lib/stores';
   import type { CardProps } from './frame';

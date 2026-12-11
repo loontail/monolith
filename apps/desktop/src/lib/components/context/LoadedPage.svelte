@@ -17,8 +17,8 @@
     Spinner,
     StateMark,
     Tip,
-  } from '$lib/components/ui';
-  import { Bot } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Bot } from '@monolith/design-system/icons';
   import { baseName } from '$lib/context/format';
   import { groupMark, problemText, type Row } from '$lib/context/model';
   import type { ContextReads } from '$lib/context/reads';

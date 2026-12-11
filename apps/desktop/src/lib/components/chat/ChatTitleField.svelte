@@ -5,7 +5,7 @@
   // are the field's: the list around it does not move on them. An empty or unchanged title saves
   // nothing.
   import { untrack } from 'svelte';
-  import { InlineInput } from '$lib/components/ui';
+  import { InlineInput } from '@monolith/design-system';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionId } from '$lib/runtime/types';

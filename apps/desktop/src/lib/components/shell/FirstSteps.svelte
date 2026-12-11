@@ -5,8 +5,8 @@
   // the focus is in the composer. The program is looked for again whenever the window gets the focus.
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { Button, CardList, ItemRow, type IconComponent } from '$lib/components/ui';
-  import { Check, Folder, Sparkle, SquareTerminal } from '$lib/components/ui/icons';
+  import { Button, CardList, ItemRow, type IconComponent } from '@monolith/design-system';
+  import { Check, Folder, Sparkle, SquareTerminal } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { accounts, app, cli, link, linkAccount, links, projects, win } from '$lib/stores';

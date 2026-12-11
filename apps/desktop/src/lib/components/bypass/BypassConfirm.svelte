@@ -9,10 +9,10 @@
   // starts starts with the opt-in. A refusal (policy, a removed worktree) stays in the panel, with the
   // runtime's reason.
   import { untrack } from 'svelte';
-  import { Button, Popover } from '$lib/components/ui';
-  import { ShieldOff } from '$lib/components/ui/icons';
-  import { Gate, READ_MS } from '$lib/gate.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { Button, Popover } from '@monolith/design-system';
+  import { ShieldOff } from '@monolith/design-system/icons';
+  import { Gate, READ_MS } from '@monolith/design-system/gate';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { SessionId } from '$lib/runtime/types';

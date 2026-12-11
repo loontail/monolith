@@ -2,7 +2,7 @@
   // Delete… of an archived chat: the chat, its history and its
   // attachments leave Monolith on the click of Delete; its process and terminal end first. The CLI
   // keeps its own copy until its cleanup removes it. A failure stays in the dialog.
-  import { ConfirmDialog } from '$lib/components/ui';
+  import { ConfirmDialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions } from '$lib/stores';
   import { focusAfterLeaving } from '../focus';

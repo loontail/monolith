@@ -2,15 +2,15 @@
   // What a file is, under its name: where it lies, and what can be done with its place (its path to
   // copy, Explorer, a reload). A preview adds what its viewer knows of the file; the facts of a text
   // are the status line's under it.
-  import { CardList, CutText, KeyValueRow, Popover, Pressable } from '$lib/components/ui';
-  import { Copy, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
+  import { CardList, CutText, KeyValueRow, Popover, Pressable } from '@monolith/design-system';
+  import { Copy, FileTypeIcon, FolderOpen, RotateCw } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainPlace } from '$lib/layout/title';
   import { copyText, reveal, revealLabel } from '$lib/workspace/external';
   import { chosenEncoding, kindText, relativeOf } from '$lib/workspace/fileFacts';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { reopenDoc } from '$lib/workspace/files';
   import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';

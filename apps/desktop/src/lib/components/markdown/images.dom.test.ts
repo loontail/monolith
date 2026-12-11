@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, cleanup, settle, show } from '../ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import ImagesOf from './fixtures/Images.svelte';
 import type { MarkdownImage, MarkdownImages } from './images';
 

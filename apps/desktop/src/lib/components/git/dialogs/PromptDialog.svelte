@@ -2,8 +2,8 @@
   // What SSH asks for an operation the user started: an SSH key's
   // passphrase or a security key's PIN, or whether to trust a host it does not know. The answer goes to
   // SSH and nowhere else; Cancel is "no".
-  import { Button, Dialog, Field, Input, MonoText } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog, Field, Input, MonoText } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitOps } from '$lib/git';
   import type { Prompt } from '$lib/git/ops.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

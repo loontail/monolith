@@ -3,9 +3,9 @@
   // the focus to the text it opened. In a card; or, with `from`, as the message an agent was given,
   // who gave it over its text ("Task from this chat").
   import { tick, type Snippet } from 'svelte';
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let { text, from }: { text: string; from?: Snippet } = $props();
   const t = i18n.t;

@@ -5,8 +5,8 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { type Extension, Prec, RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { highlightTree, tags } from '@lezer/highlight';
-import { sideScroll } from '$lib/components/ui/scrollEdge';
-import { lookNow } from '$lib/theme.svelte';
+import { sideScroll } from '@monolith/design-system/scrollEdge';
+import { lookNow } from '@monolith/design-system/theme';
 
 /**
  * The grammars' tags as the roles of code (lib/palette.ts `SYNTAX_ROLES`). A tag takes the role of

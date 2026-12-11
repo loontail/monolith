@@ -4,9 +4,9 @@
   // with Undo. Its tooltip is the rule as written and its file, a line each: a line break of the rule's
   // own shows as a token.
   import { tick } from 'svelte';
-  import { Button, IconButton, SettingRow, Tip } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
-  import { visibleLine } from '$lib/cards/visibleText';
+  import { Button, IconButton, SettingRow, Tip } from '@monolith/design-system';
+  import { X } from '@monolith/design-system/icons';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { describeRule } from '$lib/permissions/describe';
   import type { RuleItem } from '$lib/permissions/model';

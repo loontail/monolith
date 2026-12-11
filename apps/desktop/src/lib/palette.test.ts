@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HUES } from './git/graph/layout';
 import { FRAME_LIGHT, frameGlow } from './frame';
-import { AVATAR_COLORS, IDENTITY_COLORS } from './identity';
+import { AVATAR_COLORS, IDENTITY_COLORS } from '@monolith/design-system/identity';
 import {
   ANSI,
   codeMetrics,
@@ -26,14 +26,14 @@ import {
   TOKENS,
   type Rgb,
   type Tokens,
-} from './palette';
+} from '@monolith/design-system/palette';
 import { terminalTheme, xtermColor } from './terminal/theme';
-import { DRAWN_THEMES, type TextSize, type Theme } from './theme.svelte';
+import { DRAWN_THEMES, type TextSize, type Theme } from '@monolith/design-system/theme';
 
-const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(
-  /\/\*[\s\S]*?\*\//g,
-  '',
-);
+const css = readFileSync(
+  new URL('../../../../packages/design-system/src/styles/tokens.css', import.meta.url),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The custom properties of every block whose selector list holds `selector`, outside media queries. */
 function block(selector: string, from = css.slice(0, css.indexOf('@media'))): Record<string, string> {
@@ -168,7 +168,10 @@ describe('the copy of the tokens', () => {
   });
 
   it('has a token and a class for every role of code, and nothing else of code', () => {
-    const prose = readFileSync(new URL('../styles/prose.css', import.meta.url), 'utf8');
+    const prose = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/prose.css', import.meta.url),
+      'utf8',
+    );
     for (const role of SYNTAX_ROLES)
       expect(prose, role).toMatch(new RegExp(String.raw`\.syn-${role} \{\s+color: var\(--syn-${role}\);`));
     for (const theme of DRAWN_THEMES)
@@ -305,7 +308,10 @@ describe('contrast', () => {
   });
 
   it('a link is underlined at rest, under the pointer, under the keys and under forced colours', () => {
-    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     const link = /@utility link \{([\s\S]*?)\n\}/.exec(sheet)?.[1] ?? '';
     // At rest, before any state of it: the line is drawn, in the link's colour, softer.
     const rest = link.slice(0, link.indexOf('&'));
@@ -502,7 +508,10 @@ describe('contrast', () => {
   });
 
   it('marks are seen: their fill, or the inner edge a dot draws, has 3:1', () => {
-    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     for (const name of ['attention', 'ok'])
       expect(sheet).toMatch(
         new RegExp(
@@ -548,7 +557,10 @@ describe('contrast', () => {
         `an off switch's thumb (${theme})`,
       ).toBeGreaterThanOrEqual(4.5);
     }
-    const sheet = readFileSync(new URL('./components/ui/switch.ts', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/switch.ts', import.meta.url),
+      'utf8',
+    );
     expect(sheet).toMatch(/: 'border-edge bg-control glass-well'/);
     expect(sheet).toMatch(/: 'bg-muted /);
   });
@@ -670,7 +682,10 @@ describe('contrast', () => {
     // The plate's edge is drawn with its ring, in the island and pressed alike; on the frame, where
     // its tone tells it, the rim's.
     expect(DERIVED['chosen-edge']).toMatch(/inset 0 0 0 1px var\(--chosen-ring\)/u);
-    const css = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const css = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     expect(css).toMatch(/\[data-on-frame\] \{[^}]*--chosen-ring: var\(--rim\);/u);
   });
 
@@ -756,7 +771,10 @@ describe('contrast', () => {
   });
 
   it('a disabled button has no edge of its own, only its ground', () => {
-    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     expect(sheet).toMatch(
       /@utility disabled-fill \{\s+background-color: var\(--fill-disabled\);\s+border-color: transparent;\s+\}/,
     );
@@ -1044,7 +1062,10 @@ describe('the drawn frame', () => {
   // to their frame's, a step lighter (theme.css); the tones of the text are their own there too, and
   // a row says in the secondary there what it says faint at rest.
   it('keeps the words of an island 7:1 and its quietest 4.5:1 on its worst spot, for every project’s colour', () => {
-    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     const lifted =
       /:root\[data-glass\] \[data-island\] :is\(\.row-chosen, \.band-chosen\) \{([^}]*)\}/u.exec(
         sheet,
@@ -1174,7 +1195,10 @@ describe('the drawn frame', () => {
   // state's own hue.
   it('keeps a state’s words 4.5:1 on its worst spot, at rest and under the pointer, for every glow', () => {
     const STATES = ['ok', 'error', 'info'] as const;
-    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+      'utf8',
+    );
     const onFrame = /:root\[data-glass\] \[data-on-frame\] \{([^}]*)\}/u.exec(sheet)?.[1] ?? '';
     for (const state of STATES) expect(onFrame).toContain(`--${state}-text: var(--${state}-text-frame);`);
     for (const theme of DRAWN_THEMES) {

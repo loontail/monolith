@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installDevMocks } from '$lib/dev/mocks';
 import { accounts, settingsAccount, tools, ui } from '$lib/stores';
 import { toolsPort, useToolsPort, type ToolsPort, type ToolsView } from '$lib/tools/port';
-import { $, all, cleanup, settle, show, trusted } from '../../ui/dom';
+import { $, all, cleanup, settle, show, trusted } from '@monolith/design-system/dom';
 import ToolsPage from './ToolsPage.svelte';
 
 let mock: ToolsPort;

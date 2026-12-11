@@ -3,13 +3,13 @@
 // only a single click of the user's, once it was on screen for 700 ms, starts it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { READ_MS } from '$lib/gate.svelte';
+import { READ_MS } from '@monolith/design-system/gate';
 import type { TabRef } from '$lib/layout/strip';
 import { activeLsp } from '$lib/workspace/lsp/active.svelte';
 import type { FolderState, LspClients } from '$lib/workspace/lsp/clients.svelte';
 import type { LaunchPreview } from '$lib/workspace/lsp/port';
 import type { FileDoc } from '$lib/workspace/store.svelte';
-import { $, all, cleanup, click, settle, show, trusted } from '../ui/dom';
+import { $, all, cleanup, click, settle, show, trusted } from '@monolith/design-system/dom';
 import ServerReview from '../workspace/lsp/ServerReview.svelte';
 import FileStrip from './FileStrip.svelte';
 

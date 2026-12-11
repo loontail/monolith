@@ -17,7 +17,7 @@ import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { nameOf } from '$lib/workspace/open';
 import type { ColumnId, ExtraId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import type { IconComponent } from '$lib/components/ui';
+import type { IconComponent } from '@monolith/design-system';
 import {
   Book,
   EyeOff,
@@ -32,7 +32,7 @@ import {
   PanelCommit,
   PanelContext as ContextIcon,
   PanelFiles,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import AgentsPanel from '../agents/AgentsPanel.svelte';
 import AgentsStopAll from '../agents/AgentsStopAll.svelte';
 import BrowserTab from '../browser/BrowserTab.svelte';

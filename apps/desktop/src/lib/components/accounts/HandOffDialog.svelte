@@ -4,7 +4,7 @@
   // …" starts a new chat under that account and sends the text as its first message. The source chat
   // stays as it is. Nothing is sent without the click, and a start that failed keeps the text.
   import { PROGRAM, planKind, shortName } from '$lib/accounts/names';
-  import { Button, Dialog, LoadingState, Textarea } from '$lib/components/ui';
+  import { Button, Dialog, LoadingState, Textarea } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { primaryKey } from '$lib/platform';
   import { accounts, app, continuing, ui } from '$lib/stores';

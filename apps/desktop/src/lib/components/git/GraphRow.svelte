@@ -12,11 +12,11 @@
   // pane's other lists (`row-hover`). The mouse selects it as its button goes down, as a list's row
   // is selected (`press-pick.ts`); Ctrl and Shift, a touch and a pill on the click.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutParts, CutText, pressPick, Tip } from '$lib/components/ui';
-  import { TriangleAlert } from '$lib/components/ui/icons';
+  import { CutParts, CutText, pressPick, Tip } from '@monolith/design-system';
+  import { TriangleAlert } from '@monolith/design-system/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { LocalRef, Tip as RefTip } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
@@ -25,7 +25,7 @@
   import type { Tone } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import GraphCell from './GraphCell.svelte';
   import GraphRefs from './GraphRefs.svelte';
   import { graphLive } from './liveContext';

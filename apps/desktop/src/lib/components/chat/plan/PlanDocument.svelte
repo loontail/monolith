@@ -5,8 +5,15 @@
   // bottom, so it can be answered here, without the plan's first lines and Open the plan: the page
   // shows it whole over the card. The text comes from the chat's events: a restored tab reads them
   // again. Nothing here reaches the CLI but that card's answer, on the user's click.
-  import { CopyButton, CutText, EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
-  import { Download } from '$lib/components/ui/icons';
+  import {
+    CopyButton,
+    CutText,
+    EmptyState,
+    ErrorState,
+    IconButton,
+    LoadingState,
+  } from '@monolith/design-system';
+  import { Download } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { app, notices, sessions } from '$lib/stores';

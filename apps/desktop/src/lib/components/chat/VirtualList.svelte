@@ -18,8 +18,8 @@
     visibleRange,
     type Anchor,
   } from '$lib/chat/virtual';
-  import { scrollEdge } from '$lib/components/ui';
-  import { cn } from '$lib/utils';
+  import { scrollEdge } from '@monolith/design-system';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     rows,

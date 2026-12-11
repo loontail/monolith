@@ -9,7 +9,7 @@
   // the note. A new version on disk is shown again. A page that cannot be shown offers Show in
   // Explorer (and its text, where it is too large).
   import { onDestroy } from 'svelte';
-  import { LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '@monolith/design-system';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';

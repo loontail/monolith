@@ -4,9 +4,9 @@
   // The card is as high for one file as for forty, until the rest is asked for; then the focus goes
   // to the card where it scrolls, else to the dialog, never out of it.
   import { tick } from 'svelte';
-  import { CutText, Pressable, scrollStop } from '$lib/components/ui';
-  import { ChevronDown, File } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CutText, Pressable, scrollStop } from '@monolith/design-system';
+  import { ChevronDown, File } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { split } from '$lib/git/changes';
   import { i18n } from '$lib/i18n/index.svelte';
 

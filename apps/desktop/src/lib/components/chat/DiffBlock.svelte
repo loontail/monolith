@@ -3,14 +3,14 @@
   // changed line, the lines it gained and lost, the rows. A finished edit is the CLI's own patch with
   // the file's line numbers; a proposed one is built from the request's strings alone, with unchanged
   // stretches folded. An edit too big to compare here is shown plain until a worker has compared it.
-  import { Button, DiffRows, type DiffLine } from '$lib/components/ui';
+  import { Button, DiffRows, type DiffLine } from '@monolith/design-system';
   import { firstChangedLine, patchCounts, type Hunk } from '$lib/chat/cards';
   import { DIFF_ROW_CAP, diffCounts, foldContext, type EditDiff } from '$lib/cards/diff';
   import { relativePath } from '$lib/chat/tools';
   import { refine } from '$lib/diff/refine';
   import { againstHead, hasDiff } from '$lib/git/diff/changed';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import VisibleText from '../cards/VisibleText.svelte';
   import PathLink from './PathLink.svelte';
   import { chatPaths } from './paths';

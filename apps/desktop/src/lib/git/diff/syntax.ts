@@ -10,7 +10,7 @@
 
 import type { Language, LanguageDescription } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
-import type { DiffRun } from '$lib/components/ui';
+import type { DiffRun } from '@monolith/design-system';
 import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
 import { appHighlight, isConstantName } from '$lib/workspace/editor/theme';
 import type { Line } from './rows';

@@ -3,7 +3,7 @@
   // folds, find, and under it a line with what it is (Read-only, its indentation, encoding, line
   // breaks and language). For what is not a file of its own: an entry inside an archive. Nothing is
   // saved; there is no buffer behind it.
-  import { CutText } from '$lib/components/ui';
+  import { CutText } from '@monolith/design-system';
   import { defaultKeymap } from '@codemirror/commands';
   import { EditorState, StateEffect } from '@codemirror/state';
   import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view';

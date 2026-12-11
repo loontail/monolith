@@ -12,7 +12,7 @@
   // GraphCell takes it on to the node (`RefLink`).
   // What runs on a name, failed on it or went well a moment ago shows on its pill (`repo.live`, by the
   // graph's context), and that pill stands first; a failure's popup hangs from it.
-  import { RefPill, type RefPillLive } from '$lib/components/ui';
+  import { RefPill, type RefPillLive } from '@monolith/design-system';
   import type { LocalRef, Tip } from '$lib/git/api';
   import type { Live } from '$lib/git/live.svelte';
   import { chipFits, refLabels, type RefLabel } from '$lib/git/refs';

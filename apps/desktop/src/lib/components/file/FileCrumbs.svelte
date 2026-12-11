@@ -7,7 +7,7 @@
   // beside it), however narrow the header is: what gives way is measured, never guessed from a
   // width. A folder that is no steps (a picked file's) is one text, cut on the left.
   import type { Snippet } from 'svelte';
-  import { Crumb, Crumbs, CutText, Tip } from '$lib/components/ui';
+  import { Crumb, Crumbs, CutText, Tip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Crumb as Folder } from '$lib/workspace/fileFacts';
 

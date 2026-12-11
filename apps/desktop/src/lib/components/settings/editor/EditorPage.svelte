@@ -4,7 +4,7 @@
   // whether the installed ones update themselves, and the shell of new terminals. Opening it makes
   // no request.
   import { onMount } from 'svelte';
-  import { CardList, LoadingState } from '$lib/components/ui';
+  import { CardList, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorText } from '$lib/lsp/store.svelte';
   import { lsp } from '$lib/stores';

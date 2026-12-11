@@ -7,7 +7,7 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '@monolith/design-system/dom';
 import {
   elicitationCard,
   elicitationUrlCard,

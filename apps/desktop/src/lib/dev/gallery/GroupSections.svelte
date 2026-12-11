@@ -14,9 +14,9 @@
     ItemRow,
     PanelBody,
     scrollFade,
-  } from '$lib/components/ui';
-  import { Branch, Plus, Tag } from '$lib/components/ui/icons';
-  import { cn } from '$lib/utils';
+  } from '@monolith/design-system';
+  import { Branch, Plus, Tag } from '@monolith/design-system/icons';
+  import { cn } from '@monolith/design-system/utils';
 
   const nothing = () => undefined;
   const stage = { label: 'Stage', icon: Plus, onclick: nothing };

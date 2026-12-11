@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DocBlock, RootInfo } from '$lib/ipc/bindings';
-import { all, cleanup, show } from '../ui/dom';
+import { all, cleanup, show } from '@monolith/design-system/dom';
 import DocBlocks from './DocBlocks.svelte';
 
 afterEach(cleanup);

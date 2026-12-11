@@ -229,7 +229,10 @@ describe('the live state', () => {
 
 describe('the stylesheet', () => {
   it('shows what an operation brought as long as the state does', () => {
-    const sheet = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+    const sheet = readFileSync(
+      new URL('../../../../../packages/design-system/src/styles/tokens.css', import.meta.url),
+      'utf8',
+    );
     expect(Number(/--motion-told: (\d+)ms;/u.exec(sheet)?.[1])).toBe(LIVE_DONE_MS);
   });
 });

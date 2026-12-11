@@ -12,7 +12,7 @@
 // over the plate, its left at the plate's.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $ as one, all, cleanup, click, focused, press, settle, show } from '$lib/components/ui/dom';
+import { $ as one, all, cleanup, click, focused, press, settle, show } from '@monolith/design-system/dom';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Effort, ModelInfo } from '$lib/runtime/types';
 import ModelMenu from './ModelMenu.svelte';

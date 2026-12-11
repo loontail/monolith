@@ -10,7 +10,7 @@ import { gitProfiles, projectRepos } from '$lib/git-profiles';
 import { gitProfilesPort, useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
 import { api, bindings, useApi, type Api } from '$lib/ipc/client';
 import { app, browser, cli, settings, ui, worktreeSetup } from '$lib/stores';
-import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import SettingsWindow from '../SettingsWindow.svelte';
 
 const there = async (selector: string) => {

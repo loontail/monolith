@@ -11,7 +11,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { DAY } from '$lib/age';
 import { git, gitDialogs } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import RefsOf from './RefsList.svelte';
 
 const RefsList = RefsOf as unknown as Component<Record<string, unknown>>;

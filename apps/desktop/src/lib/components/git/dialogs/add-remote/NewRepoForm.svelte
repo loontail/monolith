@@ -3,9 +3,9 @@
   // one that can), the owner, the name with the address it will have, the description and who may see
   // it, as the host asks them; labels over their fields. It starts empty. What the host refused stands
   // where it was chosen; a name it has offers the next one.
-  import { Button, Field, HostAccount, Input, Segmented, Select } from '$lib/components/ui';
-  import { Building2, CircleAlert, Globe, Info, Lock } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Field, HostAccount, Input, Segmented, Select } from '@monolith/design-system';
+  import { Building2, CircleAlert, Globe, Info, Lock } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { RemoteHostView, RepoVisibility } from '$lib/git/api';
   import { i18n } from '$lib/i18n/index.svelte';
 

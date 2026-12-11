@@ -2,7 +2,7 @@
   // Why a folder shows nothing: the core refuses it as a root (Monolith's data
   // folder, a protected place) or it is not there. The action that helps: Show in Explorer, or Try
   // again for a folder that is not available.
-  import { EmptyState } from '$lib/components/ui';
+  import { EmptyState } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { RootRefusal } from '$lib/ipc/bindings';
 

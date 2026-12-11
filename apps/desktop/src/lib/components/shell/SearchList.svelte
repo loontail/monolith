@@ -5,7 +5,7 @@
   // typed comes first (chats by their titles, commands, settings), what the core answers a moment
   // later after it (what was written in the chats, then the files), so a group that arrives never
   // pushes down the rows on screen, nor takes the light from the row Enter would run.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { untrack } from 'svelte';
   import {
     AccountAvatar,
@@ -18,8 +18,8 @@
     CutText,
     Tip,
     type CutPart,
-  } from '$lib/components/ui';
-  import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileSearch, MessageSquare } from '@monolith/design-system/icons';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markText } from '$lib/attention/marks';
   import { minute } from '$lib/git/minute.svelte';

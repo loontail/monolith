@@ -7,7 +7,7 @@ import { undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { all, $, cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
+import { all, $, cleanup, click, settle, show, trusted } from '@monolith/design-system/dom';
 import { git } from '$lib/git';
 import {
   gitBindings,

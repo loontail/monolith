@@ -14,8 +14,8 @@
     SearchField,
     Spinner,
     Switch,
-  } from '$lib/components/ui';
-  import { ChevronsDownUp, ChevronsUpDown, Stop } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronsDownUp, ChevronsUpDown, Stop } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { clear, forget, recent, type RecentSearch } from '$lib/workspace/find/history';
   import type { FindSession } from '$lib/workspace/find/session.svelte';

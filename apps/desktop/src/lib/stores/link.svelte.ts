@@ -5,7 +5,7 @@
 // then Cancel, Esc and a closed window leave nothing.
 
 import { defaultLabel, labelProblem, type LabelProblem } from '$lib/accounts/names';
-import { nextAccountColor } from '$lib/identity';
+import { nextAccountColor } from '@monolith/design-system/identity';
 import { call } from '$lib/runtime';
 import type {
   LinkRun,

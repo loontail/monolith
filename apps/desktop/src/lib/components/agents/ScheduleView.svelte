@@ -9,8 +9,8 @@
   import { scheduleTitle, scheduleWhen } from '$lib/agents/words';
   import { scheduleWords } from '$lib/activity/schedule';
   import { formatMoment } from '$lib/chat/format';
-  import { Button, CardList, KeyValueRow, PanelBody, scrollEdge } from '$lib/components/ui';
-  import { Clock } from '$lib/components/ui/icons';
+  import { Button, CardList, KeyValueRow, PanelBody, scrollEdge } from '@monolith/design-system';
+  import { Clock } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

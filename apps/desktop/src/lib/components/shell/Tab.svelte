@@ -39,8 +39,8 @@
   // the side bar is no button then. Enter or leaving it saves, Esc keeps the old one; after Enter or
   // Esc the keys go back where they were.
   import { tick, untrack } from 'svelte';
-  import { CutText, inlinePlace, StateMark, TabClose, Tip } from '$lib/components/ui';
-  import { Clock, FileTypeIcon } from '$lib/components/ui/icons';
+  import { CutText, inlinePlace, StateMark, TabClose, Tip } from '@monolith/design-system';
+  import { Clock, FileTypeIcon } from '@monolith/design-system/icons';
   import { limitOnly, markText, MARK_NAME } from '$lib/attention/marks';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -48,7 +48,7 @@
   import { modalOpen } from '$lib/keys/modal';
   import type { TabRef } from '$lib/layout/strip';
   import { app, layout, sessions } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { files } from '$lib/workspace/files';
   import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { TABS, tabLabel, tabTip, tabTitle } from './registry';

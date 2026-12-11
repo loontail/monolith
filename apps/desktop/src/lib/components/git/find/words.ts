@@ -4,7 +4,7 @@
 import { oneDay, type Conditions, type Span, type When } from '$lib/git/find';
 import type { FindState } from '$lib/git/find.svelte';
 import type { Focus } from '$lib/git/solo';
-import { visibleText } from '$lib/cards/visibleText';
+import { visibleText } from '@monolith/design-system/visibleText';
 import { i18n } from '$lib/i18n/index.svelte';
 
 const t = i18n.t;

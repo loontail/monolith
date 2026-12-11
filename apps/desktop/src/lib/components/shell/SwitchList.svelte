@@ -12,8 +12,8 @@
   // the tabs.
   import { chatMark } from '$lib/attention/marks';
   import { matchRanges } from '$lib/chat/composer';
-  import { ContextMenu, PickControl, PickList, ProjectMark, StateMark } from '$lib/components/ui';
-  import { Check, FolderOpen, FolderPlus, GitFork } from '$lib/components/ui/icons';
+  import { ContextMenu, PickControl, PickList, ProjectMark, StateMark } from '@monolith/design-system';
+  import { Check, FolderOpen, FolderPlus, GitFork } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';

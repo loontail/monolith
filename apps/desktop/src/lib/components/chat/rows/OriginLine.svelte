@@ -1,8 +1,8 @@
 <script lang="ts">
   // Where a turn the CLI began by itself starts, in place of a message of the user's: why it began
   // ("Continued after Trace how a session starts finished", "Ran on schedule").
-  import { CutText } from '$lib/components/ui';
-  import { Repeat } from '$lib/components/ui/icons';
+  import { CutText } from '@monolith/design-system';
+  import { Repeat } from '@monolith/design-system/icons';
   import type { TurnOrigin } from '$lib/chat/events';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';

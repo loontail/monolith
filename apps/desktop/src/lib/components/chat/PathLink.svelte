@@ -5,7 +5,7 @@
   // menu. A path outside the roots, a share and a missing file never become links. `cut`: it stands
   // on a line of its own room (a card's header), cut with its ellipsis against its words, at its end
   // or (`'start'`, a path whose file name stays whole) at its start.
-  import { CutText, Pressable, Tip } from '$lib/components/ui';
+  import { CutText, Pressable, Tip } from '@monolith/design-system';
   import { chatPaths, clickOptions } from './paths';
   import { resolvedPath } from './resolved.svelte';
 

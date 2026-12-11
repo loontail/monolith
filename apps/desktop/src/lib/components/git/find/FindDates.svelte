@@ -4,10 +4,10 @@
   // days as typed after the word ("nov 9", "14"), Any time while a time is set, and Pick days, which
   // opens the chip's own menu with its calendar. What follows the word finds a row by its words; the
   // field has the keys. A row picked sets the time (`onpick`).
-  import { PickList, type PickControl } from '$lib/components/ui';
-  import { Calendar, Check } from '$lib/components/ui/icons';
+  import { PickList, type PickControl } from '@monolith/design-system';
+  import { Calendar, Check } from '@monolith/design-system/icons';
   import { matchRanges } from '$lib/chat/composer';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { dayIn, dayOf, MOST_LAST, type When } from '$lib/git/find';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

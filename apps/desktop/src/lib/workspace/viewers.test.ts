@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, parseHex, TOKENS, type Rgb } from '$lib/palette';
-import { DRAWN_THEMES, type Theme } from '$lib/theme.svelte';
+import { contrast, parseHex, TOKENS, type Rgb } from '@monolith/design-system/palette';
+import { DRAWN_THEMES, type Theme } from '@monolith/design-system/theme';
 import { ansiInk, ansiLine, ansiStart, color256 } from './ansi';
 import { asciiOf, hex, inspect, keepPage, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
 import { handle } from './json.worker';

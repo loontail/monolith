@@ -10,12 +10,12 @@
   // it, the count said under it), is the project's square, as on the rail.
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { CutText, PickList, Plate, Popover, ProjectMark, Tip } from '$lib/components/ui';
-  import { Branch, Check, Plus } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CutText, PickList, Plate, Popover, ProjectMark, Tip } from '@monolith/design-system';
+  import { Branch, Check, Plus } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { pathKey } from '$lib/git/marks';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';

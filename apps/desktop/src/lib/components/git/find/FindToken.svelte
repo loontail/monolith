@@ -5,8 +5,8 @@
   // from `date:`'s Pick days before a time is set it is its name and a chevron, and goes with the
   // menu where nothing was set. Backspace or Delete on it is its ×.
   import type { Snippet } from 'svelte';
-  import { ChipButton, Popover, Tip, type IconComponent } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  import { ChipButton, Popover, Tip, type IconComponent } from '@monolith/design-system';
+  import { ChevronDown } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {

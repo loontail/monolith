@@ -4,12 +4,19 @@
   // e-mail makes, in each colour of the rings: the colour and the picture in one click. An
   // integration without a picture cannot be chosen, and a line says so. Opening it reads the
   // pictures this computer does not keep yet.
-  import { GlyphTiles, HostAccount, HostLogo, IdentityPicture, MarkPen, Popover } from '$lib/components/ui';
+  import {
+    GlyphTiles,
+    HostAccount,
+    HostLogo,
+    IdentityPicture,
+    MarkPen,
+    Popover,
+  } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView, ProfilePatch } from '$lib/git-profiles/contract';
   import { hostLine, hostTitle, pictureHost, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { RING_COLORS } from '$lib/identity';
+  import { RING_COLORS } from '@monolith/design-system/identity';
   import GitProfileMark from './GitProfileMark.svelte';
 
   let { profile }: { profile: GitProfileView } = $props();

@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
-import { $, all, cleanup, click, focused, press, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, focused, press, show } from '@monolith/design-system/dom';
 import type { Value } from '$lib/ipc/client';
 import type { TabRef } from '$lib/layout/strip';
 import type { SessionEvent } from '$lib/runtime/types';

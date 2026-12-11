@@ -32,8 +32,8 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, ConfirmDialog, IconButton, Notice } from '$lib/components/ui';
-  import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
+  import { Button, ConfirmDialog, IconButton, Notice } from '@monolith/design-system';
+  import { ArrowUp, CircleAlert, Folder, Info } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import { oneRepository } from '$lib/projects/folder';

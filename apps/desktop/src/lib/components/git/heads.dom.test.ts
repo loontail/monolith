@@ -18,14 +18,24 @@ import { git, gitOps } from '$lib/git';
 import { RunningOp } from '$lib/git/ops.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
-import { $, all, cleanup, click, measureCuts, press, resizeCuts, settle, show } from '../ui/dom';
+import {
+  $,
+  all,
+  cleanup,
+  click,
+  measureCuts,
+  press,
+  resizeCuts,
+  settle,
+  show,
+} from '@monolith/design-system/dom';
 import ColumnOf from './CommitColumn.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsList.svelte';
 import PanelOf from './RefsPanel.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
-import { islands } from '$lib/layout/island.svelte';
+import { islands } from '@monolith/design-system/islands';
 import { layout } from '$lib/stores';
 import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
 

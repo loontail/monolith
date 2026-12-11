@@ -8,7 +8,7 @@
   // folder's tree, the results for the tree or the tree for the results: what shows stays until the
   // next has its rows (Handover).
   import { tick, untrack } from 'svelte';
-  import { EmptyState, Handover, SearchField } from '$lib/components/ui';
+  import { EmptyState, Handover, SearchField } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';

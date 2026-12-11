@@ -2,9 +2,9 @@
   // The Git tab of a project whose folder has no repository: one button makes it, another clones
   // into the folder, and under them how it will be made, open: its first branch, the user's own
   // (`init.defaultBranch`) until another name is typed.
-  import { Button, CutText, Input, Pressable } from '$lib/components/ui';
-  import { ChevronRight, FolderGit2 } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, Input, Pressable } from '@monolith/design-system';
+  import { ChevronRight, FolderGit2 } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { validName } from '$lib/git/names';
   import { i18n } from '$lib/i18n/index.svelte';

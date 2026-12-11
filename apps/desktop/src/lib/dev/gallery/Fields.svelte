@@ -11,8 +11,8 @@
     SearchField,
     Select,
     Textarea,
-  } from '$lib/components/ui';
-  import { Globe, Upload } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Globe, Upload } from '@monolith/design-system/icons';
   import { LONG } from './long';
   import Row from './Row.svelte';
 

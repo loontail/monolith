@@ -3,7 +3,7 @@
 // the strip a texture, each sign an instance), else with the canvas's 2D drawing, one stamp a sign.
 // A lost GPU context draws nothing until it is restored, then everything is made again.
 
-import { fontOf } from '$lib/typography';
+import { fontOf } from '@monolith/design-system/typography';
 import { CELL, SIGNS, type Field } from './glyphs';
 
 /** The signs' font: code's, at the text size on screen, `dpr` times larger. */

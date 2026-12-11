@@ -6,7 +6,7 @@
   import type { TerminalEvent } from '$lib/runtime/types';
   import { TerminalController, type ControllerHooks } from '$lib/terminal/controller';
   import { links, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     source,

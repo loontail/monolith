@@ -3,7 +3,7 @@
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, cleanup, settle, show } from '$lib/components/ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import { gitBindings, useGitApi } from '$lib/git/api';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';

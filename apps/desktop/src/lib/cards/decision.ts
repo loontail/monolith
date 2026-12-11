@@ -6,7 +6,7 @@
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { questionsOf } from './question';
-import { visibleText } from './visibleText';
+import { visibleText } from '@monolith/design-system/visibleText';
 import type { InteractionOption, InteractionRequest } from '$lib/runtime/types';
 import {
   askedBecause,

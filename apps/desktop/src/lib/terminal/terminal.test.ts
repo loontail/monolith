@@ -10,7 +10,7 @@ import {
 import { terminalTheme } from '$lib/terminal/theme';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import { useOs } from '$lib/platform';
-import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
+import { applyLook, codeFamily, type LookSettings } from '@monolith/design-system/theme';
 import { frameOrTimer, MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
 import { findLinks } from './links';

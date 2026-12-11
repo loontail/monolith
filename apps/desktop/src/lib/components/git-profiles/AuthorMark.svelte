@@ -5,8 +5,8 @@
   // repository it holds the picture its connected host has of the author, as the graph does, else the
   // profile's account picture; with one of their commits there it asks the host for it. The tooltip
   // says the name and the address.
-  import { ProfileRing } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { ProfileRing } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { avatars } from '$lib/git/avatars.svelte';
   import { gitProfiles } from '$lib/git-profiles';
   import { personLetters } from '$lib/git-profiles/model';

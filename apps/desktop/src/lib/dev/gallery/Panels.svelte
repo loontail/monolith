@@ -20,8 +20,8 @@
     StickyFoot,
     Tabs,
     Textarea,
-  } from '$lib/components/ui';
-  import { Branch, Clock, Minus, Plus } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, Clock, Minus, Plus } from '@monolith/design-system/icons';
   import { ACCOUNTS, RINGS } from './colors';
 
   let tab = $state('loaded');

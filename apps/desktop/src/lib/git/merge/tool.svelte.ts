@@ -8,7 +8,7 @@ import { indentUnit } from '@codemirror/language';
 import { Compartment, EditorState, Text, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view';
 import { untrack } from 'svelte';
-import { onLook } from '$lib/theme.svelte';
+import { onLook } from '@monolith/design-system/theme';
 import { gap, numbers } from '$lib/workspace/editor/gutters';
 import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
 import { pageNonce } from '$lib/workspace/editor/setup';

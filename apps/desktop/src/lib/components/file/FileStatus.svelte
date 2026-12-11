@@ -6,13 +6,13 @@
   // encoding and the line breaks. What the choices set holds for this tab; the switches are the app's
   // settings Wrap lines and Show spaces (Settings, Editor): every open text follows them at once.
   import { tick } from 'svelte';
-  import { CutText, Menu, PickList, Popover, Pressable, StateMark, Tip } from '$lib/components/ui';
-  import { Check, Pilcrow, TextWrap } from '$lib/components/ui/icons';
+  import { CutText, Menu, PickList, Popover, Pressable, StateMark, Tip } from '@monolith/design-system';
+  import { Check, Pilcrow, TextWrap } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { keymap, lsp, settings, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { languageNames, standInOf } from '$lib/workspace/editor/languages';
   import {

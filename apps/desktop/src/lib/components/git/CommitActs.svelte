@@ -4,9 +4,9 @@
   // whole id, the row naming its first digits) or reset to it, soft, mixed or hard; the commit taken
   // back (Revert). HEAD's branch moves only by these and by Merge. A row that cannot apply stays, off,
   // and says why; what decides it is read when the menu opens (`facts`), never after.
-  import { ContextMenu } from '$lib/components/ui';
-  import { Cherry, GitBranchPlus, GitCompare, Locate, RotateCcw } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Cherry, GitBranchPlus, GitCompare, Locate, RotateCcw } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { ResetMode } from '$lib/git/api';
   import type { CommitFacts } from '$lib/git/menuFacts';
   import { cherryPick } from '$lib/git/pick';

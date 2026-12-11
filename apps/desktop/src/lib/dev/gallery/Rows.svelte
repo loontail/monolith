@@ -8,12 +8,12 @@
   // theirs. scripts/ui/design.mjs forces the
   // states (`data-force`) and checks that each is told from the next (`data-row-state`).
   import { frameGlow } from '$lib/frame';
-  import { identityTone } from '$lib/identity';
-  import { Island, ItemRow, NavRow, Pressable, StateMark, TreeRow } from '$lib/components/ui';
-  import { Inbox } from '$lib/components/ui/icons';
+  import { identityTone } from '@monolith/design-system/identity';
+  import { Island, ItemRow, NavRow, Pressable, StateMark, TreeRow } from '@monolith/design-system';
+  import { Inbox } from '@monolith/design-system/icons';
   import Tab from '$lib/components/shell/Tab.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   const PRESSED = 'hover active';
   /** Each state, the pointer's or the keys' as forced. */

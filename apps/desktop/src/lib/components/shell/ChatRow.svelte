@@ -14,7 +14,7 @@
   // the chat as its button goes down (`press-pick.ts`; a touch and the keys on the click), to write
   // in, as Search does: its composer, or the card in its place, takes the keys. An archived chat's
   // tile is quieter.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -33,12 +33,12 @@
     pressPick,
     StateMark,
     Tip,
-  } from '$lib/components/ui';
-  import { Ellipsis, GitFork } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Ellipsis, GitFork } from '@monolith/design-system/icons';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts, layout, sessions, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ChatItems from '../chat/ChatItems.svelte';
   import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { handInto } from './focus';

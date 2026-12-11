@@ -2,7 +2,7 @@
   // The name of a new file or folder, or a new name, in place of the row's: the name itself takes the
   // caret, all of it selected, and the row beside it is its place. Enter commits, Esc cancels; leaving the
   // field commits a valid name and cancels an invalid one. What is wrong shows under it.
-  import { InlineInput, inlinePlace } from '$lib/components/ui';
+  import { InlineInput, inlinePlace } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {

@@ -12,14 +12,14 @@
   // the island is wider. Its account actions are the
   // chip's menu's alone, far from the limit's line at the transcript's foot (hard constraint 5),
   // which is why it is not a shell file.
-  import { Bar, CutText, Tip } from '$lib/components/ui';
-  import { Branch } from '$lib/components/ui/icons';
+  import { Bar, CutText, Tip } from '@monolith/design-system';
+  import { Branch } from '@monolith/design-system/icons';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { composerProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, layout, sessions, ui, worktrees } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
   import { glide } from '../columnGlide';
   import ChatMenu from './ChatMenu.svelte';

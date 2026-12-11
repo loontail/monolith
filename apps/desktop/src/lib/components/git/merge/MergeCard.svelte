@@ -3,9 +3,9 @@
   // version is in the work tree), deleted on both, added on one, a picture or another file that is
   // no text, a link, a submodule, or text too large for the tool. One card says what happened and
   // offers the two ways out: keep it or delete it, or take one side whole.
-  import { Button, CutText } from '$lib/components/ui';
-  import { FileOff, GitMerge } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText } from '@monolith/design-system';
+  import { FileOff, GitMerge } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { ConflictView } from '$lib/git/api';
   import { i18n } from '$lib/i18n/index.svelte';
 

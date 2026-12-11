@@ -2,7 +2,7 @@
   // One row of the results: a group's label, a name match, "Show more", a file,
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import {
     Button,
     CutParts,
@@ -12,10 +12,10 @@
     StatusLetter,
     Tip,
     type CutPart,
-  } from '$lib/components/ui';
-  import { ChevronRight, FileTypeIcon, Lock, Replace, ReplaceAll, X } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronRight, FileTypeIcon, Lock, Replace, ReplaceAll, X } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import type { SearchLine } from '$lib/ipc/bindings';
   import type { Blocked } from '$lib/workspace/find/plan';
   import { lineParts } from '$lib/workspace/find/preview';

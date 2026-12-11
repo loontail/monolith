@@ -13,7 +13,7 @@ import { RunningOp } from '$lib/git/ops.svelte';
 import { gitId, type TabRef } from '$lib/layout/strip';
 import { TABS } from '../shell/registry';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import GraphOf from './GraphView.svelte';
 import StatusOf from './OpStatus.svelte';
 

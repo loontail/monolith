@@ -23,9 +23,9 @@
     type ProfileRingProps,
     type ProjectMarkProps,
     type RefPillProps,
-  } from '$lib/components/ui';
-  import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
-  import { ArrowRight } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS } from '@monolith/design-system/identity';
+  import { ArrowRight } from '@monolith/design-system/icons';
   import { PROJECT_COLORS } from '$lib/projects/look';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';

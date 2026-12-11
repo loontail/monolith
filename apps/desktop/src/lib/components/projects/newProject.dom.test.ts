@@ -11,7 +11,7 @@ import { gitProfiles } from '$lib/git-profiles';
 import { gitApi, gitBindings, useGitApi, type GitApi, type OpResult } from '$lib/git/api';
 import { inFolder, parentFolder } from '$lib/projects/name';
 import { app, projectMeta, projects } from '$lib/stores';
-import { $, all, cleanup, click, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import NewProjectDialogs from './NewProjectDialogs.svelte';
 
 const until = async (done: () => boolean) => {

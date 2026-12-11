@@ -3,7 +3,7 @@
   // viewer, among all of the chat's pictures (where no view of the chat draws one, over the window with
   // these alone). With `page` they are the pages of a document from that one on. A replayed chat shows
   // the same.
-  import { Pressable, Tip } from '$lib/components/ui';
+  import { Pressable, Tip } from '@monolith/design-system';
   import type { ImageRef } from '$lib/chat/events';
   import { storedKey, toolImageLabel } from '$lib/chat/media';
   import { i18n } from '$lib/i18n/index.svelte';

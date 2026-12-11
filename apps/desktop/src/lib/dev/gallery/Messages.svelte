@@ -15,7 +15,7 @@
     QuestionStrip,
     StatusCard,
     Strip,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     Ban,
     Check,
@@ -25,7 +25,7 @@
     GitBranch,
     Shield,
     Video,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { LONG } from './long';
 
   let remember = $state(false);

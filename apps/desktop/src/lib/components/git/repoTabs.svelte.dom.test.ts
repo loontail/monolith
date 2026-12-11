@@ -9,7 +9,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import { gitId } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
-import { cleanup, settle, show } from '../ui/dom';
+import { cleanup, settle, show } from '@monolith/design-system/dom';
 import TabOf from './GitTab.svelte';
 
 type View = Component<Record<string, unknown>>;

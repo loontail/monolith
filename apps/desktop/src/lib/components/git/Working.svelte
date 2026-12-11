@@ -1,6 +1,6 @@
 <script lang="ts">
   // What runs, where a strip has its icon.
-  import { Spinner } from '$lib/components/ui';
+  import { Spinner } from '@monolith/design-system';
 
   let { size = 17, class: className }: { size?: number; class?: string } = $props();
 </script>

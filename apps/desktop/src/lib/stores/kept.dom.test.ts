@@ -5,7 +5,7 @@
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, settle, show } from '$lib/components/ui/dom';
+import { cleanup, settle, show } from '@monolith/design-system/dom';
 import { notConnected } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';

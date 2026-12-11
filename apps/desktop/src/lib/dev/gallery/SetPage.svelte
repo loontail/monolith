@@ -1,6 +1,6 @@
 <script lang="ts">
   // DEV ONLY: Settings, General, as drawn.
-  import { Button, CardList, Segmented, Select, SettingRow, Switch } from '$lib/components/ui';
+  import { Button, CardList, Segmented, Select, SettingRow, Switch } from '@monolith/design-system';
 
   let { onask }: { onask: () => void } = $props();
 

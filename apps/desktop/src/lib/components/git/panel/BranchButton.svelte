@@ -6,14 +6,14 @@
   // the window shows); beside a chat it is the window's own, of the checkout it shows. A plate under
   // the pointer and while the menu is open. Until the checkout is read, its words alone: nothing to
   // press or to Tab to.
-  import { CutText, Pressable, Tip } from '$lib/components/ui';
-  import { Branch, ChevronDown, GitCommitHorizontal } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CutText, Pressable, Tip } from '@monolith/design-system';
+  import { Branch, ChevronDown, GitCommitHorizontal } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { checkOut } from '$lib/git/open';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import type { PanelContext } from '../../shell/registry';
   import BranchMenu from '../BranchMenu.svelte';
   import { ChangesCheckout } from './checkout.svelte';

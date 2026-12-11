@@ -2,7 +2,7 @@
   // Before Archive stops work: "Stop and archive?" lists what would
   // stop (the turn, the agents and commands in the background, the watchers, the pending wakeups and
   // crons); nothing stops before the button.
-  import { CardList, ConfirmDialog, ItemRow } from '$lib/components/ui';
+  import { CardList, ConfirmDialog, ItemRow } from '@monolith/design-system';
   import { focusAfterLeaving } from '../focus';
   import { formatClock } from '$lib/chat/format';
   import type { ChatWork } from '$lib/chat/menu';

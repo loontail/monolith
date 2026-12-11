@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Snippet } from 'svelte';
-  import type { IconComponent } from '$lib/components/ui';
+  import type { IconComponent } from '@monolith/design-system';
 
   /** How a thing looks in the list. */
   export interface MasterItem {
@@ -34,8 +34,8 @@
     Menu,
     Popover,
     Steady,
-  } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronDown } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import RowState from './RowState.svelte';

@@ -46,12 +46,12 @@
     SearchField,
     Tag,
     TreeRow,
-  } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
-  import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '@monolith/design-system/icons';
   import type { ArchiveEdit, ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { notices } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';

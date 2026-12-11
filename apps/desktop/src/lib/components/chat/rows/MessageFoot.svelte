@@ -14,10 +14,10 @@
   // their `fade-under`'s `--over`), so the message never grows and nothing under it moves; a press on
   // its facts reaches the words under them. Until then what waits for the pointer is clipped away: a
   // screen reader still reads it, the keys reach it and show it.
-  import { CopyButton, CutText, IconButton } from '$lib/components/ui';
-  import { GitFork } from '$lib/components/ui/icons';
+  import { CopyButton, CutText, IconButton } from '@monolith/design-system';
+  import { GitFork } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props {
     /** Its facts, '' for none. */

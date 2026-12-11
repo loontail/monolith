@@ -8,8 +8,8 @@
   // that could not be set says so. A plan with hidden characters, or one the CLI advises against,
   // opens on Keep planning and no key approves it.
   import { untrack } from 'svelte';
-  import { Button, DecisionFrame, Menu, Pressable } from '$lib/components/ui';
-  import { ChevronRight, ClipboardList } from '$lib/components/ui/icons';
+  import { Button, DecisionFrame, Menu, Pressable } from '@monolith/design-system';
+  import { ChevronRight, ClipboardList } from '@monolith/design-system/icons';
   import { cardLines, guardText } from '$lib/cards/decision';
   import {
     answerFor,
@@ -22,7 +22,7 @@
   } from '$lib/cards/model';
   import { autoAvailable, findModel, modelTitle } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { app, keymap, layout, policy, sessions } from '$lib/stores';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardProps } from './frame';

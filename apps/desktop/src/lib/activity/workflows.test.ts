@@ -13,7 +13,7 @@ import type { ToolItem } from '$lib/chat/timeline.svelte';
 import AgentList from '$lib/components/agents/AgentList.svelte';
 import AgentView from '$lib/components/agents/AgentView.svelte';
 import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
-import { Gate } from '$lib/gate.svelte';
+import { Gate } from '@monolith/design-system/gate';
 import CallStep from '$lib/components/chat/rows/CallStep.svelte';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';

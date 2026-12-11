@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { TOKENS } from './palette';
+import { TOKENS } from '@monolith/design-system/palette';
 
 const src = fileURLToPath(new URL('../', import.meta.url));
 const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));

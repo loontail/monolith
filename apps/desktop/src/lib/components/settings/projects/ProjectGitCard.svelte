@@ -5,10 +5,10 @@
   // repository's own settings by the core, as at the commit button; it shows at once and goes back
   // with the reason when it could not be written.
   import { untrack } from 'svelte';
-  import { Button, CardList, EmptyState, LoadingState, SettingRow } from '$lib/components/ui';
-  import { Git } from '$lib/components/ui/icons';
+  import { Button, CardList, EmptyState, LoadingState, SettingRow } from '@monolith/design-system';
+  import { Git } from '@monolith/design-system/icons';
   import ProfileSelect from '$lib/components/git-profiles/ProfileSelect.svelte';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitProfiles, projectRepos } from '$lib/git-profiles';
   import type { ListedRepo } from '$lib/git-profiles/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

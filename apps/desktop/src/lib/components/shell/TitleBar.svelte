@@ -14,8 +14,8 @@
   // double click on free space maximizes. On macOS the system draws its own buttons at the window's
   // left (the traffic lights), so there are no controls at the right and the layout group ends 11 px
   // from the edge, and the toggle leaves their room (not in full screen, where they are gone).
-  import { IconButton } from '$lib/components/ui';
-  import { BottomPanel, SideBar as SideBarIcon } from '$lib/components/ui/icons';
+  import { IconButton } from '@monolith/design-system';
+  import { BottomPanel, SideBar as SideBarIcon } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { isMac } from '$lib/platform';
   import { keymap, layout, win } from '$lib/stores';

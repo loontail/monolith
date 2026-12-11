@@ -9,8 +9,8 @@
   // the card is a veil of the light over the menu's frost, where the faintest tone would not hold.
   import { cardFoot, cardWindows, LOW } from '$lib/accounts/limits';
   import { conditionOf } from '$lib/accounts/state.svelte';
-  import { CutText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '$lib/components/ui';
-  import { Settings } from '$lib/components/ui/icons';
+  import { CutText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '@monolith/design-system';
+  import { Settings } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { limits, ui } from '$lib/stores';

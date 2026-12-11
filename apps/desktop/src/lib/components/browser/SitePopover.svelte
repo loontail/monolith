@@ -23,8 +23,8 @@
     ItemRow,
     Popover,
     Tip,
-  } from '$lib/components/ui';
-  import type { IconComponent } from '$lib/components/ui';
+  } from '@monolith/design-system';
+  import type { IconComponent } from '@monolith/design-system';
   import {
     Ban,
     Clipboard,
@@ -37,10 +37,10 @@
     TriangleAlert,
     Video,
     X,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     page,

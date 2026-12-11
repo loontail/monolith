@@ -21,7 +21,7 @@
   // row spins meanwhile); rows dragged onto a writable archive's tree are added to it. A taken name
   // is asked about next to the folder.
   import { tick, untrack } from 'svelte';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     Button,
@@ -37,8 +37,8 @@
     Tip,
     TreeRow,
     type TreeRowProps,
-  } from '$lib/components/ui';
-  import { FileTypeIcon, Link2 } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileTypeIcon, Link2 } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';

@@ -40,13 +40,13 @@
   // start (their whole path in a tooltip), the rest faint as git wrote them. A body that is only that
   // block says so on its button ("Resolved conflicts in 6 files"), which stays over their files once
   // they are open.
-  import { Button, CutText, Pressable } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, Pressable } from '@monolith/design-system';
+  import { ChevronDown } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { messageBlocks, type Block } from '$lib/git/reflow';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { textLinks } from '$lib/workspace/links';
   import VisibleText from '../cards/VisibleText.svelte';
 

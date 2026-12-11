@@ -6,10 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const sheet = readFileSync(new URL('../../../../styles/theme.css', import.meta.url), 'utf8').replace(
-  /\/\*[\s\S]*?\*\//gu,
-  '',
-);
+const sheet = readFileSync(
+  new URL('../../../../../../../packages/design-system/src/styles/theme.css', import.meta.url),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//gu, '');
 /** The body of the rule whose selector is `selector`, exactly. */
 const rule = (selector: string): string => {
   const at = sheet.indexOf(`${selector} {`);

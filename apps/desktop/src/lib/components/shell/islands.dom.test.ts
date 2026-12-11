@@ -4,8 +4,8 @@
 // of its own over the row.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
-import { islands } from '$lib/layout/island.svelte';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
+import { islands } from '@monolith/design-system/islands';
 import { app, layout, settings, ui } from '$lib/stores';
 import { shellPort, useShellPort } from '$lib/terminal/shells';
 import { chat, project } from '$lib/testing';

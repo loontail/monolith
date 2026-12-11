@@ -5,9 +5,9 @@
   // icon: what there is to send, bring or filter is said by its tooltip. While its operation runs a
   // spinner stands in the icon's place and a click stops it.
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import { iconButton, Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
+  import { iconButton, Pressable, Spinner, Tip, type IconComponent } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props extends Omit<HTMLButtonAttributes, 'id' | 'onclick' | 'disabled' | 'children'> {
     ref?: HTMLButtonElement | null;

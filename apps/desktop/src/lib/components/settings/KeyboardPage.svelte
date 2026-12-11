@@ -7,8 +7,8 @@
   // on: Reset to Undo, Undo back to Reset, Replace and Cancel to their row's keys. Esc while a row asks
   // Replace or Cancel is its Cancel, not the window's close.
   import { tick } from 'svelte';
-  import { Button, CardList, KeysText, Notice, SettingRow } from '$lib/components/ui';
-  import { Info } from '$lib/components/ui/icons';
+  import { Button, CardList, KeysText, Notice, SettingRow } from '@monolith/design-system';
+  import { Info } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { BINDABLE_ACTIONS, type ActionGroup, type BindableId } from '$lib/keys/actions';
   import type { Chord } from '$lib/keys/chord';

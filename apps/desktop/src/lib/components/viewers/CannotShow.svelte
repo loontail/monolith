@@ -7,12 +7,12 @@
   // manager) wherever the file has a folder. A failure and what the file is look the same; only the
   // words differ, and a failure is an alert to screen readers.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { Button } from '$lib/components/ui';
-  import { FileOff } from '$lib/components/ui/icons';
+  import { Button } from '@monolith/design-system';
+  import { FileOff } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { reveal, revealLabel } from '$lib/workspace/external';
   import { kindText } from '$lib/workspace/fileFacts';
 

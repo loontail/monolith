@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isHidden } from '$lib/cards/visibleText';
+import { isHidden } from '@monolith/design-system/visibleText';
 import type { DiffLine, FileDiff } from '../api';
 import { fileDiff } from '../fake';
 import { blocksOf, columnsOf, foldRuns, linesOf, rowsOf, widthOf, type Row } from './rows';

@@ -15,8 +15,8 @@
   // leaves); then the repository's name gives way, down to its sign and chevron, and only past that
   // do the sync tools go into the ⋯ too. Where it cannot be read the head is the repository alone.
   import type { Attachment } from 'svelte/attachments';
-  import { Bar, IconButton, Menu } from '$lib/components/ui';
-  import { Ellipsis, Search } from '$lib/components/ui/icons';
+  import { Bar, IconButton, Menu } from '@monolith/design-system';
+  import { Ellipsis, Search } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';

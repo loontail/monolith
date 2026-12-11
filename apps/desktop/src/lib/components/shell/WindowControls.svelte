@@ -4,11 +4,11 @@
   // system's 1 px line, in the colour of the text while the window is the active one and dimmed while
   // it is not. Under the pointer a cell takes the hover tint; close turns red with a white glyph. The
   // glyphs are the system's own and need no tooltip; a screen reader hears their names.
-  import { Pressable, type IconComponent } from '$lib/components/ui';
-  import { WindowClose, WindowMax, WindowMin, WindowRestore } from '$lib/components/ui/icons';
+  import { Pressable, type IconComponent } from '@monolith/design-system';
+  import { WindowClose, WindowMax, WindowMin, WindowRestore } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { win } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   const t = i18n.t;
 </script>

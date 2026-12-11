@@ -4,7 +4,7 @@
 
 import { createRawSnippet, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, cleanup, measureCuts, resizeCuts, settle, show } from '../ui/dom';
+import { all, cleanup, measureCuts, resizeCuts, settle, show } from '@monolith/design-system/dom';
 import CrumbsOf from './FileCrumbs.svelte';
 
 const FileCrumbs = CrumbsOf as unknown as Component<Record<string, unknown>>;

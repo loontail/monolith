@@ -12,7 +12,7 @@
 // reset and kept as the kind's one warm spare, or removed.
 
 import { schemeOrigin } from '$lib/platform';
-import { lookNow } from '$lib/theme.svelte';
+import { lookNow } from '@monolith/design-system/theme';
 import {
   PAGES,
   parseFromFrame,

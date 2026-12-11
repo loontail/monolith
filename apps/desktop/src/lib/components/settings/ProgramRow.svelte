@@ -2,7 +2,7 @@
   // A program of Settings, About: its version, or what is the matter with it and where the vendor says
   // what to do. The page opens behind the link dialog; an AI vendor's only in the system browser,
   // since Monolith's own refuses it.
-  import { Button, CutText, SettingRow, Spinner, Tip } from '$lib/components/ui';
+  import { Button, CutText, SettingRow, Spinner, Tip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProgramRow as Program } from '$lib/ipc/client';
   import { links } from '$lib/stores';

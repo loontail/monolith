@@ -21,16 +21,16 @@
     MonoText,
     ProjectMark,
     SettingRow,
-  } from '$lib/components/ui';
-  import { Branch, Shield } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Branch, Shield } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
   import { projectEditor } from '$lib/projects/editor';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { accounts, app, browser, projectMeta, projects, sessions } from '$lib/stores';
   import AccountMark from '../accounts/AccountMark.svelte';
   import AccountMenu from '../accounts/AccountMenu.svelte';

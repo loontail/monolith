@@ -1,7 +1,7 @@
 <script lang="ts">
   // Text from a request with its hidden characters shown as marked tokens (⟨U+202E⟩, BT-06).
   // Inline and without whitespace of its own, so it fits inside <pre> and code.
-  import { visibleParts } from '$lib/cards/visibleText';
+  import { visibleParts } from '@monolith/design-system/visibleText';
 
   let { text }: { text: string } = $props();
   let parts = $derived(visibleParts(text));

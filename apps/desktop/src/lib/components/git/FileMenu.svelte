@@ -1,7 +1,7 @@
 <script lang="ts">
   // The menu of a changed file, each row with its mark. Items that do not apply are left out;
   // it acts on every selected file where that makes sense.
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import {
     ArrowLeft,
     ArrowRight,
@@ -21,7 +21,7 @@
     RotateCcw,
     Stash,
     Trash2,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { sourceOf, split } from '$lib/git/changes';
   import {

@@ -1,7 +1,7 @@
 // The + menu: its steps and keys, what it opens, and its states.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { git } from '$lib/git';
 import { useGitApi } from '$lib/git/api';
 import { fakeGitApi, ok as gitOk, repoList, repoView } from '$lib/git/fake';

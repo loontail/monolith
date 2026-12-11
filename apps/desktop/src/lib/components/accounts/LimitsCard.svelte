@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { LOW, updated, windowRows } from '$lib/accounts/limits';
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, CardList, LoadingState, ProgressBar, SettingRow, Spinner } from '$lib/components/ui';
+  import { Button, CardList, LoadingState, ProgressBar, SettingRow, Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId } from '$lib/runtime/types';
   import { limits } from '$lib/stores';

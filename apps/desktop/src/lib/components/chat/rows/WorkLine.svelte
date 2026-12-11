@@ -5,8 +5,8 @@
   // tokens", the turn's clock and what the model wrote so far, and nothing of the step that runs
   // (the opened work shows it); only a start, a retry or a compaction says itself. The clock only
   // redraws the seconds; it writes nothing anywhere.
-  import { Pressable, Spinner } from '$lib/components/ui';
-  import { Check, ChevronRight } from '$lib/components/ui/icons';
+  import { Pressable, Spinner } from '@monolith/design-system';
+  import { Check, ChevronRight } from '@monolith/design-system/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
   import { liveWord } from '$lib/chat/live';

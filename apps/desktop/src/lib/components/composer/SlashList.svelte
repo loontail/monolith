@@ -2,7 +2,7 @@
   // The `/` list: the commands this chat knows, grouped by
   // where they come from, recently used ones first; the typed word's letters in bold. A pick only
   // writes the command into the box (hard constraint 4). The box keeps the focus and hands the list its keys.
-  import { PickList, type PickControl } from '$lib/components/ui';
+  import { PickList, type PickControl } from '@monolith/design-system';
   import { matchRanges, type SlashGroup, type SlashItem, type SlashMenuView } from '$lib/chat/composer';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 

@@ -22,7 +22,7 @@
     setLayerRoot,
     Slider,
     Timeline,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     FileTypeIcon,
     Info,
@@ -34,10 +34,10 @@
     Volume1,
     Volume2,
     VolumeX,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import {
     bitrate,
     clock,

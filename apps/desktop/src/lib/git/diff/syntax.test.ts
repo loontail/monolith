@@ -3,7 +3,7 @@
 // a file without a grammar left plain.
 
 import { describe, expect, it } from 'vitest';
-import type { DiffRun } from '$lib/components/ui';
+import type { DiffRun } from '@monolith/design-system';
 import type { Line } from './rows';
 import { DiffColours, grammarOf, MOST_LINE, parserOf, type DiffSide } from './syntax';
 

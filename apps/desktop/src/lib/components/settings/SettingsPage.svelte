@@ -1,7 +1,7 @@
 <script lang="ts">
   // A page of the Settings window: its title with its actions, and its groups. It scrolls on its own. Without a title it is the detail of a list (`MasterDetail`).
   import type { Snippet } from 'svelte';
-  import { CutText, scrollEdge } from '$lib/components/ui';
+  import { CutText, scrollEdge } from '@monolith/design-system';
   import { settings } from '$lib/stores';
   import MemoryNote from './MemoryNote.svelte';
 

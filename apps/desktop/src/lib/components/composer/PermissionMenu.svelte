@@ -9,13 +9,13 @@
   // menu. While a pick of the chat is on its way (`waiting`) the plate and the other rows wait,
   // faded, and say so; the plate keeps the focus the closing menu or Bypass's question gives back to
   // it, and opens nothing until the pick is over. The menu hangs from the plate.
-  import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
-  import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
+  import { Menu, Plate, Tip, type IconComponent } from '@monolith/design-system';
+  import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '@monolith/design-system/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
   import { autoAvailable, modelTitle } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { modeOff } from '$lib/policy/model';
   import {
     BYPASS_MODE,

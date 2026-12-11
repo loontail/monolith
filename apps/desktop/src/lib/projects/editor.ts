@@ -2,7 +2,7 @@
 // the card of a project just added, and the side bar's Change icon… (lib/components/ui/MarkEdit,
 // IconEditor).
 
-import type { IconEditorProps } from '$lib/components/ui';
+import type { IconEditorProps } from '@monolith/design-system';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { ProjectItem } from '$lib/ipc/client';
 import { plainTitle } from '$lib/layout/title';

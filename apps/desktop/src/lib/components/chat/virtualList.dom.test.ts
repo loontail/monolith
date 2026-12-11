@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, cleanup, settle, show } from '../ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import HarnessOf from './ListHarness.svelte';
 
 const Harness = HarnessOf as unknown as Component<Record<string, unknown>>;

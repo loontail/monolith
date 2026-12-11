@@ -1,7 +1,7 @@
 // What the header, the file popover and the status line under a text say of a file: its folder,
 // the facts of a text, and what a preview shows. Pure over plain data.
 
-import type { MarkState } from '$lib/components/ui';
+import type { MarkState } from '@monolith/design-system';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { FileKind, RootInfo, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';

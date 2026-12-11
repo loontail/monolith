@@ -6,8 +6,8 @@
   import { errorKey, FEATURE_LABEL, identityKey, ruleSite, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import type { PageError } from '$lib/browser/store.svelte';
-  import { EmptyState, IconButton, LoadingState, SettingRow } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  import { EmptyState, IconButton, LoadingState, SettingRow } from '@monolith/design-system';
+  import { X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import IdentityMark from '../../browser/IdentityMark.svelte';

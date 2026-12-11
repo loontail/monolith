@@ -5,7 +5,7 @@
 import type { AgentState, CommandState } from '$lib/agents/model';
 import type { PhaseState } from '$lib/agents/phases';
 import type { WorkflowAgentState } from '$lib/chat/events';
-import type { MarkState } from '$lib/components/ui';
+import type { MarkState } from '@monolith/design-system';
 
 export const AGENT_MARK: Readonly<Record<AgentState | CommandState, MarkState>> = {
   working: 'working',

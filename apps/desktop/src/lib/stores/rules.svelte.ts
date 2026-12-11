@@ -4,7 +4,7 @@
 // the core's name for it: the page cannot put in a rule that was not there. The clicks on the rules of
 // one file go one after another, each with what the one before left of the file.
 
-import { clicked, type UserEvent } from '$lib/gate.svelte';
+import { clicked, type UserEvent } from '@monolith/design-system/gate';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { CommandError, FileProblem, ProfileId, SettingsPlace, ShownFile } from '$lib/runtime/types';

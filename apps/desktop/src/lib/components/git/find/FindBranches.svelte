@@ -4,9 +4,9 @@
   // Checked while some are hidden, it alone is in Solo. As the Branch chip's menu a field of its own
   // finds one; opened by `branch:` in Find's field (`control`) that field has the keys and what
   // follows the word finds one, and a row picked is `onpick`'s.
-  import { PickList, type PickControl } from '$lib/components/ui';
-  import { Branch, Cloud, FolderGit2 } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { PickList, type PickControl } from '@monolith/design-system';
+  import { Branch, Cloud, FolderGit2 } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { matchRanges } from '$lib/chat/composer';
   import { localKey } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';

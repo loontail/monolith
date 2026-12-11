@@ -23,9 +23,9 @@
     LoadingState,
     Menu,
     Segmented,
-  } from '$lib/components/ui';
-  import { Ellipsis, X } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Ellipsis, X } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { setSplit } from '$lib/git';
   import type { DiffSource, DiffWhat } from '$lib/git/api';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';

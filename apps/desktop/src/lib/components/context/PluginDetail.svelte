@@ -3,7 +3,7 @@
   // row); Reload for a failed one while the chat's process runs (it reloads there), and the chat's
   // own "Turn off here" where a choice can name it (`name@marketplace`; a plugin that only failed may
   // be known by its name alone).
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import { pluginDetail, type PluginItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';

@@ -7,8 +7,8 @@
   // Latched on while it is open; while branches are in Solo or hidden in the graph, which in its
   // tooltip (no count over its icon). Esc, a second press or a press outside closes it;
   // the focus goes back to the tool.
-  import { Popover, pressOpen } from '$lib/components/ui';
-  import { ListFilter } from '$lib/components/ui/icons';
+  import { Popover, pressOpen } from '@monolith/design-system';
+  import { ListFilter } from '@monolith/design-system/icons';
   import { NO_CONDITIONS } from '$lib/git/find';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';

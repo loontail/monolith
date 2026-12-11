@@ -15,8 +15,8 @@
     IslandSide,
     LoadingState,
     Pressable,
-  } from '$lib/components/ui';
-  import { FileType, ListTree } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileType, ListTree } from '@monolith/design-system/icons';
   import type { DocBlock, DocumentPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';

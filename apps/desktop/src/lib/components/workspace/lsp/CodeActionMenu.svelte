@@ -3,7 +3,7 @@
   // system's menu under the caret. Picking one shows its edit as a preview (nothing writes before
   // Apply) or runs its command, whose edits come back to the same preview. Esc or a click outside
   // picks nothing and gives the caret back.
-  import { Menu } from '$lib/components/ui';
+  import { Menu } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { lspUi } from '$lib/workspace/lsp/ui.svelte';
 

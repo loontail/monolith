@@ -16,8 +16,8 @@
     type SiteState,
   } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { CutText, Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
-  import type { IconComponent } from '$lib/components/ui';
+  import { CutText, Input, PickControl, PickList, Popover, Pressable, Tip } from '@monolith/design-system';
+  import type { IconComponent } from '@monolith/design-system';
   import {
     Ban,
     File,
@@ -27,10 +27,10 @@
     TriangleAlert,
     Wifi,
     WifiOff,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, browser, layout, win } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import SitePopover from './SitePopover.svelte';
 
   let { page, visible }: { page: Page; visible: boolean } = $props();

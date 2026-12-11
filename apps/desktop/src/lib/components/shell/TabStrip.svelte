@@ -27,18 +27,18 @@
     CutText,
     Menu,
     sameChoice,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
-  import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
+  import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { layout } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { copyText } from '$lib/workspace/external';
   import { files } from '$lib/workspace/files';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
   import { TABS, tabTitle } from './registry';

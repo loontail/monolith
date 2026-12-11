@@ -5,8 +5,16 @@
   // Only matches, a switch. Where the head is narrow its chips, Aa and .* are not in it: the rows say
   // what Author, Date and Branch are set to, Aa and .* are switches here, and Clear filters takes
   // every filter out. The field has the keys: ↓ and ↑ go into the rows, Enter or Tab picks one.
-  import { PickList, type PickControl } from '$lib/components/ui';
-  import { Branch, Calendar, CaseSensitive, Eraser, EyeOff, Regex, User } from '$lib/components/ui/icons';
+  import { PickList, type PickControl } from '@monolith/design-system';
+  import {
+    Branch,
+    Calendar,
+    CaseSensitive,
+    Eraser,
+    EyeOff,
+    Regex,
+    User,
+  } from '@monolith/design-system/icons';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { wordOf, type Qualifier } from './query';

@@ -16,7 +16,7 @@ import { gitUi } from '$lib/git/ui.svelte';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
-import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { PANELS, type PanelContext } from '../../shell/registry';
 import RemoteOf from '../dialogs/ChooseRemote.svelte';
 import BranchOf from './BranchButton.svelte';

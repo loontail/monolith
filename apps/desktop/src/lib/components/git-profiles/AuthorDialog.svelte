@@ -2,7 +2,7 @@
   // "Edit author" of a Git profile: the name and the e-mail its commits carry, the label over each
   // field so that a long e-mail fits, and under the title where they are written. Saving writes them
   // into every repository of the profile; what could not be written is said on the page.
-  import { Button, Dialog, Field, Input } from '$lib/components/ui';
+  import { Button, Dialog, Field, Input } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import {

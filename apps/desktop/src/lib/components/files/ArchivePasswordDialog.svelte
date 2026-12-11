@@ -4,8 +4,8 @@
   // checks it and, when it is right, keeps it in its memory for that archive while its tab is open
   // (never written to disk, never logged). A wrong one says so and the dialog stays; Cancel or
   // Escape gives none. The field is cleared as it closes.
-  import { visibleText } from '$lib/cards/visibleText';
-  import { Button, Dialog, Field, Input } from '$lib/components/ui';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { Button, Dialog, Field, Input } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { archiveLocks } from '$lib/workspace/archiveLocks.svelte';
 

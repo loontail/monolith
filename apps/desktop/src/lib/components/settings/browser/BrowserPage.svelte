@@ -7,7 +7,7 @@
   import { errorKey } from '$lib/browser/model';
   import type { BrowserSettings } from '$lib/browser/port';
   import type { MicrosoftChoice, PageError } from '$lib/browser/store.svelte';
-  import { CardList, EmptyState, Select, Switch } from '$lib/components/ui';
+  import { CardList, EmptyState, Select, Switch } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';

@@ -4,7 +4,7 @@
 // Date chip draws. Conditions of different kinds hold together, several authors any of them. The
 // branches are Solo (`solo.ts`), beside. Days are the user's local ones. Pure.
 
-import { dayOf, daysAfter, daysBetween, daysIn, monthOf, monthsAfter } from '$lib/days';
+import { dayOf, daysAfter, daysBetween, daysIn, monthOf, monthsAfter } from '@monolith/design-system/days';
 import type { GraphFilter } from './api';
 
 export { dayOf, daysAfter };

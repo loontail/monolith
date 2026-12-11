@@ -7,8 +7,8 @@
   import { untrack } from 'svelte';
   import { sizeText, type Prompt } from '$lib/browser/model';
   import type { Answer, SiteFeature } from '$lib/browser/port';
-  import { Button, Input, QuestionStrip } from '$lib/components/ui';
-  import type { IconComponent } from '$lib/components/ui';
+  import { Button, Input, QuestionStrip } from '@monolith/design-system';
+  import type { IconComponent } from '@monolith/design-system';
   import {
     ArrowDownToLine,
     CircleQuestionMark,
@@ -17,8 +17,8 @@
     Mic,
     Shield,
     Video,
-  } from '$lib/components/ui/icons';
-  import { Gate, type UserEvent } from '$lib/gate.svelte';
+  } from '@monolith/design-system/icons';
+  import { Gate, type UserEvent } from '@monolith/design-system/gate';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
 

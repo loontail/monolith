@@ -2,7 +2,7 @@
   // Inline markdown nodes. The markup is kept on few lines on purpose: whitespace inside
   // inline elements would show as extra spaces.
   import type { Inline } from '$lib/markdown';
-  import { Pressable, Tip } from '$lib/components/ui';
+  import { Pressable, Tip } from '@monolith/design-system';
   import { links } from '$lib/stores';
   import CodeSpan from './CodeSpan.svelte';
   import Inlines from './Inlines.svelte';

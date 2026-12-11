@@ -1,8 +1,8 @@
 <script lang="ts">
   // DEV ONLY: every icon, ours first, then the file-type icons of some names.
   import type { Component } from 'svelte';
-  import * as icons from '$lib/components/ui/icons';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import * as icons from '@monolith/design-system/icons';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
 
   const NOT_MARKS = new Set(['RawIcon', 'FileTypeIcon', 'ICON_SIZES']);
   const all = Object.entries(icons).filter(([name]) => !NOT_MARKS.has(name)) as [

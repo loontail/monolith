@@ -11,8 +11,8 @@ import { runtime } from '$lib/runtime';
 import { app, cli, keymap, lsp, projectMeta, projects, sessions, settings, ui } from '$lib/stores';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
-import { ProjectMark } from '../ui';
-import { $, all, cleanup, click, press, settle, show, trusted } from '../ui/dom';
+import { ProjectMark } from '@monolith/design-system';
+import { $, all, cleanup, click, press, settle, show, trusted } from '@monolith/design-system/dom';
 import { SETTINGS } from './sections';
 import SettingsWindow from './SettingsWindow.svelte';
 

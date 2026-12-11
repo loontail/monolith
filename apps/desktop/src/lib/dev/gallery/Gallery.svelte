@@ -9,11 +9,16 @@
   // wide, and nothing runs out of what has `data-narrow`. `data-force` is the states
   // scripts/ui/design.mjs forces on an element (hover, active, focus-visible), or on what
   // `data-force-on` finds in it.
-  import { Tooltip } from '$lib/components/ui';
+  import { Tooltip } from '@monolith/design-system';
   import { followGlass } from '$lib/glass';
   import { KEYS_ATTRIBUTE } from '$lib/keys/modality';
   import { readSetting } from '$lib/stores/settings.svelte';
-  import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
+  import {
+    applyLook,
+    DEFAULT_CODE_FONT,
+    DEFAULT_TEXT_SIZE,
+    DEFAULT_THEME,
+  } from '@monolith/design-system/theme';
   import { SECTIONS } from './sections';
 
   const MARKER = 'monolith design gallery';

@@ -3,7 +3,7 @@
 
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';

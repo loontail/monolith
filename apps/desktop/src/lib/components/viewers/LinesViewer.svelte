@@ -7,12 +7,12 @@
   // (the open-files store's watcher) is indexed again, at the same place or at the end with Follow.
   // JSON Lines read here too.
   import { untrack } from 'svelte';
-  import { IconButton, Input, scrollStop, sideScroll } from '$lib/components/ui';
-  import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
+  import { IconButton, Input, scrollStop, sideScroll } from '@monolith/design-system';
+  import { ArrowDownToLine, TextWrap } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { look } from '$lib/theme.svelte';
-  import { canvasFont } from '$lib/typography';
-  import { cn } from '$lib/utils';
+  import { look } from '@monolith/design-system/theme';
+  import { canvasFont } from '@monolith/design-system/typography';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
   import { extensionOf } from '$lib/workspace/preview';

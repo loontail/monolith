@@ -2,9 +2,9 @@
   // "Replace in 12 files?": what is replaced by what, the first six files with
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
-  import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CardList, CutParts, CutText, Dialog, ELLIPSIS } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { Button, CardList, CutParts, CutText, Dialog, ELLIPSIS } from '@monolith/design-system';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
   import { lineOf } from '$lib/workspace/filesPanel.svelte';

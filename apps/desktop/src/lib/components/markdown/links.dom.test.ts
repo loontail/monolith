@@ -4,7 +4,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, cleanup, show } from '../ui/dom';
+import { all, cleanup, show } from '@monolith/design-system/dom';
 import MarkdownOf from './Markdown.svelte';
 
 const Markdown = MarkdownOf as unknown as Component<Record<string, unknown>>;

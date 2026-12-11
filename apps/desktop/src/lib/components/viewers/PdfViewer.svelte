@@ -6,8 +6,16 @@
   // frame reports, never its strings. The page count goes to the file popover. A new version on disk
   // opens again at the page the tab was on. One that cannot be shown offers Show in Explorer.
   import { onDestroy } from 'svelte';
-  import { Button, IconButton, Input, LoadingState, Menu } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, Minus, PanelLeft, Plus, RotateCw, Search } from '$lib/components/ui/icons';
+  import { Button, IconButton, Input, LoadingState, Menu } from '@monolith/design-system';
+  import {
+    ChevronDown,
+    ChevronUp,
+    Minus,
+    PanelLeft,
+    Plus,
+    RotateCw,
+    Search,
+  } from '@monolith/design-system/icons';
   import type { RootInfo, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';

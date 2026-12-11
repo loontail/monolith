@@ -21,13 +21,13 @@
   import { untrack } from 'svelte';
   import { afterPaint } from '$lib/afterPaint';
   import { chatWidth } from '$lib/browser/split';
-  import { Island, IslandGap, LoadingState } from '$lib/components/ui';
+  import { Island, IslandGap, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
+  import { ISLAND_GAP, islands } from '@monolith/design-system/islands';
   import type { TabKind, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
   import { KeptViews } from './kept';
   import { TABS, tabLabel } from './registry';

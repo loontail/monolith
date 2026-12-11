@@ -5,7 +5,7 @@
   // vendor's site, the organization's policy, a port of the app, no engine) or where a page's own menu
   // asked for the system browser. A link that cannot be opened at all says why.
   import { tick } from 'svelte';
-  import { Button, Dialog } from '$lib/components/ui';
+  import { Button, Dialog } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LinkRefusal } from '$lib/links';
   import { links } from '$lib/stores';

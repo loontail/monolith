@@ -11,7 +11,7 @@
   // whether it is checked out or not (another one's pull goes only forward), and what it follows is
   // set or taken away here. A branch checked out in another worktree is that worktree's row with the
   // branch's rows in it, one menu: Open stands for its Check out, Remove for its Delete.
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import {
     ArchiveRestore,
     ArrowDownToLine,
@@ -42,8 +42,8 @@
     Trash2,
     Unlink,
     X,
-  } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { reaches } from '$lib/git/graph/reach';
   import { commitFacts } from '$lib/git/menuFacts';

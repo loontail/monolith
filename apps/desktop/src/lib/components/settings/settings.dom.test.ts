@@ -28,8 +28,18 @@ import {
 } from '$lib/stores';
 import { updatesPort, useUpdatesPort, type UpdatesPort } from '$lib/updates/port';
 import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
-import { $, all, cleanup, click, focused, measureCuts, press, settle, show } from '../ui/dom';
-import { GRACE_MS } from '../ui/hold.svelte';
+import {
+  $,
+  all,
+  cleanup,
+  click,
+  focused,
+  measureCuts,
+  press,
+  settle,
+  show,
+} from '@monolith/design-system/dom';
+import { GRACE_MS } from '@monolith/design-system/hold.svelte';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
 import { SOUGHT_ATTRIBUTE } from './focus';

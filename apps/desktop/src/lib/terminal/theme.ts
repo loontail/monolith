@@ -3,9 +3,9 @@
 // reaches open terminals (./controller.ts).
 
 import type { ITerminalOptions, ITheme } from '@xterm/xterm';
-import { ANSI, codeMetrics, TOKENS } from '$lib/palette';
-import { codeFamily, lookNow, type Theme } from '$lib/theme.svelte';
-import { TERMINAL_LEADING } from '$lib/typography';
+import { ANSI, codeMetrics, TOKENS } from '@monolith/design-system/palette';
+import { codeFamily, lookNow, type Theme } from '@monolith/design-system/theme';
+import { TERMINAL_LEADING } from '@monolith/design-system/typography';
 
 /** A translucent token, `rgb(r g b / n%)`, as xterm.js reads it: `rgba(r, g, b, a)`. */
 export function xtermColor(token: string): string {

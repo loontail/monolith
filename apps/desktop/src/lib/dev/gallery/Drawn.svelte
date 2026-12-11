@@ -22,7 +22,7 @@
     Select,
     StateMark,
     Switch,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowUp,
     Branch,
@@ -37,7 +37,7 @@
     Stop,
     Terminal,
     Video,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS } from './colors';
   import Row from './Row.svelte';
 

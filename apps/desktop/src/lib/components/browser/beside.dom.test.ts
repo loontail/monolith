@@ -7,7 +7,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
-import { cleanup, settle, show } from '$lib/components/ui/dom';
+import { cleanup, settle, show } from '@monolith/design-system/dom';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { TabRef } from '$lib/layout/strip';
 import { browser, keymap, layout, sessions } from '$lib/stores';

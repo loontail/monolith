@@ -21,7 +21,7 @@ import StopAllOf from '../agents/AgentsStopAll.svelte';
 import ContextOf from '../context/ContextView.svelte';
 import type { PanelContext } from '../shell/registry';
 import TabOf from '../shell/views/ChatTab.svelte';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import { CARD_FIRST_MS } from './shown.svelte';
 
 type View = Component<Record<string, unknown>>;

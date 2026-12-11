@@ -2,11 +2,11 @@
   // What a drag between an archive's tree and the Files tree carries, beside the pointer: the names,
   // and what a drop there does ("Extract into crates/runtime", "Add to src in source.zip", "Move into
   // docs" within the archive), or why it does nothing (an archive that takes no files).
-  import { CutText } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
-  import { ArrowDownToLine, Ban } from '$lib/components/ui/icons';
+  import { CutText } from '@monolith/design-system';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
+  import { ArrowDownToLine, Ban } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import type { Drag } from '$lib/workspace/archiveDrag.svelte';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
   import { namesWords } from '$lib/workspace/archives';

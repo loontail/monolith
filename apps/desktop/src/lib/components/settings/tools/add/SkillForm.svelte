@@ -1,7 +1,7 @@
 <script lang="ts">
   // Add, Skill: its name, what it is for, and where it goes. "Create" writes its
   // SKILL.md and opens it; "From a folder" copies a folder that holds one.
-  import { CardList, Input, SettingRow } from '$lib/components/ui';
+  import { CardList, Input, SettingRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SkillAdd } from '$lib/tools/add.svelte';
   import { failureText } from '$lib/tools/errors';

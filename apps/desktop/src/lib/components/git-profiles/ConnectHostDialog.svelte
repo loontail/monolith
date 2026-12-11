@@ -20,7 +20,7 @@
     SettingRow,
     Spinner,
     type Choice,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import { RUNNING_STEPS } from '$lib/git-profiles/signin.svelte';
   import type { SignInMethod, SshKeyView } from '$lib/git-profiles/contract';

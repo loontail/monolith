@@ -11,7 +11,7 @@ import type { TabRef } from '$lib/layout/strip';
 import { app } from '$lib/stores';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { files } from '$lib/workspace/files';
-import { all, cleanup, settle, show } from '../ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import FileEdit from './FileEdit.svelte';
 import FilePreview from './FilePreview.svelte';
 

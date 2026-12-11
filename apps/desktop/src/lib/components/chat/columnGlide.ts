@@ -16,8 +16,8 @@
 // and it says so as its glide ends or stops (`FROST_SETTLE`), for the frost of anything in it to be
 // placed again.
 
-import { FROST_SETTLE } from '$lib/frost';
-import { EASE, panelMs } from '$lib/motion';
+import { FROST_SETTLE } from '@monolith/design-system/frost';
+import { EASE, panelMs } from '@monolith/design-system/motion';
 
 /** How soon after the panel moved a column's new place counts as the panel's move, ms. */
 export const PANEL_MOVE_MS = 400;

@@ -3,8 +3,8 @@
   // order the CLI takes them; one goes into the transcript when the CLI reads it. Until then: Edit
   // (back into the composer, before what it holds), Send now (it interrupts the turn and goes next)
   // and Remove (gone, with Undo). Each waits for the CLI's receipt.
-  import { CardList, IconButton } from '$lib/components/ui';
-  import { ArrowUp, Clock, Paperclip, Pen, X } from '$lib/components/ui/icons';
+  import { CardList, IconButton } from '@monolith/design-system';
+  import { ArrowUp, Clock, Paperclip, Pen, X } from '@monolith/design-system/icons';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, sessions } from '$lib/stores';

@@ -3,7 +3,7 @@
 // changed while it was open, settle again from there.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, settle, show, trusted } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show, trusted } from '@monolith/design-system/dom';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result, TrustStatus } from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';

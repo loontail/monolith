@@ -6,8 +6,15 @@
   // its top edge moves, and the window keeps its share of the height.
   // Cells and language go to the file popover. A new version on disk is read again in place.
   import { onDestroy } from 'svelte';
-  import { Button, CutText, EmptyState, IconButton, LoadingState, ResizeHandle } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  import {
+    Button,
+    CutText,
+    EmptyState,
+    IconButton,
+    LoadingState,
+    ResizeHandle,
+  } from '@monolith/design-system';
+  import { X } from '@monolith/design-system/icons';
   import CodeFence from '$lib/components/markdown/CodeFence.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
   import Markdown from '$lib/components/markdown/Markdown.svelte';

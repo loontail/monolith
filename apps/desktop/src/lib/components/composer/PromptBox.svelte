@@ -9,8 +9,8 @@
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
   // click.
   import { untrack, type Snippet } from 'svelte';
-  import { FilePick, IconButton, Popover, PickControl, Textarea } from '$lib/components/ui';
-  import { Paperclip } from '$lib/components/ui/icons';
+  import { FilePick, IconButton, Popover, PickControl, Textarea } from '@monolith/design-system';
+  import { Paperclip } from '@monolith/design-system/icons';
   import {
     composerKey,
     MAX_ATTACHMENTS,
@@ -30,7 +30,7 @@
   import { modalOpen } from '$lib/keys/modal';
   import { primaryKey } from '$lib/platform';
   import { keymap } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { keepsClear } from '../shell/notices';
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';

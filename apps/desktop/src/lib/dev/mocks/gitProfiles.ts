@@ -42,7 +42,7 @@ import {
   sshKeyDetail,
 } from '$lib/git-profiles/model';
 import { useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
-import { RING_COLORS } from '$lib/identity';
+import { RING_COLORS } from '@monolith/design-system/identity';
 import { mockProjectRepos, mockRepoIdentity, setMockRepoIdentity } from './git';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';

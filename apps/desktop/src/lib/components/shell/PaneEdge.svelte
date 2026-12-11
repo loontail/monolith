@@ -36,7 +36,7 @@
   // between the part and the rest, the handle over the line between them. `pane`: which side of the
   // edge the part stands on. Let go at the part's own width, nothing is kept; a double click forgets
   // the width, though the part's own is more than the room it has now.
-  import { ResizeHandle } from '$lib/components/ui';
+  import { ResizeHandle } from '@monolith/design-system';
 
   let {
     id,

@@ -11,7 +11,7 @@
 // the function fails there. Where it is not found, the text is as xterm.js draws it.
 
 import type { Terminal } from '@xterm/xterm';
-import { blackOrWhite, dimmed, type Rgb } from '$lib/palette';
+import { blackOrWhite, dimmed, type Rgb } from '@monolith/design-system/palette';
 
 /** A colour inside xterm.js. */
 interface Color {

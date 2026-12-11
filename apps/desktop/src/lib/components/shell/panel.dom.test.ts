@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';

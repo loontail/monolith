@@ -2,9 +2,9 @@
   // The key/value lines of a detail in the Context panel: a 72 px key
   // and its value. Names, paths and commands are cut with the whole in their tip; free text (why
   // something failed) wraps, as the Log's does.
-  import { CutText, type Tone } from '$lib/components/ui';
+  import { CutText, type Tone } from '@monolith/design-system';
   import type { KeyValue } from '$lib/context/model';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let { rows }: { rows: readonly KeyValue[] } = $props();
 

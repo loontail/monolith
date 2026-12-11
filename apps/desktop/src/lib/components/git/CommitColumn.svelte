@@ -8,8 +8,8 @@
   // gives way to a spinner, and they take its place, from the top (Steady); before anything showed,
   // or once it gave way, its head says what comes. Its head shows a line at its foot while what is
   // under it is scrolled (`scrollEdge`).
-  import { Bar, Button, Held, IconButton, Menu, Steady } from '$lib/components/ui';
-  import { ArchiveRestore, Ellipsis, Pop } from '$lib/components/ui/icons';
+  import { Bar, Button, Held, IconButton, Menu, Steady } from '@monolith/design-system';
+  import { ArchiveRestore, Ellipsis, Pop } from '@monolith/design-system/icons';
   import { selectionKey } from '$lib/git/pane';
   import { stashKey } from '$lib/git/refs';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';

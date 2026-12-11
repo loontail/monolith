@@ -27,9 +27,9 @@
     Select,
     Spinner,
     Steady,
-  } from '$lib/components/ui';
-  import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';

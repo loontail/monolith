@@ -14,11 +14,11 @@
     LoadingState,
     Pressable,
     scrollStop,
-  } from '$lib/components/ui';
-  import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { JsonClient } from '$lib/workspace/jsonClient';
   import {

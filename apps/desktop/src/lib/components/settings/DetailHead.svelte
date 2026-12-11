@@ -7,8 +7,8 @@
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
   import type { Snippet } from 'svelte';
-  import { CopyButton, CutText, IconButton, InlineInput, inlinePlace, Menu } from '$lib/components/ui';
-  import { Ellipsis } from '$lib/components/ui/icons';
+  import { CopyButton, CutText, IconButton, InlineInput, inlinePlace, Menu } from '@monolith/design-system';
+  import { Ellipsis } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let {

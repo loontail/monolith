@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DAY } from '$lib/age';
-import { contrast, mix, over, parseHex, TOKENS, type Rgb } from '$lib/palette';
-import { DRAWN_THEMES } from '$lib/theme.svelte';
+import { contrast, mix, over, parseHex, TOKENS, type Rgb } from '@monolith/design-system/palette';
+import { DRAWN_THEMES } from '@monolith/design-system/theme';
 import type { BlameCommit } from './api';
 import { commitsOf, gitLinesOf, HEAT_STEPS, heatsOf, keptLines, nameOf } from './blame';
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
@@ -66,7 +66,10 @@ describe('Blame of a text (2.7)', () => {
   it('draws the steps apart on the editor’s ground, the newest seen as a mark', () => {
     // Each step's colour in styles/tokens.css: the newest is `--blame-heat`, the rest a share of it
     // over `--line`.
-    const css = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+    const css = readFileSync(
+      new URL('../../../../../packages/design-system/src/styles/tokens.css', import.meta.url),
+      'utf8',
+    );
     const shares = Array.from({ length: HEAT_STEPS }, (_, step) => {
       const value = new RegExp(String.raw`--blame-heat-${step}: ([^;]+);`).exec(css)?.[1];
       if (value === 'var(--blame-heat)') return 100;

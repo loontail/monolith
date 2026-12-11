@@ -11,7 +11,7 @@
   // and origin, then parsed with the schema's caps (frames.svelte.ts).
   import { untrack } from 'svelte';
   import { layout } from '$lib/stores';
-  import { look } from '$lib/theme.svelte';
+  import { look } from '@monolith/design-system/theme';
   import { frames, PAGE_URL } from '$lib/viewers/frames.svelte';
   import { previewTabs } from '$lib/workspace/previewTabs';
 

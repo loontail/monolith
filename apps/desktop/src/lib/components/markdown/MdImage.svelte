@@ -4,7 +4,7 @@
   // to load, is its alt text and address as text. Nothing remote is ever requested. One the resolver
   // answered before (a row of a chat drawn again) is the image from its first frame.
   import { untrack } from 'svelte';
-  import { Pressable } from '$lib/components/ui';
+  import { Pressable } from '@monolith/design-system';
   import { localImage, markdownImages, type MarkdownImage } from './images';
 
   let { href, alt }: { href: string; alt: string } = $props();

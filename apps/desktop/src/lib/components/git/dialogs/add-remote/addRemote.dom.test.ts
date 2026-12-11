@@ -9,7 +9,7 @@ import { fakeGitApi, ok, repoDetail, repoView } from '$lib/git/fake';
 import { GitOps } from '$lib/git/ops.svelte';
 import { RepoState } from '$lib/git/repo.svelte';
 import { GitStorage } from '$lib/git/storage';
-import { $, all, cleanup, click, settle } from '../../../ui/dom';
+import { $, all, cleanup, click, settle } from '@monolith/design-system/dom';
 import AddRemoteDialog from './AddRemoteDialog.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;

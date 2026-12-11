@@ -2,7 +2,7 @@
   // The row of one setting: its name and its control. A change that could not be saved goes back by
   // itself, and the second line says why until the next one.
   import type { Snippet } from 'svelte';
-  import { SettingRow } from '$lib/components/ui';
+  import { SettingRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SettingKey } from '$lib/ipc/client';
   import { settings } from '$lib/stores';

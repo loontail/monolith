@@ -13,8 +13,8 @@
 
 import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
-import '../../src/styles/tokens.css';
-import '../../src/styles/scrollbars.css';
+import '../../../../packages/design-system/src/styles/tokens.css';
+import '../../../../packages/design-system/src/styles/scrollbars.css';
 import './viewer.css';
 import {
   followScrollbars,

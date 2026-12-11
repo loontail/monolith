@@ -6,7 +6,7 @@
   // Tab goes the way the rows read. It is the design system's bare field among controls: no box, set
   // off from the buttons by its margin, a line under the text while it has the focus.
   import type { Snippet } from 'svelte';
-  import { Input } from '$lib/components/ui';
+  import { Input } from '@monolith/design-system';
 
   interface Props {
     value: string;

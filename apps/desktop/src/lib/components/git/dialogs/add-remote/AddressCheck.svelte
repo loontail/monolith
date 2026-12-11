@@ -2,9 +2,9 @@
   // By address, in Add a remote: the field says what kind of address it is and on which host, and
   // whether that host is one of the profile's integrations; Check access reads it with `git
   // ls-remote` as the repository's Git profile, only on the click, and says what it found.
-  import { Button, Field, Input } from '$lib/components/ui';
-  import { CircleCheck, CircleX, Plug } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Field, Input } from '@monolith/design-system';
+  import { CircleCheck, CircleX, Plug } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitOps } from '$lib/git';
   import type { AccessCheck, RemoteHostView } from '$lib/git/api';
   import { addressProblem, isPlainHttp, type AddressProblem } from '$lib/git/names';

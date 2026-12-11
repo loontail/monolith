@@ -1,7 +1,7 @@
 <script lang="ts">
   // A read-only document of a chat, by its name (`doc:<chat>:<name>`): its plan.
   // A name this build does not know says it is gone.
-  import { CutText, EmptyState } from '$lib/components/ui';
+  import { CutText, EmptyState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import PlanDocument from '../../chat/plan/PlanDocument.svelte';

@@ -18,7 +18,7 @@ import {
   type CodeFont,
   type TextSize,
   type ThemeSetting,
-} from '$lib/theme.svelte';
+} from '@monolith/design-system/theme';
 
 /**
  * The shell a new terminal starts: 'auto' or a shell kind, Windows' or macOS's (one of the other

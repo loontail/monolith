@@ -2,7 +2,7 @@
   // What says that something is on its way, once it takes longer than a blink: the same moment
   // LoadingState waits, so that no wait shows sooner in Settings than elsewhere.
   import { onMount, type Snippet } from 'svelte';
-  import { LATE_MS } from '$lib/components/ui';
+  import { LATE_MS } from '@monolith/design-system';
 
   let { children }: { children: Snippet } = $props();
 

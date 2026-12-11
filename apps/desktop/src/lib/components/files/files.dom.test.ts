@@ -2,7 +2,7 @@
 // and the row that has the focus is always there, however far the keys walk.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '@monolith/design-system/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
 import { targetId } from '$lib/layout/strip';
 import { layout } from '$lib/stores';

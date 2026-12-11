@@ -6,7 +6,7 @@
   // it on hover. A viewer with a status line (the 3D model's) puts its facts here as notes and its
   // switches at the end; the notes give way first.
   import type { Snippet } from 'svelte';
-  import { Button, CutParts, type CutPart } from '$lib/components/ui';
+  import { Button, CutParts, type CutPart } from '@monolith/design-system';
 
   let {
     notes,

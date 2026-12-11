@@ -8,9 +8,9 @@
   // archive says what stays where it is (a file and a folder of one name, as in the Files tree):
   // "Move here?" where nothing is replaced, Move off where nothing would move. Only the user's click
   // answers; Escape or Cancel writes nothing.
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { formatBytes } from '$lib/chat/composer';
-  import { Checkbox } from '$lib/components/ui';
+  import { Checkbox } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { archiveOps, type Question } from '$lib/workspace/archiveOps.svelte';
   import { namesWords } from '$lib/workspace/archives';

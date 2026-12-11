@@ -8,9 +8,9 @@
   // with a few colours of the palette, a project's name and its quiet words on each.
   import type { Attachment } from 'svelte/attachments';
   import { frameGlow } from '$lib/frame';
-  import { identityTone } from '$lib/identity';
-  import { ISLAND_GAP } from '$lib/layout/island.svelte';
-  import type { Theme } from '$lib/theme.svelte';
+  import { identityTone } from '@monolith/design-system/identity';
+  import { ISLAND_GAP } from '@monolith/design-system/islands';
+  import type { Theme } from '@monolith/design-system/theme';
   import {
     Bar,
     Button,
@@ -21,7 +21,7 @@
     NavRow,
     PanelBody,
     PanelButton,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     Inbox,
     PanelAgents,
@@ -31,7 +31,7 @@
     Search,
     SideBar,
     SquarePen,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
 
   const nothing = () => undefined;
   const CHATS = [

@@ -5,8 +5,8 @@
   // rest is looked after: the plan, billing and the account itself are the vendor's, on its site,
   // which opens in the system browser.
   import { ACCOUNT_SITE, PROGRAM } from '$lib/accounts/names';
-  import { CardList, IconButton, KeyValueRow, MonoText, Pressable } from '$lib/components/ui';
-  import { ExternalLink, FolderOpen, Info } from '$lib/components/ui/icons';
+  import { CardList, IconButton, KeyValueRow, MonoText, Pressable } from '@monolith/design-system';
+  import { ExternalLink, FolderOpen, Info } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { cli, links } from '$lib/stores';

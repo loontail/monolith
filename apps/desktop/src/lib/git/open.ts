@@ -2,7 +2,7 @@
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import { afterPaint } from '$lib/afterPaint';
-import { GRACE_MS } from '$lib/components/ui/hold.svelte';
+import { GRACE_MS } from '@monolith/design-system/hold.svelte';
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';

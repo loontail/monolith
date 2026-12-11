@@ -19,9 +19,9 @@
     Pressable,
     Segmented,
     Tabs,
-  } from '$lib/components/ui';
-  import { ChevronDown, Link, Plus, Settings } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { ChevronDown, Link, Plus, Settings } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { RepoVisibility } from '$lib/git/api';
   import {

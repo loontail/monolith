@@ -4,7 +4,7 @@
 // keys and the pictures are scenes (scripts/ui/terminal.mjs).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, measureCuts, resizeCuts, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, measureCuts, resizeCuts, settle, show } from '@monolith/design-system/dom';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { Result } from '$lib/runtime/types';
 import { app, layout, ui } from '$lib/stores';
