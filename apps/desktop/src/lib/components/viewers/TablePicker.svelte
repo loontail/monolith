@@ -114,7 +114,8 @@
                         {t('viewer.rows', { count: Number(table.rows).toLocaleString('en') })}
                       </span>
                     {/if}
-                    {#if index === current}<Check size={16} class="text-fg" />{/if}
+                    <!-- Every row keeps the check's room, so the counts end in one column. -->
+                    <Check size={16} class={index === current ? 'shrink-0 text-fg' : 'invisible shrink-0'} />
                   {/snippet}
                 </PickList.Item>
               {/each}

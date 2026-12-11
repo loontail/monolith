@@ -56,9 +56,14 @@
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
   /** The folders, each a step of the Files panel's tree; none for a file that is its own root. */
   let crumbs = $derived(tab.target ? crumbsOf(tab.target, doc.root) : []);
-  /** What is not text has its preview, and nothing to choose. */
+  /**
+   * What is not text has its preview, and nothing to choose; nor has a text too large to edit, which
+   * shows line by line and read-only: a lone Edit there would say what it does not do.
+   */
   let items = $derived(
-    modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: labels[value] })) : [],
+    modes.length > 1 || (modes[0] === 'edit' && doc.status !== 'tooLarge')
+      ? modes.map((value) => ({ value, label: labels[value] }))
+      : [],
   );
   let one = $derived(width < ONE_CHIP);
   /**

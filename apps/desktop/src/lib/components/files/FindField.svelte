@@ -1,7 +1,7 @@
 <script lang="ts">
   // The field of the Files panel: at rest exactly the drawn "Find in files"; with
-  // the focus or text it has Match case, Whole word and Regular expression, and a row of chips under
-  // it (Replace, Filter, Context) with the running search's Stop or the results' Collapse all. Replace
+  // the focus or text it has Match case, Whole word and Regular expression; with text, a row of chips
+  // under it (Replace, Filter, Context) with the running search's Stop or the results' Collapse all. Replace
   // adds its field and Replace all; Filter its two globs and two switches. What cannot run says why
   // under its field.
   import {
@@ -40,7 +40,13 @@
 
   let within = $state(false);
   let field: HTMLElement | null = $state(null);
-  let open = $derived(within || s.query !== '' || s.replacement !== '' || s.filtered);
+  /** Something asked: the row of chips, and the rows they show, stand under the field. */
+  let asked = $derived(s.query !== '' || s.replacement !== '' || s.filtered);
+  /**
+   * The toggles inside the field come with the focus too; the rows under it only with something
+   * asked, so a click in the field does not move the tree under it.
+   */
+  let open = $derived(within || asked);
   let running = $derived(s.status === 'running' || s.status === 'waiting');
   let error = $derived(s.error);
 
@@ -150,7 +156,8 @@
   onkeydown={onblockkey}
   data-find
 >
-  <div bind:this={field} class="mb-1.5">
+  <!-- 6 px over what follows it; alone, the panel's head keeps as much under it as over it. -->
+  <div bind:this={field} class={asked ? 'mb-1.5' : undefined}>
     <SearchField
       bind:ref
       bind:value={s.query}
@@ -175,7 +182,7 @@
     </p>
   {/if}
 
-  {#if open}
+  {#if asked}
     <div class="flex h-row items-center gap-1.5" data-find-chips>
       <ChipToggle
         label={t('find.replace')}
@@ -219,7 +226,7 @@
     </div>
   {/if}
 
-  {#if s.showReplace && open}
+  {#if s.showReplace && asked}
     <div class="mt-1.5 flex items-center gap-1.5" data-find-replace>
       <Input
         bind:value={s.replacement}
@@ -251,7 +258,7 @@
     </div>
   {/if}
 
-  {#if s.showFilter && open}
+  {#if s.showFilter && asked}
     <div id="{id}-filter" class="mt-1.5 flex flex-col gap-1.5" data-find-filter>
       <Input
         bind:value={s.include}

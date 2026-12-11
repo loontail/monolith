@@ -409,7 +409,8 @@ export const scenes = {
       await page.mouse.move(x + 100, y, { steps: 8 });
       await page.mouse.up();
       await pause(page, 400);
-      same('the chat moved', await wide(), 597);
+      // The edge follows the pointer: 100 px to the right widens the chat by as much.
+      same('the chat moved', await wide(), 594);
       await shot('browser-beside-edge-1-moved');
       const moved = await page.locator('[data-beside-edge]').boundingBox();
       await page.mouse.dblclick(moved.x + 1, y);

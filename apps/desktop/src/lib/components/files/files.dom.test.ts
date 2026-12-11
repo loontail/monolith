@@ -1074,6 +1074,21 @@ describe('the field', () => {
       onreplaceall: () => {},
     });
 
+  it('keeps the tree where it stands on a click in the field: its chips come with text', async () => {
+    const s = session();
+    s.query = '';
+    field(s);
+    await settle();
+    ($('[data-find-query]') as HTMLInputElement).focus();
+    await settle();
+    // The toggles are inside the field; nothing under it yet.
+    expect(all('[data-find] [data-field-toggle]').length).toBeGreaterThan(0);
+    expect(all('[data-find-chips]')).toHaveLength(0);
+    s.query = 'size';
+    await settle();
+    expect(all('[data-find-chips]')).toHaveLength(1);
+  });
+
   it('shows and folds the filter row from its chip, also while a filter is set', async () => {
     const s = session();
     s.include = 'src/**';

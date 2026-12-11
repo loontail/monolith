@@ -455,12 +455,14 @@
           <Popover.Content
             side="top"
             align="center"
-            width={48}
+            width={42}
             class="min-w-0"
             label={t('preview.media.volume')}
             data-media-volumes
           >
-            <div class="flex flex-col items-center gap-1.5 py-1">
+            <!-- The slider and Mute, 26 wide and 6 round, stand 8 px into the panel's 14 round on
+                 every side: one curve with its corners. -->
+            <div class="flex flex-col items-center gap-1.5">
               <Slider
                 vertical
                 label={t('preview.media.volume')}
