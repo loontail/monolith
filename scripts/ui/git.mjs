@@ -2579,6 +2579,16 @@ export const scenes = {
     same('still there', (await revert.boundingBox())?.y, at?.y);
     same('its reason', await revert.getAttribute('aria-description'), 'main does not contain this commit: there is nothing to take back');
   }),
+  // A commit no name is at: main rebases onto it, the row naming its first digits.
+  'git-menu-rebase': tab('', async (page) => {
+    await ready(page);
+    await menuOf(page, page.locator('[data-git-row]', { hasText: 'Add a resize test' }));
+    const rebase = page.getByRole('menuitem', { name: /^Rebase main onto [0-9a-f]{7}$/u });
+    same('one row', await rebase.count(), 1);
+    same('on', await rebase.getAttribute('aria-disabled'), 'false');
+    await rebase.hover();
+    await pause(page, 300);
+  }),
   // Several commits, by Ctrl+click: the right column lists them under how many they are, their menu
   // has what applies, the same in the head's More actions.
   'git-several': tab('', async (page) => {

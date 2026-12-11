@@ -1,13 +1,13 @@
 <script lang="ts">
   // What a commit does for HEAD's branch, in the menu of the commit and in that of a name at it: a
-  // new branch at it; the commit applied onto HEAD (Cherry-pick); HEAD's branch rebased onto it (by a
-  // name at it: git's rebase goes onto a name) or reset to it, soft, mixed or hard; the commit taken
+  // new branch at it; the commit applied onto HEAD (Cherry-pick); HEAD's branch rebased onto it (by its
+  // whole id, the row naming its first digits) or reset to it, soft, mixed or hard; the commit taken
   // back (Revert). HEAD's branch moves only by these and by Merge. A row that cannot apply stays, off,
   // and says why; what decides it is read when the menu opens (`facts`), never after.
   import { ContextMenu } from '$lib/components/ui';
   import { Cherry, GitBranchPlus, GitCompare, Locate, RotateCcw } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { ResetMode, Tip } from '$lib/git/api';
+  import type { ResetMode } from '$lib/git/api';
   import type { CommitFacts } from '$lib/git/menuFacts';
   import { cherryPick } from '$lib/git/pick';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -21,11 +21,11 @@
     /** Where Cherry-pick's choice of a branch hangs, for a commit HEAD has. */
     anchor: () => HTMLElement | null;
     onbranch: () => void;
-    /** Rebase onto this commit, by the name given (null: none is at it); undefined: not offered. */
-    rebaseBy?: Tip | null;
+    /** Rebase onto this commit is offered (a name's menu has its own, onto the name). */
+    rebases?: boolean;
   }
 
-  let { repo, id, facts, anchor, onbranch, rebaseBy }: Props = $props();
+  let { repo, id, facts, anchor, onbranch, rebases = false }: Props = $props();
   const t = i18n.t;
 
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -38,12 +38,7 @@
 
   let pickWhy = $derived(busy);
   let revertWhy = $derived(busy ?? (facts.inHead === false ? t('git.why.notInHead', { branch }) : undefined));
-  let rebaseWhy = $derived(
-    busy ??
-      (current === null
-        ? t('git.why.noBranch')
-        : (there ?? (rebaseBy === null ? t('git.why.noName') : undefined))),
-  );
+  let rebaseWhy = $derived(busy ?? (current === null ? t('git.why.noBranch') : there));
   let resetWhy = $derived(busy ?? there);
   let resets = $derived(t('git.menu.reset', { branch }));
 
@@ -60,13 +55,13 @@
 
 <ContextMenu.Item icon={GitBranchPlus} onselect={onbranch}>{t('git.menu.branchHere')}</ContextMenu.Item>
 <ContextMenu.Item icon={Cherry} why={pickWhy} onselect={pick}>{t('git.menu.pick')}</ContextMenu.Item>
-{#if rebaseBy !== undefined}
+{#if rebases}
   <ContextMenu.Item
     icon={GitCompare}
     why={rebaseWhy}
-    onselect={() => rebaseBy && void repo.act({ op: 'rebase', onto: rebaseBy.name })}
+    onselect={() => void repo.act({ op: 'rebase', onto: id })}
   >
-    {t('git.menu.rebaseHere', { branch })}
+    {t('git.menu.rebase', { branch, name: id.slice(0, 7) })}
   </ContextMenu.Item>
 {/if}
 {#if resetWhy}

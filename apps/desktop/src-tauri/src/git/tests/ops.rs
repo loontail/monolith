@@ -323,6 +323,36 @@ fn a_rebase_stops_goes_on_skips_and_ends() {
 }
 
 #[test]
+fn a_rebase_goes_onto_a_commit_no_name_is_at_by_its_id() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("f.txt", "base\n");
+    f.commit(&f.repo, "base");
+    f.git(&f.repo, &["switch", "-q", "-c", "side"]);
+    f.write("s.txt", "s\n");
+    f.commit(&f.repo, "side");
+    let onto = f.head();
+    f.write("later.txt", "later\n");
+    f.commit(&f.repo, "later");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("m.txt", "m\n");
+    f.commit(&f.repo, "main");
+    let before = f.head();
+    // A short id is read as a name, which no branch or tag has; an id no commit has is gone too.
+    assert_eq!(failed(f.op(&id, GitOp::Rebase { onto: onto[..7].to_string() })).code, "gone");
+    assert_eq!(failed(f.op(&id, GitOp::Rebase { onto: "0".repeat(40) })).code, "gone");
+    assert_eq!(f.head(), before);
+    let (d, note) = done(f.op(&id, GitOp::Rebase { onto: onto.clone() }));
+    assert_eq!((note, d.op.is_none()), (None, true));
+    assert_eq!(f.git(&f.repo, &["log", "--format=%s", "-n", "3"]), "main\nside\nbase");
+    assert_eq!(f.git(&f.repo, &["rev-parse", "HEAD~1"]), onto);
+    let undo = d.undo.expect("the rebase is taken back");
+    assert_eq!((undo.kind.as_str(), undo.label), ("rebase", onto[..7].to_string()));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!(f.head(), before);
+}
+
+#[test]
 fn a_merge_commit_asks_which_side_stays() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();

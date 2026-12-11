@@ -17,7 +17,7 @@
   } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
-  import { commitFacts, nameAt } from '$lib/git/menuFacts';
+  import { commitFacts } from '$lib/git/menuFacts';
   import { openWorktree } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi, rowAnchor } from '$lib/git/ui.svelte';
@@ -32,10 +32,6 @@
   let facts = $derived.by(() => {
     const at = id;
     return untrack(() => commitFacts(repo, at));
-  });
-  let rebaseBy = $derived.by(() => {
-    const at = id;
-    return untrack(() => nameAt(repo, at));
   });
   $effect(() => repo.readCommit(id));
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -77,7 +73,7 @@
   {t('git.menu.worktreeFromCommit')}
 </ContextMenu.Item>
 <ContextMenu.Divider />
-<CommitActs {repo} {id} {facts} {anchor} onbranch={branchHere} {rebaseBy} />
+<CommitActs {repo} {id} {facts} {anchor} onbranch={branchHere} rebases />
 <ContextMenu.Divider />
 <ContextMenu.Item icon={Hash} onselect={() => void copyText(id)}>{t('git.menu.copyHash')}</ContextMenu.Item>
 <ContextMenu.Item icon={Copy} onselect={() => void copyMessage()}>

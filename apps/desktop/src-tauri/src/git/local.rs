@@ -7,6 +7,7 @@ use std::path::Path;
 
 use monolith_core::workspace::{FileVersion, FsErrorCode, SaveEncoding};
 use monolith_git::branch::Tracking;
+use monolith_git::checks::is_commit_id;
 use monolith_git::commit::NewCommit;
 use monolith_git::conflicts::Conflict;
 use monolith_git::diff::Source;
@@ -1202,12 +1203,20 @@ fn merge(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     })
 }
 
+/// Onto a branch or a tag by its name, or onto a commit by its whole id (as git reads a whole id,
+/// before a name that looks the same); a commit is named by its first digits.
 fn rebase(ctx: &Ctx<'_>, onto: &str, answer: Answers<'_>) -> Res {
-    let full = ctx.git().full_ref(ctx.dir(), onto)?.ok_or_else(|| gone_fail(onto))?;
+    let (target, label) = if is_commit_id(onto) {
+        let label = short(onto);
+        ctx.git().subject(ctx.dir(), onto)?.ok_or_else(|| gone_fail(&label))?;
+        (onto.to_string(), label)
+    } else {
+        (ctx.git().full_ref(ctx.dir(), onto)?.ok_or_else(|| gone_fail(onto))?, onto.to_string())
+    };
     let before = ctx.head()?;
-    autostashed(ctx, answer, onto, true, || {
-        let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &full, r))?;
-        ended(ctx, Kind::Rebase, onto, before.clone(), end)
+    autostashed(ctx, answer, &label, true, || {
+        let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &target, r))?;
+        ended(ctx, Kind::Rebase, &label, before.clone(), end)
     })
 }
 

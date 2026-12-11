@@ -229,7 +229,7 @@ export function failureText(
     : undefined;
   const names = detail?.remotes.map((r) => r.name) ?? [];
   const itsRemote = followed ? splitRemote(followed, names).remote : followed;
-  const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? op.onto : null;
+  const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? ontoName(op.onto) : null;
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
@@ -346,7 +346,7 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
     case 'merge':
       return t('git.run.merge', { name: op.name });
     case 'rebase':
-      return t('git.run.rebase', { onto: op.onto });
+      return t('git.run.rebase', { onto: ontoName(op.onto) });
     case 'cherryPick':
       return t('git.run.cherryPick');
     case 'revert':
@@ -417,7 +417,7 @@ export function overwriteText(op: GitOp, repo: Pick<RepoState, 'detail'>, count:
       case 'pull':
         return upstream ? t('git.ask.pull', { upstream: visibleText(upstream) }) : t('git.ask.pullHere');
       case 'rebase':
-        return t('git.run.rebase', { onto: visibleText(op.onto) });
+        return t('git.run.rebase', { onto: visibleText(ontoName(op.onto)) });
       case 'cherryPick':
         return t('git.run.cherryPick');
       case 'revert':
@@ -510,7 +510,7 @@ export function doneText(op: GitOp, before: RepoDetail | null, note: OpNote | nu
     case 'merge':
       return t('git.done.merge', { name: op.name });
     case 'rebase':
-      return t('git.done.rebase', { onto: op.onto });
+      return t('git.done.rebase', { onto: ontoName(op.onto) });
     case 'cherryPick':
       return t('git.done.cherryPick');
     case 'revert':
@@ -580,6 +580,11 @@ function trackingText(remote: string, name: string, note: OpNote | null): string
     return switched ? 'git.done.tracking.switchEven' : 'git.done.tracking.even';
   })();
   return t(key, words);
+}
+
+/** What a rebase goes onto, as said: a name as it is, a commit (its whole id) by its first digits. */
+function ontoName(onto: string): string {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu.test(onto) ? onto.slice(0, 7) : onto;
 }
 
 function switchName(to: Extract<GitOp, { op: 'switch' }>['to']): string {

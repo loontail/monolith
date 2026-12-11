@@ -157,13 +157,17 @@ impl Git {
         Ok(if same { short } else { full })
     }
 
-    /// Puts HEAD's own commits onto a branch (its whole name). Changed tracked files refuse it:
-    /// the caller puts them aside first (git's autostash takes nothing, whatever the settings say).
-    pub fn rebase(&self, roots: &RepoRoots, full: &str, run: &WriteRun<'_>) -> Result<Ended, GitError> {
-        if !full.starts_with("refs/") {
-            return Err(GitError::Invalid("not the whole name of a branch".into()));
-        }
-        let name = self.spoken(&roots.top_level, full)?;
+    /// Puts HEAD's own commits onto a branch or a tag (its whole name) or onto a commit (its whole
+    /// id). Changed tracked files refuse it: the caller puts them aside first (git's autostash
+    /// takes nothing, whatever the settings say).
+    pub fn rebase(&self, roots: &RepoRoots, onto: &str, run: &WriteRun<'_>) -> Result<Ended, GitError> {
+        let name = if is_commit_id(onto) {
+            onto
+        } else if onto.starts_with("refs/") {
+            self.spoken(&roots.top_level, onto)?
+        } else {
+            return Err(GitError::Invalid("not the whole name of a branch or a commit id".into()));
+        };
         self.sequence(roots, &["rebase", "--no-autostash", "--rebase-merges", "--no-stat", name], run)
     }
 
@@ -675,6 +679,36 @@ mod tests {
         let ended = git.proceed(&r, &state, &go().run()).unwrap();
         assert!(ended.autostash_conflict && !ended.stopped, "{ended:?}");
         assert_eq!(git.stashes(&r).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_rebase_goes_onto_a_commit_by_its_id_and_takes_nothing_else() {
+        let Some(git) = git() else { return };
+        let tmp = crate::testing::tempdir();
+        let repo = apart(&git, &tmp.path().join("repo"));
+        let r = roots(&git, &repo);
+        let side = git_ok(&git, &repo, &["rev-parse", "side"]);
+        let at = head(&git, &repo);
+        // Only a whole id or a whole ref name: a short id, a name, an expression or an option is
+        // refused before git runs.
+        for onto in ["-i", "--onto=side", "side", "HEAD~1", &side[..7], &side[..39]] {
+            let refused = git.rebase(&r, onto, &go().run()).unwrap_err();
+            assert!(matches!(refused, GitError::Invalid(_)), "{onto}: {refused}");
+        }
+        assert_eq!(head(&git, &repo), at);
+        // No name is at the commit: the side branch moves on first, its id stays.
+        git_ok(&git, &repo, &["switch", "-q", "side"]);
+        write(&repo, "later.txt", "later\n");
+        commit_all(&git, &repo, "later");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        assert_eq!(git.rebase(&r, &side, &go().run()).unwrap(), Ended::default());
+        assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD~1"]), side);
+        assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%s"]), "main");
+        assert!(!repo.join("later.txt").exists());
+        // An id no commit has: git refuses it.
+        let gone = git.rebase(&r, &"0".repeat(40), &go().run()).unwrap_err();
+        assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
+        assert_eq!(state(&git, &repo), None);
     }
 
     #[test]

@@ -193,6 +193,7 @@ impl GitOp {
                     name(&u.branch)
                 })
             }
+            GitOp::Rebase { onto } if is_commit_id(onto) => Ok(()),
             GitOp::Rebase { onto } => name(onto),
             GitOp::RemoteBranchDelete { remote, name: n }
             | GitOp::TagPush { remote, name: n }
@@ -937,6 +938,8 @@ mod tests {
             GitOp::BranchPull { name: "feature/x".into() },
             GitOp::RemoteAdd { name: "origin".into(), address: "git@h:o/r.git".into() },
             GitOp::Reset { commit: id(), mode: ResetMode::Hard },
+            GitOp::Rebase { onto: "origin/main".into() },
+            GitOp::Rebase { onto: id() },
             GitOp::CherryPickMany { commits: vec![id()] },
             GitOp::RevertMany { commits: vec![id(), "b".repeat(40)] },
             GitOp::Squash { commits: vec![id(), "b".repeat(40)], message: "both".into() },

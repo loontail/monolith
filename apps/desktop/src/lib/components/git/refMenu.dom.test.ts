@@ -146,13 +146,15 @@ describe('a commit’s menu', () => {
 
   it('groups going there, what it does for HEAD’s branch, copying it, and a tag; no filters', async () => {
     const repo = await withGraph();
-    const items = await commitMenu(repo, idOf(repo, 'Add a resize test'));
+    const id = idOf(repo, 'Add a resize test');
+    const items = await commitMenu(repo, id);
+    const rebase = `Rebase main onto ${id.slice(0, 7)}`;
     expect(items).toEqual([
       'Check out this commit',
       'New worktree from this commit',
       'New branch here',
       'Cherry-pick commit',
-      'Rebase main onto this commit',
+      rebase,
       'Reset main to this commit',
       'Revert commit',
       'Copy commit hash',
@@ -162,10 +164,12 @@ describe('a commit’s menu', () => {
       'New tag here',
     ]);
     expect(all('[role="menu"] [role="separator"]')).toHaveLength(3);
-    // A commit with no name at it: Rebase says why it is off.
-    expect(row('Rebase main onto this commit')?.getAttribute('aria-description')).toBe(
-      'Rebase goes onto a branch or a tag, and none is at this commit',
-    );
+    // A commit with no name at it: Rebase goes onto the commit itself, by its whole id.
+    expect(row(rebase)?.getAttribute('aria-disabled')).not.toBe('true');
+    const act = vi.spyOn(repo, 'act').mockResolvedValue(null);
+    row(rebase)?.click();
+    await settle();
+    expect(act).toHaveBeenCalledWith({ op: 'rebase', onto: id });
   });
 
   it('keeps Revert of a commit HEAD lacks, off with its reason, once the commit is read too', async () => {
@@ -179,16 +183,17 @@ describe('a commit’s menu', () => {
     await repo.needCommit(hunks);
     await settle();
     expect(row('Revert commit')?.getAttribute('aria-description')).toBe(why);
-    // A branch is at it: Rebase goes onto that one.
-    expect(row('Rebase main onto this commit')?.getAttribute('aria-disabled')).not.toBe('true');
+    // A branch is at it: Rebase goes onto the commit, named as any other.
+    expect(row(`Rebase main onto ${hunks.slice(0, 7)}`)?.getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('cannot reset or rebase HEAD’s branch onto where it is', async () => {
     const repo = await withGraph();
-    await commitMenu(repo, repo.detail?.brief.head.oid ?? '');
+    const head = repo.detail?.brief.head.oid ?? '';
+    await commitMenu(repo, head);
     const why = 'main is at this commit already';
     expect(row('Reset main to this commit')?.getAttribute('aria-description')).toBe(why);
-    expect(row('Rebase main onto this commit')?.getAttribute('aria-description')).toBe(why);
+    expect(row(`Rebase main onto ${head.slice(0, 7)}`)?.getAttribute('aria-description')).toBe(why);
     expect(row('Revert commit')?.getAttribute('aria-disabled')).not.toBe('true');
   });
 });
