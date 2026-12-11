@@ -271,7 +271,7 @@ export const ROW_SIZES = {
   'status-card': { radius: 14, pad: '12px 12px 12px 14px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   // Its words 18 px in, on the composer's.
-  decision: { radius: 14, pad: '18px' },
+  decision: { radius: 14, pad: '14px 18px 18px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '12px 16px 16px' },
   code: { radius: 8 },
