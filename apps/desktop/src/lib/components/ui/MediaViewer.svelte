@@ -550,7 +550,10 @@
               {/if}
             </div>
             {#if several}
-              <div class={cn('flex min-w-0 justify-center', area ? 'px-1 pb-1' : 'px-3 pb-3')} data-media-beside>
+              <div
+                class={cn('flex min-w-0 justify-center', area ? 'px-1 pb-1' : 'px-3 pb-3')}
+                data-media-beside
+              >
                 <div
                   bind:this={strip}
                   class="flex max-w-full gap-0.5 overflow-x-auto rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
