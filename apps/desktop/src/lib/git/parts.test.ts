@@ -246,7 +246,9 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
       'Rebasing onto abc1234',
       'Rebased onto abc1234',
     ]);
-    expect(overwriteText(onto(id), { detail: null }, 2)).toBe('Rebasing onto abc1234 would overwrite 2 files');
+    expect(overwriteText(onto(id), { detail: null }, 2)).toBe(
+      'Rebasing onto abc1234 would overwrite 2 files',
+    );
     expect(doneText(onto('origin/main'), null)).toBe('Rebased onto origin/main');
   });
 

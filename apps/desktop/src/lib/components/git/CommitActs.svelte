@@ -56,7 +56,11 @@
 <ContextMenu.Item icon={GitBranchPlus} onselect={onbranch}>{t('git.menu.branchHere')}</ContextMenu.Item>
 <ContextMenu.Item icon={Cherry} why={pickWhy} onselect={pick}>{t('git.menu.pick')}</ContextMenu.Item>
 {#if rebases}
-  <ContextMenu.Item icon={GitCompare} why={rebaseWhy} onselect={() => void repo.act({ op: 'rebase', onto: id })}>
+  <ContextMenu.Item
+    icon={GitCompare}
+    why={rebaseWhy}
+    onselect={() => void repo.act({ op: 'rebase', onto: id })}
+  >
     {t('git.menu.rebase', { branch, name: id.slice(0, 7) })}
   </ContextMenu.Item>
 {/if}
