@@ -543,7 +543,7 @@
             label={t('preview.media.info')}
             data-media-facts
           >
-            <CutText text={name} tip class="pb-2 text-label text-faint caps-top" />
+            <CutText text={name} tip class="pb-2 text-label text-muted caps-top" />
             <CardList>
               {#each facts as fact (fact.name)}
                 <KeyValueRow name={fact.name} value={fact.value} data-media-fact />

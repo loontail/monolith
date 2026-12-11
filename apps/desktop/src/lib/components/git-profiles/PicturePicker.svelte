@@ -79,7 +79,7 @@
     </Popover.Trigger>
     <Popover.Content width={352} pad="info" label={t('gitProfiles.picture.change')} data-picture-choice>
       {#if profile.hosts.length > 0}
-        <p class="mb-2 text-label text-faint caps-top">{t('gitProfiles.picture.integrations')}</p>
+        <p class="mb-2 text-label text-muted caps-top">{t('gitProfiles.picture.integrations')}</p>
         <GlyphTiles
           label={t('gitProfiles.picture.integrations')}
           value={shown?.id ?? ''}
@@ -91,7 +91,7 @@
           data-picture-hosts
         />
       {/if}
-      <p class={['mb-2 text-label text-faint', profile.hosts.length > 0 ? 'mt-3.5' : 'caps-top']}>
+      <p class={['mb-2 text-label text-muted', profile.hosts.length > 0 ? 'mt-3.5' : 'caps-top']}>
         {t('gitProfiles.picture.generated')}
       </p>
       <GlyphTiles

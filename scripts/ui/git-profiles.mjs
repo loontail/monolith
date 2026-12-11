@@ -360,6 +360,17 @@ export const scenes = {
     await p.locator("[data-picture-choice]").waitFor();
     await pause(p, 400);
     await expectCapsAtPadding(p, "[data-picture-choice]", "the label over the pictures");
+    // On the popup's frost its labels say in the secondary tone, which reads over whatever is under
+    // it; the faintest does not over a bright area as wide as the popup.
+    await expectThat(p, "the labels in the secondary tone", () => {
+      const pop = document.querySelector("[data-picture-choice]");
+      const probe = pop.appendChild(document.createElement("span"));
+      probe.style.color = "var(--fg-muted)";
+      const muted = getComputedStyle(probe).color;
+      probe.remove();
+      const off = [...pop.querySelectorAll(":scope > p")].filter((el) => getComputedStyle(el).color !== muted);
+      return off.length === 0 || off.map((el) => el.textContent.trim()).join(", ");
+    });
     await expectThat(
       p,
       "the account without a picture cannot be chosen, and says why",
