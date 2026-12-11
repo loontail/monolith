@@ -158,7 +158,10 @@ describe('the base rules', () => {
     expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
     expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
     expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
-    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
+    // But a field with no box, on frost where the faintest words do not read: the secondary there.
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([
+      'lib/components/ui/Input.svelte: placeholder:text-muted',
+    ]);
   });
 
   it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
