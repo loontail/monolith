@@ -65,12 +65,22 @@ export async function follow(repo: RepoState): Promise<void> {
  */
 export const opens =
   (selector: string, key = 'Enter') =>
-  async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
-    await until(() => canvasElement.querySelector(selector) !== null, 3000);
-    const target = canvasElement.querySelector<HTMLElement>(selector);
+  async (): Promise<void> => {
+    // Anywhere on the page: a dialog stands over the story, outside it.
+    await until(() => document.querySelector(selector) !== null, 3000);
+    const target = document.querySelector<HTMLElement>(selector);
     target?.focus();
     target?.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
   };
+
+/**
+ * A story's `play`: a click on what `selector` names anywhere on the page (a dialog stands over the
+ * story, outside it), once it is there. What only the user's own click may do stays undone.
+ */
+export const clicks = (selector: string) => async (): Promise<void> => {
+  await until(() => document.querySelector(selector) !== null, 3000);
+  document.querySelector<HTMLElement>(selector)?.click();
+};
 
 /** The commits of the graph, newest first: the ids a story picks from. */
 export function commits(repo: RepoState): string[] {

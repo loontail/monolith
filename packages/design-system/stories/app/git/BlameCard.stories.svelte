@@ -34,7 +34,7 @@
 </script>
 
 {#snippet template(_args: Record<string, never>, { loaded }: { loaded: Record<string, unknown> })}
-  <Anchored label="Sam · 1 h">
+  <Anchored label="Who">
     {#snippet children(anchor)}
       <BlameCard
         repoId={(loaded.repo as RepoState).id}
