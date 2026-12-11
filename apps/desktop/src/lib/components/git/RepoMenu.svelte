@@ -52,12 +52,16 @@
 
   /**
    * In Git each repository has a tab of its own: another one opens its tab, or shows it (a worktree
-   * shows in its repository's); beside a chat the panel shows it.
+   * shows in its repository's), and the panel beside a chat keeps its own; beside a chat the panel
+   * shows it.
    */
   function choose(id: string): void {
-    git.pick(projectId, id, where === 'panel' ? chat : null);
     const view = rows.find((row) => row.id === id);
-    if (where === 'tab' && view) openRepoTab(projectId, view);
+    if (where === 'panel') git.pick(projectId, id, chat);
+    else if (view) {
+      git.showInTab(projectId, id);
+      openRepoTab(projectId, view);
+    }
   }
 
   function problem(view: RepoView): string | undefined {

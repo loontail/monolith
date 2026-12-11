@@ -465,8 +465,9 @@
   data-measure="git-pane"
   {@attach scrollEdge}
 >
-  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" class="mx-2.5" />{/if}
-  <OpBanner {repo} class="mx-2.5" />
+  <!-- A card over the lists stands as far under the head's line as from the pane's sides, 16 px. -->
+  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" class="mx-2.5 first:mt-2.5" />{/if}
+  <OpBanner {repo} class="mx-2.5 first:mt-2.5" />
   {#if repo.detail === null && repo.error}
     <ErrorState
       scale="row"

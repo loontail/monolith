@@ -1,9 +1,11 @@
 // One Git tab per repository: a tab carries its repository's key (TabRef `repo`) and shows it,
 // whatever another tab of the project shows. The project's Git keeps one checkout for "the tab"
 // (`git.view(id, 'tab')`, which the Changes column, the commands and Find follow): the tab on screen
-// picks its own repository there as it comes (GitTab), and a repository picked while a Git tab is on
+// shows its own checkout there as it comes (GitTab), the one it showed when it was last on screen (a
+// worktree of its repository) or its repository, and a repository picked while a Git tab is on
 // screen (the column head's picker, a submodule, a commit of another repository) opens its own tab
-// rather than changing what that one shows. A worktree shows in its repository's tab.
+// rather than changing what that one shows. A worktree shows in its repository's tab. None of this
+// moves the project's pick, which the Changes panel beside a chat shows.
 
 import type { TabRef } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
@@ -22,6 +24,27 @@ export function ownRepo(tab: TabRef): RepoView | null {
   return (
     git.project(tab.projectId ?? '').repos.find((r) => r.key === tab.repo && r.kind !== 'worktree') ?? null
   );
+}
+
+/** The checkout each Git tab showed when it was last on screen, by the tab's id. */
+const shownBefore = new Map<string, string>();
+
+/** The checkout a Git tab shows now, to show again when it comes back. */
+export function keepShown(tabId: string, repoId: string): void {
+  shownBefore.set(tabId, repoId);
+}
+
+/**
+ * The checkout a Git tab coming on screen shows: the one it showed when it was last on screen, while
+ * it is still a checkout of the tab's repository, else that repository.
+ */
+export function comeBack(projectId: string, tabId: string, own: RepoView): string {
+  const before = shownBefore.get(tabId);
+  if (before === undefined || before === own.id) return own.id;
+  const view = git.project(projectId).repos.find((r) => r.id === before) ?? git.repo(before)?.view ?? null;
+  if (view !== null && mainOf(projectId, view)?.key === own.key) return before;
+  shownBefore.delete(tabId);
+  return own.id;
 }
 
 /** What a tab of `view` is keyed and called by: its name, none for the project's folder itself. */

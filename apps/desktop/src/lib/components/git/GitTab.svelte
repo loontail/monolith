@@ -24,10 +24,10 @@
   import { headCommit, paneOf } from '$lib/git/pane';
   import { closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
-  import { checkOut } from '$lib/git/open';
+  import { checkOut, whenRead } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { mainOf, openRepoTab, ownRepo, repoTab } from '$lib/git/tabs';
+  import { comeBack, keepShown, mainOf, openRepoTab, ownRepo, repoTab } from '$lib/git/tabs';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
@@ -63,10 +63,14 @@
   let came = false;
   /** The repository the project's Git showed when this tab last looked, while it is on screen. */
   let last: string | null = null;
-  // On screen it picks its own repository; one picked while it shows has a tab of its own, and this
-  // one keeps its own. A tab of no repository takes the one it shows as its own.
+  // On screen it shows its own checkout: what the project's Git shows in its tab where that is of its
+  // repository, else what it showed when it was last on screen, else its repository. One picked while
+  // it shows has a tab of its own, and this one keeps its own. A tab of no repository takes the one
+  // it shows as its own.
   $effect.pre(() => {
     const [on, mine, now] = [visible, own, picked];
+    // A worktree of its repository shown in it is kept too.
+    void git.view(projectId, 'tab')?.id;
     untrack(() => {
       if (!on || !projectId || tab.kind !== 'git') {
         came = false;
@@ -78,15 +82,17 @@
         if (main) layout.patch(tab.id, { repo: main.key, title: repoTab(projectId, main).title });
         return;
       }
+      const view = git.view(projectId, 'tab');
       if (!came) {
         if (mine === null) return;
         came = true;
         last = mine.key;
-        if (now !== mine.key) git.pick(projectId, mine.id);
+        if (now !== mine.key) git.showInTab(projectId, comeBack(projectId, tab.id, mine));
+        else if (view) keepShown(tab.id, view.id);
         return;
       }
-      const view = git.view(projectId, 'tab');
       if (now !== null && now !== last && now !== tab.repo && view) openRepoTab(projectId, view);
+      else if (now === mine?.key && view) keepShown(tab.id, view.id);
       last = now;
     });
   });
@@ -139,7 +145,7 @@
     paneSeen = now;
     if (!visible || !repo || now === null) return;
     untrack(() => {
-      if (before !== null && before !== now) layout.followColumn(before, now);
+      if (before !== null && before !== now) whenRead(repo, () => layout.followColumn(before, now));
       if (shown !== 'commit' || now !== 'changes' || layout.panelShown !== 'commit') return;
       if (head !== null) repo.show(head);
       else if (known) layout.followColumn('commit', 'changes');

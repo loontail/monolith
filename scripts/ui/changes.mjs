@@ -9,7 +9,7 @@ import { checked, pause, same } from './lib.mjs';
 
 const PANEL = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 const TAB = 'ref,open:working,tabs:git=atlas,column:changes';
-const ROW = 38;
+const ROW = 36;
 
 /** A checked scene, `name` in Dusk and `name-fog` in Fog, whose own pictures say `-fog` too. */
 const both = (name, flags, run) => ({
@@ -103,7 +103,7 @@ export const scenes = {
     let shown = await facts(page);
     pinned('at first', shown);
     same('at first', shown.lists, [
-      ['Changes', 5, true],
+      ['Changes', 6, true],
       ['Staged', 5, false],
     ]);
     same('the edge', shown.edge?.label, 'Height of Not staged');
@@ -113,7 +113,7 @@ export const scenes = {
     shown = await facts(page);
     pinned('dragged down', shown);
     same('dragged down two rows', shown.lists, [
-      ['Changes', 7, true],
+      ['Changes', 8, true],
       ['Staged', 3, true],
     ]);
     same('its place kept', typeof (await kept(page)), 'number');
@@ -122,31 +122,32 @@ export const scenes = {
     // Up past where Staged shows all of its rows: it stops there.
     await drag(page, -6 * ROW);
     same('dragged far up', (await facts(page)).lists, [
-      ['Changes', 5, true],
+      ['Changes', 6, true],
       ['Staged', 5, false],
     ]);
     await page.locator('[data-git-lists-edge]').focus();
     await page.keyboard.press('ArrowDown');
     await pause(page, 200);
-    same('a key down', (await facts(page)).lists.map(([, rows]) => rows), [6, 4]);
+    same('a key down', (await facts(page)).lists.map(([, rows]) => rows), [7, 4]);
     await page.keyboard.press('End');
     await pause(page, 200);
-    same('End: Staged down to its two rows', (await facts(page)).lists.map(([, rows]) => rows), [8, 2]);
+    same('End: Staged down to its two rows', (await facts(page)).lists.map(([, rows]) => rows), [9, 2]);
     await page.locator('[data-git-lists-edge]').dblclick();
     await pause(page, 400);
-    same('a double click: back', (await facts(page)).lists.map(([, rows]) => rows), [5, 5]);
+    same('a double click: back', (await facts(page)).lists.map(([, rows]) => rows), [6, 5]);
     same('nothing kept', await kept(page), null);
   }),
-  // The narrowest window: a row or two of each, the commit block still at the foot.
+  // The narrowest window: two rows of each, the least a list keeps, so no edge to trade them; the
+  // commit block still at the foot.
   ...both('changes-split-narrow', `${PANEL},git-split,narrow`, async (page, tools) => {
     await ready(page);
     const shown = await facts(page);
     pinned('narrow', shown);
     same('narrow', shown.lists, [
       ['Changes', 2, true],
-      ['Staged', 1, true],
+      ['Staged', 2, true],
     ]);
-    same('the edge from one row to two', shown.edge?.rows, [36 + 2 * ROW, 36 + ROW, 36 + 2 * ROW]);
+    same('nothing to trade: no edge', shown.edge, null);
     await away(page);
     await tools.shot('changes-split-narrow');
   }),

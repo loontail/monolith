@@ -189,7 +189,7 @@ export function runningOf(repo: RepoState | null, tool: Tool): RunningOp | null 
 /** What a click on the tool does; Branch opens its popover at the tool. */
 export function pressTool(repo: RepoState, tool: Tool, anchor: HTMLElement): void {
   if (tool === 'branch')
-    gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'center' });
+    gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'start' });
   else if (tool === 'undo') void repo.undo();
   else if (tool === 'redo') void repo.redo();
   else if (tool === 'fetch') repo.fetch();

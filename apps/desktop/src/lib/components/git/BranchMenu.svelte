@@ -234,14 +234,20 @@
     menuAt(row);
   }
 
-  /** A row of the branch's menu was picked by a click or a key. */
+  /**
+   * A row of the branch's menu was picked by a click or a key: its own rows, or a submenu's (Reset's
+   * modes), whose panel stands apart in the document, outside the menu's.
+   */
   function picked(event: Event) {
+    if (!menuOpen) return;
     const item = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
     if (!item || item.hasAttribute('aria-haspopup') || item.getAttribute('aria-disabled') === 'true') return;
     if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
     chosen = true;
   }
 </script>
+
+<svelte:document onclickcapture={picked} onkeydowncapture={picked} />
 
 <Popover.Root bind:open>
   <Popover.Content
@@ -338,9 +344,7 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content label={menu?.label} long>
         {#if menu && projectId}
-          <div class="contents" onclickcapture={picked} onkeydowncapture={picked}>
-            <RefMenu {projectId} {repo} row={menu} keyed={false} />
-          </div>
+          <RefMenu {projectId} {repo} row={menu} keyed={false} />
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>

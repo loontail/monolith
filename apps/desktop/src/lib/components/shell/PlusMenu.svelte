@@ -72,7 +72,7 @@
   function openRepo(view: RepoView): void {
     if (gitProject === null) return;
     ui.closePlus();
-    git.pick(gitProject, view.id);
+    git.showInTab(gitProject, view.id);
     openRepoTab(gitProject, view);
   }
 

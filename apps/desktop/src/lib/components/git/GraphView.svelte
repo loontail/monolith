@@ -65,7 +65,7 @@
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
-  import { openRef } from '$lib/git/open';
+  import { openRef, whenRead } from '$lib/git/open';
   import { paneOf, selectionKey } from '$lib/git/pane';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
@@ -732,7 +732,8 @@
    */
   function pick(row: number, event: MouseEvent) {
     select(row, event);
-    layout.showColumn(paneOf(repo.selection));
+    const pane = paneOf(repo.selection);
+    whenRead(repo, () => layout.showColumn(pane));
   }
 
   function pill(tip: Tip) {
@@ -951,6 +952,7 @@
                       shift={graphX}
                       room={columns.width('graph')}
                       tones={tones?.at(row)}
+                      cursor={onRow && at === row}
                     />
                   {:else if cell && (row < lead || commit)}
                     <GraphRow
