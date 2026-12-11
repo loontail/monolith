@@ -158,6 +158,19 @@ try {
       } catch {
         errors.push('the story did not render in 20 s');
       }
+      // A story's `play` (a click that opens a menu, a dialog the window brings) ends before it is shot.
+      try {
+        await page.waitForFunction(
+          () => {
+            const phase = window.__STORYBOOK_PREVIEW__?.currentRender?.phase;
+            return phase === undefined || ['completed', 'finished', 'errored', 'aborted'].includes(phase);
+          },
+          null,
+          { timeout: 20_000 },
+        );
+      } catch {
+        errors.push('the story did not finish its play in 20 s');
+      }
       await page.evaluate(() => document.fonts.ready);
       // The states are put on a frame after the story draws; the mocks' first answers come late.
       await page.waitForTimeout(400);
