@@ -14,7 +14,6 @@ import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
 import type { PanelChat } from '$lib/git/projects.svelte';
-import { gitId } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
 import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
