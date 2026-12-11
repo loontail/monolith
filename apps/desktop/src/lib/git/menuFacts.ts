@@ -3,7 +3,7 @@
 // changes under the pointer; what is not known leaves its row on.
 
 import { untrack } from 'svelte';
-import type { RemoteView, Tip } from './api';
+import type { RemoteView } from './api';
 import { reaches } from './graph/reach';
 import type { RepoState } from './repo.svelte';
 import { commitUrl } from './urls';
@@ -42,21 +42,5 @@ export function commitFacts(repo: RepoState, id: string): CommitFacts {
       }
     }
     return { inHead, pushed, page };
-  });
-}
-
-/**
- * A name at the commit HEAD's branch can be rebased onto (git's rebase goes onto a name): a local
- * branch first, then a remote one, then a tag; never HEAD's own.
- */
-export function nameAt(repo: RepoState, id: string): Tip | null {
-  return untrack(() => {
-    const at = (repo.refs?.tips ?? []).filter((tip) => tip.oid === id && tip.kind !== 'head');
-    const order: readonly Tip['kind'][] = ['local', 'worktree', 'remote', 'tag'];
-    for (const kind of order) {
-      const tip = at.find((t) => t.kind === kind);
-      if (tip) return tip;
-    }
-    return null;
   });
 }
