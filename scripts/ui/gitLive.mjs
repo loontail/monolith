@@ -94,7 +94,9 @@ export const scenes = {
       'Try again',
     );
     const [at, under] = await Promise.all([pill(page, TARGET).boundingBox(), popup.boundingBox()]);
-    same('at the pill', Math.round(under.y - (at.y + at.height)), 6);
+    // Under it, or over it where the window has no room under it.
+    const gap = Math.round(under.y >= at.y ? under.y - (at.y + at.height) : at.y - (under.y + under.height));
+    same('at the pill', gap, 6);
   }),
   // A press elsewhere puts the popup away; the rim stays, and a click on the pill brings it back.
   'git-live-switch-folded': tab('git-error:indexLocked', async (page) => {
