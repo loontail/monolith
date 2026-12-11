@@ -12,6 +12,7 @@
     ErrorState,
     ItemRow,
     LoadingState,
+    Overdue,
     Pressable,
     Spinner,
     StateMark,
@@ -49,6 +50,11 @@
 
   let ext = $derived(session.parts.extensions);
   let part = $derived(session.parts.context);
+  /**
+   * The files are read again (on the panel's focus, a new process): the hooks' spinner comes only past
+   * a moment, so a read that answers at once does not blink in their head.
+   */
+  const rereading = new Overdue(() => part.filesBusy && part.files !== null);
   let running = $derived(session.running);
   let starting = $derived(loaded.starting);
   let report = $derived(loaded.report);
@@ -286,7 +292,7 @@
   open={opened.has('hooks')}
   onfold={(open) => fold('hooks', open)}
   mark={groupMark(hooks, opened.has('hooks'))}
-  busy={part.filesBusy && part.files !== null}
+  busy={rereading.late}
   data-group="hooks"
 >
   {#each hooks as item (item.key)}
