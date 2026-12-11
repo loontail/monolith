@@ -637,6 +637,9 @@ describe('icons', () => {
     const html = show(BrandMark, { size: 46 });
     expect(tag(html)['aria-hidden']).toBe('true');
     expect(html.match(/<polygon/g)).toHaveLength(3);
+    // Its box is the slab's own: no room of the icon's tile beside it.
+    expect(tag(html)).toMatchObject({ viewBox: '16 3 32 58', height: '46' });
+    expect(Number(tag(html).width)).toBeCloseTo((46 * 32) / 58, 5);
   });
 });
 

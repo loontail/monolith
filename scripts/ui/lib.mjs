@@ -644,3 +644,40 @@ export const measureWords = (page) =>
       return end;
     };
   });
+
+/**
+ * Throws unless the capitals of the first words in `selector` (a popover) stand as far under its top
+ * as its padding there (its words as far from its side), within a pixel.
+ */
+export async function expectCapsAtPadding(page, selector, what) {
+  const { caps, padding } = await capsUnderTop(page, selector);
+  if (Math.abs(caps - padding) > 1) throw new Error(`${what}: its capitals ${caps} px under its top, not ${padding}`);
+}
+
+/**
+ * How far the capitals of the first words in `selector` (a popover) stand under its top, px, to a
+ * tenth (the top of their line as the font draws an H there), and its padding over them.
+ */
+export const capsUnderTop = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((panel) => {
+      const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+      let node = walk.nextNode();
+      while (node && !node.nodeValue.trim()) node = walk.nextNode();
+      if (!node) return null;
+      const style = getComputedStyle(node.parentElement);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const line = range.getClientRects()[0];
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const h = pen.measureText('H');
+      const font = h.fontBoundingBoxAscent + h.fontBoundingBoxDescent;
+      const caps = line.top + (line.height - font) / 2 + h.fontBoundingBoxAscent - h.actualBoundingBoxAscent;
+      return {
+        caps: Math.round((caps - panel.getBoundingClientRect().top) * 10) / 10,
+        padding: parseFloat(getComputedStyle(panel).paddingTop),
+      };
+    });

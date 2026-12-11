@@ -55,7 +55,9 @@ const NEW = {
     h: 32,
     radius: 8,
   },
-  "start-plate": { h: 28, radius: 8, text: true },
+  // Their words 10 from their start, their chevron 8 from their end: the end of a plate decided this
+  // round, a pixel in from the 9 it was (the model plate 145.8 from 146.8).
+  "start-plate": { h: 28, radius: 8, text: true, pad: "0px 8px 0px 10px" },
   "the model plate": {
     at: `${IN_NEW} [data-chip="model"]`,
     w: 145.8,
@@ -65,7 +67,7 @@ const NEW = {
   },
   "the mode plate": {
     at: `${IN_NEW} [data-chip="mode"]`,
-    w: 84.8,
+    w: 83.8,
     h: 28,
     radius: 8,
     text: true,

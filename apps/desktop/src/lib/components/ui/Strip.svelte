@@ -29,9 +29,11 @@
   {role}
   aria-labelledby={role === 'alertdialog' ? `${id}-text` : undefined}
   class={cn(
-    'relative flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 ps-glyph pe-3',
-    // A band is an island's (the window's problems): a line only between two of them.
-    band ? 'surface-ground last:border-b-0' : 'surface-card',
+    'relative flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 ps-glyph',
+    // A band is an island's (the window's problems): a line only between two of them. Its close is
+    // the 32 px one, 8 from the band's top, foot and end alike, in the island's corner its radius
+    // less those 8: one curve with the island's.
+    band ? 'surface-ground pe-2 nested-2 last:border-b-0' : 'surface-card pe-3',
     className,
   )}
   {...rest}
@@ -50,6 +52,8 @@
           label={t('ui.close')}
           aria-label={closeLabel ?? t('ui.close')}
           icon={X}
+          size={band ? 'lg' : 'md'}
+          corner={band ? 'nested' : undefined}
           tip={false}
           onclick={onclose}
         />{/if}

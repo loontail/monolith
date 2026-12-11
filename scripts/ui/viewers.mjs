@@ -9,7 +9,7 @@
 // one page of a file that cannot be shown, and its last action is Show in Explorer (Show in Finder
 // where the core was built for macOS).
 
-import { checked, findInChat, mock, pause, same } from './lib.mjs';
+import { checked, expectCapsAtPadding, findInChat, mock, pause, same } from './lib.mjs';
 
 /** The floating bar of a viewer: the floating plate of tools (34 high, radius 10, its controls 2 px in). */
 /** A viewer's note line, as high as a text's status line, so Preview and Edit end on one line. */
@@ -660,6 +660,7 @@ export const scenes = {
       await page.locator('[data-media-info]').click();
       await page.locator('[data-media-facts]').waitFor({ timeout: 5000 });
       await pause(page, 300);
+      await expectCapsAtPadding(page, '[data-media-facts]', 'the name over the facts');
     }),
     BAR,
   ),

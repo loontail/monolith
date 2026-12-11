@@ -121,7 +121,7 @@
     data-git-new-branch
   >
     <form class="grid gap-2.5" onsubmit={create}>
-      <div class="font-semibold">{t('git.dialog.newBranch')}</div>
+      <div class="font-semibold caps-top">{t('git.dialog.newBranch')}</div>
       <div class="grid gap-1">
         <Input
           bind:value={() => name, (text) => (name = dashed(text))}

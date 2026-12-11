@@ -481,6 +481,11 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
    * focus.
    */
   bare?: boolean | 'line';
+  /**
+   * On frost (the field of a popup's list): its placeholder in the secondary tone, which reads there
+   * over whatever is under the popup; the faintest does not. A field with no box always is.
+   */
+  frost?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -832,6 +837,7 @@ export interface DividerProps extends Root {
 }
 
 export interface BrandMarkProps {
+  /** Its height, px: the slab's, top to foot; its width follows. */
   size?: number;
   class?: string;
 }
@@ -1553,6 +1559,12 @@ export interface LogRowProps extends Plain {
 
 export interface AddRowProps extends Plain {
   label: string;
+  /**
+   * The width of the place its plus is centred in, px: 18 as a setting's icon, 26 under rows that lead
+   * with a mark that wide (a host's logo), so its plus stands in their column and its words where
+   * theirs start.
+   */
+  lead?: 18 | 26;
   busy?: boolean;
   disabled?: boolean;
   why?: string;
@@ -1665,6 +1677,11 @@ export interface PageBodyProps extends Omit<PanelBodyProps, 'sections'> {
 }
 
 export interface StickyFootProps extends Plain {
+  /**
+   * Its pane is too short to keep it: it stands in the flow and scrolls with the rest, on no ground of
+   * its own (under glass the pane's frost painted there would stand out of place, a band).
+   */
+  flow?: boolean;
   children: Snippet;
 }
 
@@ -1779,6 +1796,8 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
    * though that is more than the room it has now.
    */
   onreset?: () => void;
+  /** On the frame between two islands: its line in the frame's own tone, seen on its drawing. */
+  frame?: boolean;
 }
 
 export interface IslandProps extends Plain {

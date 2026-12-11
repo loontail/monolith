@@ -60,6 +60,10 @@
      line. The strong one edges what floats (a menu, a tip) and a quiet button. */
   --line: #3d3a37;
   --line-strong: #45423e;
+  /* The line of an edge on the frame that moves (between two islands), under the pointer or dragged:
+     clearly seen on the frame's drawing in Dusk (3:1 where its light falls), as quiet as the strong
+     line in Fog, where the frame is light and a grey line reads at once. */
+  --line-frame: #85807a;
   /* The edge that makes a control: a field's border, a box, a ring, the track of a switch that is
      off. About 2:1 on its ground: a field is seen by it, it does not outline the page. */
   --edge: #56524e;
@@ -370,6 +374,7 @@
   --pressed: rgb(34 27 22 / 9%);
   --line: #d9d4cf;
   --line-strong: #c9c4bf;
+  --line-frame: #c9c4bf;
   --edge: #b2ada8;
   --edge-focus: #99948f;
   --focus: #5d5650;
@@ -1105,6 +1110,7 @@
   [data-theme='dark'] {
     --line: #67625d;
     --line-strong: #a39e97;
+    --line-frame: #a39e97;
     --edge: #a39e97;
     --edge-focus: #d6d1ca;
     --focus: #ddd8d0;
@@ -1146,6 +1152,7 @@
   [data-theme='light'] {
     --line: #958f8a;
     --line-strong: #645d58;
+    --line-frame: #645d58;
     --edge: #645d58;
     --edge-focus: #433d38;
     --focus: #3b342f;

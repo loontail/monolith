@@ -14,6 +14,9 @@
 .md.md-muted {
   color: var(--fg-muted);
 }
+/* One rhythm for every block: 8 px after each, a formula and a rule as a paragraph (margins of
+   neighbours collapse to the larger, so 8 stand between any two). A heading opens a section: more
+   over it than under it. */
 .md :is(p, ul, ol, blockquote, .md-table, .md-code) {
   margin: 0 0 calc(var(--spacing) * 2);
 }
@@ -84,7 +87,7 @@
 .md hr {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: calc(var(--spacing) * 3.5) 0;
+  margin: calc(var(--spacing) * 2) 0;
 }
 /* A code span that names a file of the chat, and any other path: a link to its tab. */
 :is(.md-path, .path-link) {
@@ -105,7 +108,7 @@
   vertical-align: middle;
 }
 .md .md-math-block {
-  margin: calc(var(--spacing) * 3) 0;
+  margin: calc(var(--spacing) * 2) 0;
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -130,16 +133,22 @@
   width: 100%;
   border-collapse: collapse;
 }
-.md th {
-  text-align: left;
-  font-size: var(--fs-label);
-  font-weight: var(--weight-normal);
-  color: var(--fg-muted);
-}
 .md :is(th, td) {
   padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
   border-bottom: 1px solid var(--line);
   vertical-align: top;
+}
+/* A head cell's words are smaller, on a body cell's line: the head row as high as the others. Their
+   smaller foot leaves them a pixel high on that line, which the padding gives back: their capitals
+   as far from the row's top as their baseline from its foot, as a body cell's. */
+.md th {
+  text-align: left;
+  font-size: var(--fs-label);
+  line-height: calc(var(--fs-base) * var(--lh-normal));
+  font-weight: var(--weight-normal);
+  color: var(--fg-muted);
+  padding-top: calc(var(--spacing) * 1.5 + 1px);
+  padding-bottom: calc(var(--spacing) * 1.5 - 1px);
 }
 .md tr:last-child td {
   border-bottom: 0;

@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, openBranches, openRefs, openSearch, pause, pixel, ref } from './lib.mjs';
+import { checked, expectCapsAtPadding, mock, openBranches, openRefs, openSearch, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -2129,6 +2129,8 @@ export const scenes = {
     const pop = await page.locator('[data-git-new-branch]').boundingBox();
     same('from the tool’s start', Math.round(pop.x - at.x), 0);
     same('6 under it', Math.round(pop.y - (at.y + at.height)), 6);
+    // Its title's capitals as far under its top as its words stand from its side.
+    await expectCapsAtPadding(page, '[data-git-new-branch]', 'its title');
   }),
   // From: where you are, the selected commit, the branches, the tags.
   'git-new-branch-from': tab('', async (page) => {

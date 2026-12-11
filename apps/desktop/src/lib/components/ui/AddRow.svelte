@@ -8,7 +8,7 @@
   import Spinner from './Spinner.svelte';
   import type { AddRowProps } from './types';
 
-  let { label, busy = false, class: className, ...rest }: AddRowProps = $props();
+  let { label, lead = 18, busy = false, class: className, ...rest }: AddRowProps = $props();
 </script>
 
 <Pressable
@@ -20,7 +20,7 @@
   )}
   {...rest}
 >
-  <span class="grid size-4.5 shrink-0 place-items-center">
+  <span class={cn('grid h-4.5 shrink-0 place-items-center', lead === 26 ? 'w-control-sm' : 'w-4.5')}>
     {#if busy}<Spinner />{:else}<Plus size={16} />{/if}
   </span>
   <CutText text={label} tip />

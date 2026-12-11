@@ -122,6 +122,12 @@ describe('a row', () => {
     expect(show(Nested, { inner: 'plain' }).match(/<button/g)).toHaveLength(2);
   });
 
+  it('that adds has its plus in a setting icon’s column, or one as wide as the marks over it', () => {
+    const lead = (html: string) => classes(html, 'place-items-center').filter((c) => c.startsWith('w-'));
+    expect(lead(show(AddRow, { label: 'One', onclick: nothing }))).toEqual(['w-4.5']);
+    expect(lead(show(AddRow, { label: 'One', lead: 26, onclick: nothing }))).toEqual(['w-control-sm']);
+  });
+
   it('that runs shows it and is not used', () => {
     const rows = [
       show(ItemRow, { title: 'One', busy: true, mark: 'done', onclick: nothing }),

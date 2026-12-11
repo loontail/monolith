@@ -82,7 +82,7 @@
         data-data-table={current}
       >
         <CutText text={shown?.name ?? ''} tip />
-        {#if detail}<span class="shrink-0 text-faint">{detail}</span>{/if}
+        {#if detail}<span class="shrink-0 text-muted">{detail}</span>{/if}
       </Button>
     {/snippet}
   </Popover.Trigger>

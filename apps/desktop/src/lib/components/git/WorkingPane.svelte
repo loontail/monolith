@@ -590,7 +590,7 @@
       </ContextMenu.Content>
     </ContextMenu.Root>
   {/if}
-  <StickyFoot class={short ? 'static mx-2.5' : 'mx-2.5'}>
+  <StickyFoot flow={short} class="mx-2.5">
     <CommitBlock {projectId} {repo} {most} />
   </StickyFoot>
 </PanelBody>

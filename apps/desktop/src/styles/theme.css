@@ -179,6 +179,7 @@
   --color-pressed: var(--pressed);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-line-frame: var(--line-frame);
   --color-edge: var(--edge);
   /* The rim of glass: a line on frost, from ring to ring. */
   --color-rim: var(--rim);
@@ -848,6 +849,14 @@
     left top,
     left bottom;
   mask-repeat: no-repeat;
+}
+
+/* Words that open a box of words with nothing over them (a popover's title, the label over its first
+   group): their line starts at their capitals, not at the room the line keeps over them, so the
+   capitals stand as far from the box's top as its padding puts its words from its side. Where the
+   engine cannot trim a line they stand where they did, a few px lower. */
+@utility caps-top {
+  text-box: trim-start cap alphabetic;
 }
 
 /* A path, command or hash inside text. */
@@ -2827,6 +2836,7 @@
     --detail: Canvas;
     --line: CanvasText;
     --line-strong: CanvasText;
+    --line-frame: CanvasText;
     --edge: CanvasText;
     --edge-focus: CanvasText;
     --focus: CanvasText;

@@ -628,6 +628,8 @@ export const scenes = {
     }
     await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 600);
+    // Copy output in its box's corner, round with it.
+    same('the corners of the steps', await offCorners(page, '[data-step-body]'), []);
   }),
   'preview-answer': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
@@ -637,6 +639,8 @@ export const scenes = {
   // The chat's media viewer over its column: a page of the PDF among all of the chat's pictures.
   'preview-media': mock('demo,previews,images,open:m1', async (page) => {
     await openMedia(page);
+    // Its plates in the island's corners round with them.
+    same('the corners of the viewer', await offCorners(page, '[data-media-viewer]'), []);
   }),
   'preview-media-zoom': mock('demo,previews,images,open:m1', async (page) => {
     await openMedia(page);

@@ -1,17 +1,22 @@
 <script lang="ts">
   // The Monolith glyph from the app icon (assets/icon/monolith.svg) without its tile: an
   // isometric slab of three faces, in the current colour. Decoration: the name stands beside it.
+  // Its box is the slab's own (32 by 58 of the icon's 64), so it stands on the edge of what it is in
+  // and as far from the name as the gap says, with none of the tile's room around it.
   import { cn } from '$lib/utils';
   import type { BrandMarkProps } from './types';
 
   let { size = 19, class: className }: BrandMarkProps = $props();
+
+  /** The slab in the icon's square: from its left face's edge to its right's, its top to its foot. */
+  const SLAB = { x: 16, y: 3, w: 32, h: 58 };
 </script>
 
 <svg
   class={cn('block shrink-0', className)}
-  width={size}
+  width={(size * SLAB.w) / SLAB.h}
   height={size}
-  viewBox="0 0 64 64"
+  viewBox="{SLAB.x} {SLAB.y} {SLAB.w} {SLAB.h}"
   fill="currentColor"
   aria-hidden="true"
   focusable="false"

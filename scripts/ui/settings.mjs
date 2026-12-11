@@ -617,6 +617,13 @@ export const scenes = {
         .getByRole("button", { name: "Restart to update" })
         .waitFor();
       await pause(page, 200);
+      // The mark stands on the page's edge, under its title's start, its box the slab's own.
+      const off = await page.locator("[data-about-head]").evaluate((head) => {
+        const drawn = [...head.querySelector("svg").querySelectorAll("polygon")];
+        const left = Math.min(...drawn.map((p) => p.getBoundingClientRect().left));
+        return Math.round(left - head.getBoundingClientRect().left);
+      });
+      if (off !== 0) throw new Error(`About's mark stands ${off} px in from the page's edge`);
     },
   ),
   "settings-about-missing": at(

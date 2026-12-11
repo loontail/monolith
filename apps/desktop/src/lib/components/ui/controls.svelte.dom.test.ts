@@ -889,6 +889,17 @@ describe('fields', () => {
     expect(all(root, 'button')).toHaveLength(0);
   });
 
+  it("a search field on a popup's frost or with no box says its placeholder in the secondary tone", () => {
+    const tone = (size: string) =>
+      [...one(show(SearchField, { placeholder: 'Find', size }), 'input').classList].filter((c) =>
+        c.startsWith('placeholder:'),
+      );
+    expect(tone('pop')).toEqual(['placeholder:text-muted']);
+    expect(tone('line')).toEqual(['placeholder:text-muted']);
+    expect(tone('bar')).toEqual(['placeholder:text-muted']);
+    expect(tone('md')).toEqual(['placeholder:text-faint']);
+  });
+
   it('a search field that is off or only to read cannot be cleared', () => {
     for (const extra of [{ disabled: true }, { readonly: true }]) {
       const root = show(SearchField, { placeholder: 'Filter', value: 'resize', ...extra });

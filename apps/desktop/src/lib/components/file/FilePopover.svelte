@@ -67,11 +67,12 @@
   </Popover.Trigger>
   <Popover.Content width={POP_WIDTH.lg} pad="info" label={name} data-measure="file-popover" data-file-popover>
     <!-- Its icon and name stand where the actions' under it do: 4 px in from the panel's 14, as the
-         actions' rows stand 6 px out of it and their icons 10 into them. -->
+         actions' rows stand 6 px out of it and their icons 10 into them. The name's capitals and the
+         icon start at the panel's padding, 14 under its top; the icon is centred on the name's line. -->
     <div class={['flex gap-2.5 px-1', viewed ? 'pb-3.5' : 'pb-1']}>
-      <FileTypeIcon {name} size={16} class="mt-0.5" />
+      <FileTypeIcon {name} size={16} />
       <div class="min-w-0 flex-1">
-        <div class="font-semibold wrap-anywhere">{name}</div>
+        <div class="font-semibold wrap-anywhere caps-top">{name}</div>
         {#if !unsaved}
           <div class="text-label wrap-anywhere text-muted select-text" data-file-path>{path}</div>
         {/if}

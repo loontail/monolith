@@ -238,7 +238,7 @@
         data-browser-shown-address
       >
         {#if local}
-          <CutText text={file.dir} at="start" class="text-faint" /><CutText
+          <CutText text={file.dir} at="start" class="text-muted" /><CutText
             text={file.name}
             class="max-w-full shrink-0 font-semibold text-fg"
             data-browser-shown-site
@@ -246,7 +246,7 @@
         {:else}
           <span class="max-w-full shrink-0 truncate font-semibold text-fg" data-browser-shown-site>
             {#if shown.scheme}<span class="font-normal text-attention">{shown.scheme}</span>{/if}{shown.host}
-          </span><CutText text={shown.rest} class="text-faint" />
+          </span><CutText text={shown.rest} class="text-muted" />
         {/if}
       </span>
     {/if}
