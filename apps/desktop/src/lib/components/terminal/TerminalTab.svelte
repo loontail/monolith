@@ -36,13 +36,17 @@
   data-measure="terminal-tab"
   data-terminal-tab={tab.id}
 >
-  <!-- The tab is as wide as its name; under the pointer the name ends before the mark. -->
+  <!-- The tab is as wide as its name; under the pointer or the keyboard's focus the name ends before the mark. -->
   <CutText text={name} bind:cut={long} class="invisible" aria-hidden="true" />
-  <span class="absolute inset-y-0 right-2.5 left-2.5 flex items-center group-hover/tab:right-6">
+  <span
+    class="absolute inset-y-0 right-2.5 left-2.5 flex items-center group-hover/tab:right-6 group-focus-visible/tab:right-6"
+  >
     <CutText text={name} tip={long} data-terminal-name />
   </span>
   <!-- In its corner, in its middle and 2 from its end: the tab's 8 less 2 round (`nested-0.5`). -->
-  <span class="absolute inset-y-0 right-0.5 hidden items-center group-hover/tab:flex">
+  <span
+    class="absolute inset-y-0 right-0.5 hidden items-center group-hover/tab:flex group-focus-visible/tab:flex"
+  >
     <TabClose {onclose} data-terminal-close />
   </span>
 </div>
