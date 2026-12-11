@@ -1,12 +1,13 @@
 <script module lang="ts">
   // The head of the Git tab's graph (GitToolbar): Filters first, the sync tools (Fetch, Pull, Push),
-  // Branch and the rest, Undo and Redo, and Find at its end; the checkout's name and its menu where
-  // the project has several. Its tools as each state has them: nothing to sync, commits to bring or
-  // to send, no remote (Publish), something to undo, an operation that runs; at the window's least
-  // width, and with no checkout to show (its head alone, over why).
+  // Branch and the rest, Undo and Redo, and Find at its end. Its tools as each state has them: nothing
+  // to sync, commits to bring or to send, no remote (Publish), something to undo, an operation that
+  // runs; narrow; and with no checkout to show, the picker of the project's repositories alone.
   import { defineMeta } from '@storybook/svelte-vite';
   import GitToolbar from '$lib/components/git/GitToolbar.svelte';
+  import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { layout } from '$lib/stores';
   import { ATLAS, atlas, until } from './atlas';
   import Sheet from './Sheet.svelte';
 
@@ -18,6 +19,12 @@
       if (repo.running.length === 0) await until(() => repo.running.length > 0, 600);
       return { repo };
     };
+  /** The project's repositories listed, none of them read: the head is the picker alone. */
+  const listed = async () => {
+    layout.openGit(ATLAS);
+    await git.ensure(ATLAS);
+    return {};
+  };
 
   const { Story } = defineMeta({
     title: 'App/Git/GitToolbar',
@@ -46,4 +53,4 @@
 <Story name="A detached HEAD" parameters={{ mocks: 'ref,git-detached' }} />
 <Story name="Fetch runs" parameters={{ mocks: 'ref,git-running', setup: read((repo) => repo.fetch()) }} />
 <Story name="Narrow" parameters={{ width: 480 }} />
-<Story name="No checkout" parameters={{ mocks: 'ref,git-repos', setup: () => ({}) }} />
+<Story name="No checkout" parameters={{ mocks: 'ref,git-repos', setup: listed }} />
