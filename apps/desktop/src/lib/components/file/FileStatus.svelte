@@ -248,14 +248,14 @@
   data-file-status
 >
   {#if unsaved}
-    <CutText text={positionText(doc.cursor)} class="pr-1.5 pl-2.5" data-status="position" />
+    <CutText text={positionText(doc.cursor)} class="px-2.5" data-status="position" />
   {:else}
     <Tip text={t('file.status.goTo')} keys={keymap.caps('goToLine')} side="top">
       {#snippet children({ props })}
         <Pressable
           {...props}
           inset
-          class={item(false, 'min-w-0 shrink pl-2.5')}
+          class={item(false, 'min-w-0 shrink px-2.5')}
           aria-label={fact(t('file.status.position'), positionText(doc.cursor))}
           onclick={() => runAction('goToLine')}
           data-status="position"
