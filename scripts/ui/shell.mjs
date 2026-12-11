@@ -1402,8 +1402,9 @@ export const scenes = {
       );
       await ends(git, 'under the pointer');
       same('the whole name under the pointer', await whole(git), true);
-      // Its plate a step of the way from the frame to the tab on screen, and only that one with an
-      // edge: the one under the pointer never stands out over it.
+      // Under the pointer a faint veil on the frame (under glass of the light in Dusk, of the ink in
+      // Fog), which stands out of the frame less than the tab on screen does, and only that one has
+      // an edge: the one under the pointer never stands out over it.
       const on = await box(page, '[data-tab-docs] [aria-selected="true"]');
       const tone = (rgb) => rgb.reduce((sum, c) => sum + c, 0);
       const [frame, hover, shown] = await Promise.all([
@@ -1412,9 +1413,8 @@ export const scenes = {
         pixel(page, Math.round(on.x + 4), Math.round(on.y + on.height - 4)),
       ]);
       same(
-        'the plate under the pointer between the frame and the tab on screen',
-        Math.sign(tone(hover) - tone(frame)) === Math.sign(tone(shown) - tone(frame)) &&
-          Math.abs(tone(hover) - tone(frame)) < Math.abs(tone(shown) - tone(frame)),
+        'the plate under the pointer, fainter than the tab on screen',
+        tone(hover) !== tone(frame) && Math.abs(tone(hover) - tone(frame)) < Math.abs(tone(shown) - tone(frame)),
         true,
       );
       same(
