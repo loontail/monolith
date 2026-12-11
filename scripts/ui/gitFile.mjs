@@ -113,10 +113,10 @@ export const scenes = {
     await pause(page, 500);
     same('pairs', await page.locator('[data-git-diff] [role="option"]').count(), 9);
   }),
-  // The graph's place in a 1350 px window, beside the right column, with its pills of Blame and
+  // The graph's place in a 1200 px window, beside the right column, with its pills of Blame and
   // History: the name whole and the folders that fit, the first ones given way to "…".
   'git-diff-folders': tab('', async (page) => {
-    await page.setViewportSize({ width: 1350, height: 820 });
+    await page.setViewportSize({ width: 1200, height: 820 });
     await open(page, 'tab', 'session.rs');
     await pause(page, 300);
     const folders = await page
@@ -243,8 +243,8 @@ export const scenes = {
 
   // Blame opens the file's own tab: its editor with who wrote each run.
   'git-blame': tab('', async (page, { shot }) => {
-    // A 1200 px window: the file's column is narrower than 480 px.
-    await page.setViewportSize({ width: 1200, height: 820 });
+    // A 1100 px window: the file's column is narrower than 480 px.
+    await page.setViewportSize({ width: 1100, height: 820 });
     await open(page, 'tab', 'session.rs');
     await shot('head');
     // The narrow column keeps Edit; Blame is in the menu beside it.
@@ -320,12 +320,12 @@ export const scenes = {
     await pause(page, 300);
   }),
   // History of a file shown in the Git tab: the file's own tab in History, the Git tab as it was; a
-  // commit there opens in the Git tab, selected, with its details. In a 1200 px window the file's
+  // commit there opens in the Git tab, selected, with its details. In a 1100 px window the file's
   // column is narrow: History is in the menu beside Edit. Its list is a table as the graph is: a
   // ruled head of Graph, Message and When, a rule at the right edge of each but the last running
   // from the head's top line to the list's foot.
   'git-history': tab('', async (page, { shot }) => {
-    await page.setViewportSize({ width: 1200, height: 820 });
+    await page.setViewportSize({ width: 1100, height: 820 });
     await open(page, 'tab', 'session.rs');
     same('History in the menu', await page.locator('[data-git-centre="history"]').count(), 0);
     await centre(page, 'History');
@@ -342,12 +342,13 @@ export const scenes = {
     );
     same('rules on the head', await head.locator(':scope > .rule').count(), 2);
     // The list draws the same two rules down to its foot, at the head's.
+    // One gradient: a line's colour from each rule's pixel to the next (columns.svelte.ts `ruledGround`).
     const [ruleXs, headXs] = await head.evaluate((el) => {
-      const list = el.parentElement.querySelector('.overflow-y-auto');
+      const list = el.parentElement.querySelector('[data-ruled-rows]');
       const left = list.getBoundingClientRect().left;
-      const at = getComputedStyle(list)
-        .backgroundPositionX.split(',')
-        .map((x) => Math.round(left + parseFloat(x)));
+      const at = [...list.style.getPropertyValue('--rules').matchAll(/var\(--line\) (\d+(?:\.\d+)?)px/gu)].map(
+        (m) => Math.round(left + parseFloat(m[1])),
+      );
       const cells = [...el.querySelectorAll(':scope > [data-column]')].slice(0, -1);
       return [at, cells.map((c) => Math.round(c.getBoundingClientRect().right) - 1)];
     });

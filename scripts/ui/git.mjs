@@ -6,9 +6,10 @@ import { checked, mock, openBranches, openRefs, openSearch, pause, pixel, ref } 
 
 // ---- What Git measures, as the reference does ----
 
-// The row is its button: the letter stands 8 px in, the action 4 px from the edge (DS's FileRow). A
-// panel's rows reach 8 px from its edges, so the letter stands on its line, 16 px in.
-const FILE = { h: 36, pad: '0px 4px 0px 0px' };
+// The row is its button: the letter stands 8 px in, the action 3 px from the edge, as far as from the
+// row's top (DS's FileRow). A panel's rows reach 8 px from its edges, so the letter stands on its
+// line, 16 px in.
+const FILE = { h: 36, pad: '0px 3px 0px 0px' };
 const LETTER = {
   'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 8 },
 };
@@ -17,7 +18,7 @@ const COUNTS = {
   'a file’s counts': {
     at: '[data-git-pane] [data-measure="git-file"] .whitespace-nowrap',
     of: '[data-measure="git-file"]',
-    right: 38,
+    right: 37,
   },
   // The row's own first cell: an extra action (Edit) stands over the row's end in a cell of its own.
   'a file’s button': {
@@ -66,23 +67,27 @@ const TOOLBAR = {
 };
 /** The head where nothing is due to sync: the same tools. */
 const IDLE = TOOLBAR;
-// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first group, the sync
-// tools', in the island's corner, 6 px in.
+// At 1440 the graph has the tab: 776 beside the column's 392. Its head's first group (the sync
+// tools', or the branch's where there is no remote) in the island's corner, 6 px in.
 const COLUMNS = {
   'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
-  'the head’s first group': { at: '[data-git-toolbar] [data-git-tools="fetch"]', of: '[data-git-graph-island]', x: 6 },
+  'the head’s first group': {
+    at: '[data-git-toolbar] [role="toolbar"] > [data-git-tools]:first-child',
+    of: '[data-git-graph-island]',
+    x: 6,
+  },
 };
 // The refs in the head's Filters: one panel 440 wide and 14 round, its rows 8 px in, as every menu's;
 // its find line across its top from rim to rim, 40 high, its + 26 square and 6 round; under it the
 // groups' rail 148 wide, each group a menu's row, 30 high and 6 round, 8 px in, and 10 px apart from
 // it the chosen group's list, its rows as high and round.
 const REFS = {
-  'the panel': { at: '[data-git-refs-pop]', w: 440, radius: 14, pad: '8px' },
+  'the panel': { at: '[data-git-refs-pop]', w: 456, radius: 14, pad: '8px' },
   'the find line': { at: '[data-git-refs-head]', h: 40, of: '[data-git-refs-pop]', x: 1, right: 1 },
   'the +': { at: '[data-git-refs-create]', w: 26, h: 26, radius: 6 },
   'a group': { at: '[data-git-refs-group="local"]', w: 148, h: 30, radius: 6, of: '[data-git-refs-pop]', x: 8 },
-  'the list': { at: '[data-git-refs-side]', w: 266, pad: '0px' },
-  'git-ref': { w: 266, h: 30, radius: 6 },
+  'the list': { at: '[data-git-refs-side]', w: 275, pad: '0px' },
+  'git-ref': { w: 275, h: 30, radius: 6 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -400,8 +405,9 @@ export const scenes = {
       ...GRAPH,
       ...HEAD,
       'git-commits': { w: 392 },
-      // The column's rows reach 8 px from its edges: their counts end on its line, 16 px in.
-      'git-file': { w: 376, h: 38, pad: '0px' },
+      // The column's rows reach 8 px from its edges: their counts end on its line, 16 px in. A
+      // commit's files are compact rows.
+      'git-file': { w: 376, h: 28, pad: '0px' },
       ...LETTER,
       'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',
@@ -424,8 +430,8 @@ export const scenes = {
       await page.mouse.move(800, 600);
       await pause(page, 300);
     }),
-    // Over a file in the graph's place the tools are the same head of 44 in the pane's flow.
-    sizes: { ...TOOLBAR, ...COLUMNS, ...PANEL },
+    // A file in the graph's place takes the whole island, the head of tools too.
+    sizes: { 'the graph’s island': COLUMNS['the graph’s island'], ...PANEL },
   }),
   ...ref('gitst', {
     run: async (page) => {
@@ -2271,7 +2277,7 @@ export const scenes = {
     // 1280 × 580: seven rows at least, and the column scrolls.
     await tools.resize(1280, 580);
     await pause(page, 300);
-    same('seven rows', Math.round((await list.boundingBox()).height), 7 * 38);
+    same('seven rows', Math.round((await list.boundingBox()).height), 7 * 28);
     same('the column scrolls', await scrolls(pane), true);
     await tools.shot('git-details-merge-agent-low');
     await pane.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -2394,24 +2400,21 @@ export const scenes = {
     await page.locator('[data-git-details] [data-file-row]').first().waitFor();
     await menuOf(page, page.locator('[data-git-details] [data-file-row]').first());
   }),
-  // A commit's files: Edit on the ones the work tree has; none on one it has not (src/lib.rs of the
-  // older commits), whose menu has no Open file either.
+  // A commit's files are compact rows with no Edit of their own (the uncommitted changes have it);
+  // the menu of one the work tree has not (src/lib.rs of the older commits) has no Open file either.
   'git-commit-file-edit': tab('', async (page) => {
     const files = page.locator('[data-git-details] [data-file-row]');
     const edits = () =>
-      files.evaluateAll((rows) =>
-        rows.map((r) => [r.dataset.fileRow, r.querySelector('[data-row-extra]') !== null]),
-      );
+      files.evaluateAll((rows) => rows.filter((r) => r.querySelector('[data-row-extra]') !== null).length);
     await row(page, 1).click();
     await files.first().waitFor();
     await pause(page, 300);
-    same('Edit on the files the work tree has', (await edits()).every(([, has]) => has), true);
+    same('no Edit on a commit’s files', await edits(), 0);
     // The second row is the stash; the third a commit whose file the work tree has not.
     await row(page, 3).click();
     const gone = page.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
     await gone.waitFor();
     await pause(page, 300);
-    same('Edit on one it has not', (await edits()).find(([at]) => at === 'staged src/lib.rs')?.[1], false);
     await menuOf(page, gone);
     same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
   }),

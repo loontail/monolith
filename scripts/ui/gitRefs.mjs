@@ -150,7 +150,8 @@ export const scenes = {
     if (words !== ellipsis) throw new Error(`the ellipsis is ${ellipsis}, the words ${words}`);
   }),
   // In the smallest window a branch's menu of a right click in the refs (the head's Filters) stands
-  // whole, moved up to fit: its last rows (Rename, Copy name, Delete) are not hidden under its edge.
+  // inside the window, moved up to fit; taller than the window, it scrolls to its last rows (Rename,
+  // Copy name, Delete), which are not hidden under the window's edge.
   "git-refs-menu-narrow": checked("git-refs-menu-narrow", `${TABS},narrow`, async (page) => {
     await ready(page);
     await openRefs(page);
@@ -158,12 +159,18 @@ export const scenes = {
     const menu = page.locator('[role="menu"]');
     await menu.waitFor();
     await pause(page, 400);
-    const fit = await menu.evaluate((el) => ({
-      whole: el.scrollHeight <= el.clientHeight + 1,
-      inside: el.getBoundingClientRect().bottom <= innerHeight && el.getBoundingClientRect().top >= 0,
-    }));
+    const fit = await menu.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const scroller = [el, ...el.querySelectorAll("*")].find((n) => n.scrollHeight > n.clientHeight + 1);
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      return {
+        inside: box.bottom <= innerHeight && box.top >= 0,
+        scrolls: !scroller || ["auto", "scroll"].includes(getComputedStyle(scroller).overflowY),
+      };
+    });
     console.log(`ui-snapshot: git-refs-menu-narrow: ${JSON.stringify(fit)}`);
-    if (!fit.whole || !fit.inside) throw new Error(`the menu is cut: ${JSON.stringify(fit)}`);
+    if (!fit.inside || !fit.scrolls) throw new Error(`the menu is cut: ${JSON.stringify(fit)}`);
+    await pause(page, 200);
     if (!(await page.getByRole("menuitem", { name: /^Delete/ }).isVisible())) throw new Error("no Delete in sight");
   }),
   "git-refs-menu": checked("git-refs-menu", TABS, async (page) => {
@@ -197,7 +204,8 @@ export const scenes = {
       "Remove…",
     ])
       if (!menu.includes(want)) throw new Error(`no ${want} in ${menu}`);
-    const nested = await page.locator('[role="menu"] [aria-haspopup="menu"]').count();
+    // Reset's modes are its own submenu, as in every commit's menu.
+    const nested = await page.locator('[role="menu"] [aria-haspopup="menu"]:not(:has-text("Reset"))').count();
     if (nested > 0) throw new Error(`${nested} submenus in ${menu}`);
   }),
 };
