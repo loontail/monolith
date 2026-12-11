@@ -1,68 +1,85 @@
 <script module lang="ts">
-  // The step in front of every external link (the app's LinkDialog): the whole address, then the
-  // system browser or Monolith's own, each only after a click; "Open here" not offered where the page
-  // would not show; a link that cannot be opened at all says why.
+  // The step in front of every external link (the app's LinkDialog), over the dev mocks: an address
+  // that opens in the system browser or here, a plain http one, a long one, and one a page's own
+  // menu sent to the system browser. Each opens only after a click.
   import { defineMeta } from '@storybook/svelte-vite';
   import LinkDialog from '$lib/components/LinkDialog.svelte';
   import { links } from '$lib/stores';
+  import { until } from './chats';
 
   const { Story } = defineMeta({
     title: 'App/Chat/LinkDialog',
     component: LinkDialog,
-    parameters: { frame: 'bare', mocks: 'ref,open:done' },
+    parameters: { frame: 'bare' },
   });
 
-  /** A click on a link: in a chat (`pane`: Monolith's browser may show it) or a page's own menu. */
-  const clicked =
+  /** The dialog for `url`, as a click on a link of a chat asks it (`pane`: one a page could show). */
+  const asked =
     (url: string, pane = true) =>
     async () => {
       links.request(url, { pane });
+      await until(() => links.here !== 'no' || links.problem !== null, 2_000);
       return {};
     };
 </script>
 
-{#snippet dialog()}
-  <div class="h-screen"><LinkDialog /></div>
-{/snippet}
+<Story
+  name="A secure address"
+  parameters={{ mocks: 'ref', setup: asked('https://docs.rs/portable-pty/latest/portable_pty/') }}
+  asChild
+>
+  <LinkDialog />
+</Story>
 
 <Story
-  name="A link in a chat"
-  parameters={{ setup: clicked('https://docs.rs/portable-pty/latest/portable_pty/') }}
-  template={dialog}
-/>
-
-<Story
-  name="Only the system browser"
-  parameters={{ setup: clicked('https://github.com/atlas/runtime/pull/42', false) }}
-  template={dialog}
-/>
+  name="A plain http address"
+  parameters={{ mocks: 'ref', setup: asked('http://localhost:5173/settings') }}
+  asChild
+>
+  <LinkDialog />
+</Story>
 
 <Story
   name="A long address"
   parameters={{
-    setup: clicked(
-      'https://example.com/a/very/long/path/that/goes/on/and/on/with/every/folder/of/the/repository?query=resize&tab=files&page=4#section-12-the-last-one',
+    mocks: 'ref',
+    setup: asked(
+      'https://github.com/example-org/example-repository/blob/0123456789abcdef0123456789abcdef01234567/crates/monolith-pty/src/session.rs?plain=1#L120-L148',
     ),
   }}
-  template={dialog}
-/>
-
-<Story name="A port of its own" parameters={{ setup: clicked('http://localhost:5173/') }} template={dialog} />
+  asChild
+>
+  <LinkDialog />
+</Story>
 
 <Story
-  name="No browser engine here"
-  parameters={{ mocks: 'ref,open:done,browser-off', setup: clicked('https://docs.rs/') }}
-  template={dialog}
-/>
+  name="The system browser only"
+  parameters={{ mocks: 'ref', setup: asked('https://example.com/report', false) }}
+  asChild
+>
+  <LinkDialog />
+</Story>
+
+<Story name="A port of its own" parameters={{ mocks: 'ref', setup: asked('http://localhost:5173/') }} asChild>
+  <LinkDialog />
+</Story>
+
+<Story name="No browser engine here" parameters={{ mocks: 'ref,browser-off', setup: asked('https://docs.rs/') }} asChild>
+  <LinkDialog />
+</Story>
 
 <Story
   name="Cannot be opened: a script"
-  parameters={{ setup: clicked(['javascript', 'alert(1)'].join(':')) }}
-  template={dialog}
-/>
+  parameters={{ mocks: 'ref', setup: asked(['javascript', 'alert(1)'].join(':')) }}
+  asChild
+>
+  <LinkDialog />
+</Story>
 
 <Story
   name="Cannot be opened: a name and password"
-  parameters={{ setup: clicked('https://user:secret@example.com/') }}
-  template={dialog}
-/>
+  parameters={{ mocks: 'ref', setup: asked('https://user:secret@example.com/') }}
+  asChild
+>
+  <LinkDialog />
+</Story>

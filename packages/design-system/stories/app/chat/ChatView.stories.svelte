@@ -1,67 +1,119 @@
 <script module lang="ts">
-  // A chat (the app's ChatView): its transcript and its dock (the composer, the cards that wait for the
-  // user), over the dev mocks' chats: one that is done, one that works, one that asks, one that
-  // stopped with an error, a long one, and one at a narrow width.
+  // A whole chat (the app's ChatView under its head, chat/header/ChatHead), over the dev mocks: the
+  // transcript as turns (each a line of its work over its answer), the dock with the composer and its
+  // plates. A finished chat and one at work of the approved picture, the long history with every kind
+  // of row (its work opened), a live thought, a chat that starts, one that failed, one at its limit,
+  // one archived, one whose events cannot be read, a long one, and a narrow window.
   import { defineMeta } from '@storybook/svelte-vite';
   import ChatView from '$lib/components/ChatView.svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
-  import { app } from '$lib/stores';
-  import { asInWindow } from '../shell/window';
+  import ChatPage from './ChatPage.svelte';
+  import { chatSetup, openWork, type ShownChat } from './chats';
 
   const { Story } = defineMeta({
     title: 'App/Chat/ChatView',
     component: ChatView,
-    parameters: { mocks: 'ref,open:done', setup: asInWindow(chatOf('done')) },
+    parameters: {
+      frame: 'bare',
+      covers: [
+        '$lib/components/chat/Transcript.svelte',
+        '$lib/components/chat/VirtualList.svelte',
+        '$lib/components/chat/dock/ChatDock.svelte',
+        '$lib/components/chat/dock/ComposerBar.svelte',
+        '$lib/components/chat/dock/ContextMeter.svelte',
+        '$lib/components/chat/ChatComposer.svelte',
+        '$lib/components/composer/PromptBox.svelte',
+        '$lib/components/composer/ModelMenu.svelte',
+        '$lib/components/composer/PermissionMenu.svelte',
+        '$lib/components/chat/rows/AnswerText.svelte',
+        '$lib/components/chat/rows/MessageFoot.svelte',
+        '$lib/components/chat/rows/WorkLine.svelte',
+        '$lib/components/chat/rows/StepLine.svelte',
+        '$lib/components/chat/rows/CallStep.svelte',
+        '$lib/components/chat/rows/TextStep.svelte',
+        '$lib/components/chat/rows/ThoughtStep.svelte',
+        '$lib/components/chat/rows/TurnLineRow.svelte',
+      ],
+    },
   });
 
-  /** The chat of the mocks' world the story shows, once the mocks are in. */
-  let shown = $state<SessionListItem | undefined>();
-
-  function chatOf(id: string) {
-    return () => {
-      shown = app.sessions.find((c) => c.session.id === id);
-    };
-  }
+  const opened = async ({ canvasElement }: { canvasElement: HTMLElement }) => openWork(canvasElement);
 </script>
 
-{#snippet view()}
-  <div class="relative flex h-[700px] flex-col">
-    {#if shown}<ChatView chat={shown} />{:else}<p class="text-muted">No such chat in the mocks.</p>{/if}
-  </div>
+{#snippet page(_args: unknown, context: { loaded: Record<string, unknown> })}
+  <ChatPage chat={(context.loaded as unknown as ShownChat).chat} />
 {/snippet}
 
-<Story name="Done" template={view} />
+{#snippet narrow(_args: unknown, context: { loaded: Record<string, unknown> })}
+  <ChatPage chat={(context.loaded as unknown as ShownChat).chat} narrow />
+{/snippet}
+
+<Story name="Finished" parameters={{ mocks: 'ref', setup: chatSetup('done') }} template={page} />
 
 <Story
-  name="Working"
-  parameters={{ mocks: 'ref,open:working', setup: asInWindow(chatOf('working')) }}
-  template={view}
+  name="Its work opened"
+  parameters={{ mocks: 'ref', setup: chatSetup('done') }}
+  template={page}
+  play={opened}
 />
 
 <Story
-  name="Asks the user"
-  parameters={{ mocks: 'ref,open:decide', setup: asInWindow(chatOf('decide')) }}
-  template={view}
+  name="At work"
+  parameters={{ mocks: 'ref', setup: chatSetup('working') }}
+  template={page}
+  play={opened}
 />
 
 <Story
-  name="Two questions"
-  parameters={{ mocks: 'ref,chat-question,open:decide', setup: asInWindow(chatOf('decide')) }}
-  template={view}
+  name="Every kind of row"
+  parameters={{ mocks: 'demo', setup: chatSetup('m1') }}
+  template={page}
+  play={opened}
 />
+
+<Story name="Thinking" parameters={{ mocks: 'demo,thinking', setup: chatSetup('m1') }} template={page} />
+
+<Story
+  name="Writing a file, then a long command"
+  parameters={{ mocks: 'demo,live-tool', setup: chatSetup('m1') }}
+  template={page}
+  play={opened}
+/>
+
+<Story name="Starting" parameters={{ mocks: 'demo,starting', setup: chatSetup('m1') }} template={page} />
 
 <Story
   name="Stopped with an error"
-  parameters={{ mocks: 'demo,error,open:m5', setup: asInWindow(chatOf('m5')) }}
-  template={view}
+  parameters={{ mocks: 'demo,error', setup: chatSetup('m5') }}
+  template={page}
 />
 
-<Story name="Long" parameters={{ mocks: 'ref,chat-long,open:done' }} template={view} />
+<Story name="Limit reached" parameters={{ mocks: 'ref', setup: chatSetup('limit') }} template={page} />
 
-<Story name="Narrow">
-  {#snippet template()}
-    <div class="relative flex h-[700px] w-[480px] flex-col">
-      {#if shown}<ChatView chat={shown} />{/if}
-    </div>
-  {/snippet}
-</Story>
+<Story name="After the move" parameters={{ mocks: 'ref,moved', setup: chatSetup('limit') }} template={page} />
+
+<Story name="Archived" parameters={{ mocks: 'demo,archived', setup: chatSetup('m3') }} template={page} />
+
+<Story
+  name="Its events cannot be read"
+  parameters={{ mocks: 'demo,attach-failed', setup: chatSetup('m1') }}
+  template={page}
+/>
+
+<Story name="Long history" parameters={{ mocks: 'long', setup: chatSetup('m1') }} template={page} />
+
+<Story
+  name="Narrow"
+  parameters={{ mocks: 'ref', setup: chatSetup('done') }}
+  template={narrow}
+  play={opened}
+/>
+
+<Story name="Asks the user" parameters={{ mocks: 'ref,open:decide', setup: chatSetup('decide') }} template={page} />
+
+<Story
+  name="Two questions"
+  parameters={{ mocks: 'ref,chat-question,open:decide', setup: chatSetup('decide') }}
+  template={page}
+/>
+
+<Story name="Long" parameters={{ mocks: 'ref,chat-long', setup: chatSetup('done') }} template={page} />
