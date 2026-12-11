@@ -321,7 +321,7 @@
       <Pressable
         inset
         pressed={tab.on ?? false}
-        class="px-3 py-1.5 text-label text-muted over:bg-hover over:text-fg aria-pressed:bg-selected aria-pressed:text-fg"
+        class="inline-flex h-control items-center px-3 text-label leading-font text-muted over:bg-hover over:text-fg aria-pressed:bg-selected aria-pressed:text-fg"
         data-force={tab.force}
       >
         {tab.name}
