@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Git head's Filters: a tool that opens the refs of the checkout on screen in a popover under
   // it (its left edge under the tool's, or its right edge where it would pass the head's end): one
-  // panel, its groups a rail beside the chosen group's list (`RefsPanel`); at most 70 % of the window
-  // high, its list scrolling inside it. The tool, an icon, opens it as the mouse's button goes down,
+  // panel, its groups a rail beside the chosen group's list (`RefsPanel`); one height (at most 70 %
+  // of the window high), its list scrolling inside it. The tool, an icon, opens it as the mouse's button goes down,
   // as a menu's trigger does (`pressOpen`), and with ArrowDown; the focus goes into its filter.
   // Latched on while it is open; while branches are in Solo or hidden in the graph, which in its
   // tooltip (no count over its icon). Esc, a second press or a press outside closes it;
@@ -30,7 +30,7 @@
   let button = $state<HTMLButtonElement | null>(null);
   let open = $derived(gitUi.refs === repo.id);
   /** Px the popover is wide: its rail and its list. */
-  const width = 440;
+  const width = 456;
   /**
    * Which edge of the popover stands under the button's, read as it opens: its left edge, unless its
    * width would pass the head's end (Filters stands at the head's end), then its right edge.

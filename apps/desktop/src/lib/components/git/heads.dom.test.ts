@@ -552,8 +552,9 @@ describe('the graph pane’s head', () => {
     expect(list()).toBe('stashes');
     // Stashes are not made by name: no +.
     expect(pop.querySelector('[data-git-refs-create]')).toBeNull();
-    // As high whatever group shows.
+    // As high whatever group shows: ten rows of a menu, however few it holds.
     const body = $('[data-git-refs-body]').style.height;
+    expect(body).toBe('334px');
     await click(tab('local'));
     expect([list(), $('[data-git-refs-body]').style.height]).toEqual(['local', body]);
     // Esc closes it.

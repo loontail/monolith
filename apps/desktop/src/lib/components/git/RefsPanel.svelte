@@ -11,14 +11,14 @@
   // have made; one line under it from the popover's one edge to the other. Under that the groups as a
   // quiet rail at its start (each its icon, its short name and how many it holds, muted; the chosen
   // one in ink on the selected ground, flat; a group with branches in Solo or hidden their mark before
-  // its count) and, apart from it by air alone, the chosen group's list. A press on a group, or the
+  // its count) and, past a line from the find line's to the popover's foot, the chosen group's list. A press on a group, or the
   // rail's arrows, show it (the pointer passing over shows nothing). What is typed finds in every
   // group at once: the list shows what matches in each under its heading, the rail how many match in
   // each, the groups with none faint and none chosen; a press on a group narrows what shows to it,
   // a second press shows every group's again. While branches filter the graph, what does and Show
-  // all stand at its foot under a line of their own (`RefsFocus`). It is as high as its tallest group
-  // asks, at most 70 % of the window, so it never changes height as the groups change; the list
-  // scrolls inside it. → or Enter go from the rail into its list, ← from the list back to the rail;
+  // all stand at its foot under a line of their own (`RefsFocus`). It has one height, ten rows of the
+  // list, however many refs there are (at most 70 % of the window), so it never changes height as the
+  // groups change; the list scrolls inside it. → or Enter go from the rail into its list, ← from the list back to the rail;
   // typing anywhere goes to the find line.
   import { untrack } from 'svelte';
   import {
@@ -35,7 +35,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusedIn } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { GROUP_GAP, INSET, ROW, ROW_GAP, ROW_LABEL } from '$lib/sizes';
+  import { INSET, ROW, ROW_GAP } from '$lib/sizes';
   import { cn } from '$lib/utils';
   import { GROUP_ICONS } from './RefRow.svelte';
   import RefsCreate from './RefsCreate.svelte';
@@ -116,27 +116,10 @@
 
   // ---- Its height ----
 
-  /**
-   * The rail's and the list's rows as a menu's (as `RefsList`): 30 high and 2 apart, the words over a
-   * group 22, the groups 12 apart, 8 of room above and below them.
-   */
-  const rowsPx = (n: number) => n * ROW + Math.max(0, n - 1) * ROW_GAP;
-  /** A group's list: its rows, a heading over each remote's, the line that says not all tags show. */
-  function listPx(group: RefGroup): number {
-    const remotes = group.id === 'remote' ? (repo.refs?.remotes.length ?? 0) : 0;
-    const note = group.id === 'tags' && repo.refs?.tagsMore ? ROW_GAP + ROW : 0;
-    return (
-      rowsPx(group.rows.length) +
-      remotes * (ROW_LABEL + ROW_GAP) +
-      Math.max(0, remotes - 1) * GROUP_GAP +
-      note
-    );
-  }
-  /**
-   * As high as the tallest group asks, or the rail (six rows while the refs are read): the same
-   * whatever group shows.
-   */
-  let bodyPx = $derived(INSET * 2 + Math.max(rowsPx(groups.length || 6), ...groups.map(listPx)));
+  /** The rows of the list its body has room for, whatever the groups hold. */
+  const BODY_ROWS = 10;
+  /** The body: that many rows of a menu (30 high, 2 apart) with 8 of room above and below them. */
+  const bodyPx = INSET * 2 + BODY_ROWS * ROW + (BODY_ROWS - 1) * ROW_GAP;
 
   // ---- The rail ----
 
@@ -207,9 +190,11 @@
       />
     </div>
   {:else}
-    <!-- The rail and the list, as high as the tallest group asks, 10 apart: no line between them. -->
+    <!-- The rail and the list, one height whatever group shows; a line between them from the find
+         line to the popover's foot (or the line over the focus), the rail's rows 8 before it and the
+         list's 8 after it. -->
     <div
-      class={cn('flex min-h-0 shrink gap-2.5', !repo.focus && '-mb-inset')}
+      class={cn('flex min-h-0 shrink', !repo.focus && '-mb-inset')}
       style:height="{bodyPx}px"
       data-git-refs-body
     >
@@ -219,7 +204,7 @@
         aria-label={t('git.ref.groups')}
         aria-orientation="vertical"
         tabindex="-1"
-        class="flex w-rail shrink-0 flex-col gap-rows overflow-y-auto py-inset"
+        class="flex w-rail shrink-0 flex-col gap-rows overflow-y-auto border-r border-line py-inset pr-inset glass:border-rim"
         onkeydown={onrailkey}
         data-git-refs-groups
       >
@@ -277,7 +262,7 @@
         role="tabpanel"
         aria-labelledby={shown === null ? undefined : `${uid}-${shown}`}
         aria-label={shown === null ? t('git.ref.list') : undefined}
-        class="flex min-h-0 min-w-0 flex-1 flex-col"
+        class="ml-inset flex min-h-0 min-w-0 flex-1 flex-col"
         data-git-refs-side={shown ?? 'all'}
       >
         <RefsList

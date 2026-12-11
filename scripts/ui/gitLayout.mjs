@@ -20,6 +20,35 @@ const both = (name, flags, run) => ({
     opened(page, { ...tools, shot: (shot) => tools.shot(`${shot}-fog`) }, run, flags),
   ),
 });
+/**
+ * Filters' body is ten rows of a menu high (8 + 10 × 30 + 9 × 2 + 8) whatever it holds; the line
+ * between its rail and its list runs from the find line's foot to the popover's.
+ */
+async function bodyOfTen(pop) {
+  const [panel, body, rail] = await Promise.all(
+    ['[data-git-refs-pop]', '[data-git-refs-body]', '[data-git-refs-groups]'].map((at) =>
+      pop.page().locator(at).boundingBox(),
+    ),
+  );
+  same('ten rows high', Math.round(body.height), 334);
+  same('the line to the foot, under the rim', Math.round(panel.y + panel.height - (rail.y + rail.height)), 0);
+  same(
+    'the line between',
+    await pop.locator('[data-git-refs-groups]').evaluate((el) => getComputedStyle(el).borderRightWidth),
+    '1px',
+  );
+}
+/**
+ * The chosen row under the column heads draws no line along its top (the heads' foot is it) and
+ * keeps its foot's: its band's shadows, read.
+ */
+async function topEdge(page, what) {
+  const row = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+  same(`${what}: chosen`, await row.getAttribute('aria-selected'), 'true');
+  const shadow = await row.evaluate((el) => getComputedStyle(el).boxShadow);
+  same(`${what}: no line along its top`, /\b0px 1px 0px 0px inset/u.test(shadow), false);
+  same(`${what}: its foot`, /\b0px -1px 0px 0px inset/u.test(shadow), true);
+}
 async function opened(page, tools, run, flags = '') {
   if (flags.split(',').includes('narrow')) await tools.resize(900, 560);
   else await tools.resize(1440, 900);
@@ -133,7 +162,8 @@ export const scenes = {
     await shot('gl-head-900-menu');
     await page.keyboard.press('Escape');
   }),
-  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list.
+  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list, ten rows of
+  // it high with four in it, a line between the rail and the list from the find line to the foot.
   ...both('gl-filters', '', async (page, { shot }) => {
     const pop = await openFilters(page);
     same('Local’s list', await pop.locator('[data-git-refs-side="local"]').count(), 1);
@@ -186,6 +216,7 @@ export const scenes = {
     same('origin over its branches', await pop.locator('[data-ref-remote="origin"]').count(), 1);
     await away(page);
     await shot('gl-filters-remote');
+    await bodyOfTen(pop);
   }),
   // Typed: what matches in every group under its heading, bold where it matches; the rail how many
   // match, the groups with none faint; a press on Remote narrows it to its own.
@@ -212,7 +243,7 @@ export const scenes = {
     same('search the commits', await pop.locator('[data-find-search-commits]').count(), 1);
     await shot('gl-filters-none');
   }),
-  // Hundreds of tags and branches: the popover at its 70 % of the window, its list scrolling.
+  // Hundreds of tags and branches: the popover as high as with four, its list scrolling.
   ...both('gl-filters-many', 'git-refs-many', async (page, { shot }) => {
     const pop = await openFilters(page);
     await away(page);
@@ -264,6 +295,7 @@ export const scenes = {
       'billing-sdk fix/rounding',
       'proto v2.3.1',
       'infra Sign in to GitLab',
+    await bodyOfTen(pop);
     ]);
     await away(page);
     await shot('gl-repo-open');

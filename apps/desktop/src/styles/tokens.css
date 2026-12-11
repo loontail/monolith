@@ -1066,10 +1066,10 @@
   --w-menu-lg: 420px;
   /* The composer: the chat's column less its 24 px sides. */
   --w-composer: calc(var(--w-chat) - 48px);
-  /* Filters' rail of groups; a month of the calendar, seven days; Git's Find, and a file's find
+  /* Filters' rail of groups (its rows 148, 8 of air and the line after them); a month of the calendar, seven days; Git's Find, and a file's find
      bar; a hover card over the code; the mark editor; the Settings window; the room that always
      drags the window. */
-  --w-rail: 148px;
+  --w-rail: 157px;
   --w-calendar: calc(7 * var(--space-control-md));
   --w-find: 420px;
   --w-find-bar: 360px;
