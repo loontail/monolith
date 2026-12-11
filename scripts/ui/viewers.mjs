@@ -12,6 +12,10 @@
 import { checked, findInChat, mock, pause, same } from './lib.mjs';
 
 /** The floating bar of a viewer: the floating plate of tools (34 high, radius 10, its controls 2 px in). */
+/** A viewer's note line, as high as a text's status line, so Preview and Edit end on one line. */
+const NOTE = {
+  'the note line': { at: '[data-file-preview] [data-viewer-note]', h: 35 },
+};
 const BAR = {
   'the viewer bar': {
     at: '[data-file-preview] [data-viewer-bar]',
@@ -166,7 +170,7 @@ const VIEWERS = [
   ['log', 'server.log', '[data-lines-viewer] [data-line]', BAR],
   ['bytes', 'tool.bin', '[data-hex-viewer] [data-byte]', BAR],
   ['pdf', 'spec.pdf', '[data-pdf-viewer] [data-viewer-unavailable]'],
-  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', undefined, headGap],
+  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', NOTE, headGap],
   ['sqlite', 'people.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['billing', 'billing.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['parquet', 'events.parquet', '[data-data-viewer="ok"] [role="gridcell"]'],
