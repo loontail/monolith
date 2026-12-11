@@ -89,6 +89,57 @@ export const press = async (page, ...keys) => {
   }
 };
 
+/**
+ * Starts counting what cut texts (`[data-cut-text]`) say of their cut, frame by frame: each one that
+ * comes, and each change of its `data-cut`. `cutFlips` reads what was counted.
+ */
+export const watchCuts = (page) =>
+  page.evaluate(() => {
+    window.__cuts?.observer.disconnect();
+    const seen = { frame: 0, log: [], observer: null };
+    window.__cuts = seen;
+    const tick = () => {
+      seen.frame++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const ids = new WeakMap();
+    let made = 0;
+    const note = (el) => {
+      if (!ids.has(el)) ids.set(el, made++);
+      seen.log.push({ id: ids.get(el), frame: seen.frame, cut: el.getAttribute('data-cut') });
+    };
+    seen.observer = new MutationObserver((records) => {
+      for (const r of records)
+        if (r.type === 'attributes') note(r.target);
+        else
+          for (const node of r.addedNodes)
+            if (node instanceof HTMLElement)
+              for (const el of [node, ...node.querySelectorAll('[data-cut-text]')])
+                if (el.hasAttribute('data-cut-text')) note(el);
+    });
+    seen.observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-cut'],
+    });
+  });
+/**
+ * The cut texts that were cut and then whole again since `watchCuts` with their text: an ellipsis
+ * that blinked as a view laid out.
+ */
+export const cutFlips = (page) =>
+  page.evaluate(() => {
+    const seen = window.__cuts;
+    seen.observer.disconnect();
+    const byId = new Map();
+    for (const entry of seen.log) byId.set(entry.id, [...(byId.get(entry.id) ?? []), entry]);
+    return [...byId.values()]
+      .filter((list) => list.some((e) => e.cut) && list.at(-1).cut === null)
+      .map((list) => list.map((e) => `f${e.frame}:${e.cut ?? 'whole'}`).join(' '));
+  });
+
 // ---- Search, Settings ----
 
 export const openSearch = async (page, text = '') => {
