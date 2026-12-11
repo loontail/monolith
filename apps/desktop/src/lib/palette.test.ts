@@ -1253,6 +1253,110 @@ describe('the drawn frame', () => {
       }
     }
   });
+
+  // A menu's and a popover's plate (theme.css `frost-pop`) lets about half of what is under it
+  // through, blurred to its colour, through `--pop-filter`, whose steps each clamp to 0 and 1 as the
+  // engine's do. The blur keeps the colour of an area as wide as itself, so the worst is a plain one:
+  // paper, black, a lane of the graph as wide as the plate, the frame's brightest and darkest spot.
+  describe('under a popup', () => {
+    /** `--pop-filter` of a theme on a colour, the blur aside: each step clamped, as Chromium does. */
+    function filtered(theme: Theme, color: Rgb): Rgb {
+      let c = color.map((v) => v / 255) as [number, number, number];
+      const clamp = (v: number) => Math.min(1, Math.max(0, v));
+      for (const [, name, arg] of (SHEETS[theme]['pop-filter'] as string).matchAll(/([a-z-]+)\(([^)]*)\)/gu)) {
+        const n = Number.parseFloat(arg as string);
+        const [r, g, b] = c;
+        if (name === 'blur') continue;
+        else if (name === 'brightness') c = [r * n, g * n, b * n];
+        else if (name === 'invert') c = [r + n * (1 - 2 * r), g + n * (1 - 2 * g), b + n * (1 - 2 * b)];
+        else if (name === 'saturate')
+          c = [
+            (0.213 + 0.787 * n) * r + (0.715 - 0.715 * n) * g + (0.072 - 0.072 * n) * b,
+            (0.213 - 0.213 * n) * r + (0.715 + 0.285 * n) * g + (0.072 - 0.072 * n) * b,
+            (0.213 - 0.213 * n) * r + (0.715 - 0.715 * n) * g + (0.072 + 0.928 * n) * b,
+          ];
+        else throw new Error(`--pop-filter (${theme}): no model of ${name as string}()`);
+        c = c.map(clamp) as [number, number, number];
+      }
+      return c.map((v) => v * 255) as unknown as Rgb;
+    }
+    /**
+     * The plate over a colour: the card's tone at `--pop-cover` over what shows, the frame's grain
+     * over that (a noise of every colour about mid grey at its share, drawn as it is, not under soft
+     * light as the frame's) and a third of its share further toward the words' side, the card's tone
+     * at `--pop-veil` over all.
+     */
+    function plate(theme: Theme, under: Rgb): Rgb {
+      const card = rgb(TOKENS[theme].card);
+      const veil = share(theme, 'pop-veil');
+      const toWords: Rgb = theme === 'dark' ? [255, 255, 255] : [0, 0, 0];
+      const covered = mix(filtered(theme, under), card, share(theme, 'pop-cover'));
+      const grained = mix(mix(covered, [128, 128, 128], grain(theme)), toWords, grain(theme) / 3);
+      return mix(grained, card, veil);
+    }
+    /** What a popup can stand over: paper, black, every lane, the frame's extremes for every glow. */
+    const unders = (theme: Theme): Record<string, Rgb> => ({
+      paper: [255, 255, 255],
+      black: [0, 0, 0],
+      ...Object.fromEntries(LANES[theme].map((lane, n) => [`lane ${n}`, rgb(lane)])),
+      ...Object.fromEntries(
+        glows(theme).flatMap((glow) => {
+          const { lightest, darkest } = extremes(theme, rgb(glow));
+          return [
+            [`the frame's lightest (glow ${glow})`, lightest],
+            [`the frame's darkest (glow ${glow})`, darkest],
+          ];
+        }),
+      ),
+    });
+
+    it('shows about half of what is under it', () => {
+      for (const theme of DRAWN_THEMES) {
+        const card = 1 - (1 - share(theme, 'pop-cover')) * (1 - share(theme, 'pop-veil'));
+        expect(card, theme).toBeGreaterThanOrEqual(0.4);
+        expect(card, theme).toBeLessThanOrEqual(0.6);
+      }
+    });
+
+    // Its words and what it says quietly (in the secondary tone, as the frost has it) hold over
+    // anything, on a menu's card too, a veil of the light over the plate. The faintest tone, which a
+    // few popups still use for what matters least, holds over the frame's light; over the graph as
+    // drawn the menu of a commit reads it from the screen (scripts/ui/popovers.mjs `frost-reads`).
+    it('keeps its words 7:1 and every quieter word 4.5:1 over anything, its card’s too', () => {
+      for (const theme of DRAWN_THEMES) {
+        const t = TOKENS[theme];
+        for (const [name, under] of Object.entries(unders(theme))) {
+          const bare = { [name]: plate(theme, under) };
+          const card = { [`${name}, its card`]: over(SHEETS[theme]['pop-inner'] as string, plate(theme, under)) };
+          expectReadable(t.fg, bare, 7, `a popup's words (${theme})`);
+          for (const tone of ['fg-muted', 'attention-text'] as const)
+            expectReadable(t[tone], bare, 4.5, `a popup's ${tone} (${theme})`);
+          for (const tone of ['fg', 'fg-muted', 'attention-text'] as const)
+            expectReadable(t[tone], card, 4.5, `a popup's card's ${tone} (${theme})`);
+          if (name.startsWith("the frame's"))
+            expectReadable(t['fg-faint'], bare, 4.5, `a popup's faintest words (${theme})`);
+        }
+      }
+    });
+
+    // What holds its words back is a cap (Dusk) or a floor (Fog) that the frame's light stays inside.
+    it('lets the frame’s light through: over its lit corner it is a step off where the frame is plain', () => {
+      /** How far apart two colours are seen, in OKLab. */
+      const apart = (a: Rgb, b: Rgb) => {
+        const [[l1, c1, h1], [l2, c2, h2]] = [toOklch(a), toOklch(b)];
+        const lab = (c: number, h: number) => [c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
+        const [[a1, b1], [a2, b2]] = [lab(c1, h1), lab(c2, h2)] as [[number, number], [number, number]];
+        return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+      };
+      for (const theme of DRAWN_THEMES)
+        for (const glow of glows(theme)) {
+          const { lightest, darkest } = extremes(theme, rgb(glow));
+          // At least a quarter of the step the frame itself makes from its lit corner to its plain part.
+          const step = apart(plate(theme, lightest), plate(theme, darkest)) / apart(lightest, darkest);
+          expect(step, `${theme}, glow ${glow}`).toBeGreaterThanOrEqual(0.25);
+        }
+    });
+  });
 });
 
 describe('the terminal', () => {
