@@ -144,7 +144,7 @@
 
 <div
   class={cn(
-    'min-w-0 overflow-hidden rounded-lg border border-line',
+    'min-w-0 overflow-hidden rounded-lg border border-line corner-lg',
     body.kind === 'terminal' ? 'surface-side' : 'surface-card',
   )}
   data-step-body={body.kind}
@@ -192,16 +192,17 @@
           class="m-0 px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
         <!-- All of it, also what is cut from the top. In the box's corner: 7 from its top as from its
-             end (the border's pixel in it), 4 round (no more than its 12 less 7); in an output of one
-             line 7 from its foot too. -->
+             end (the border's pixel in it), round with its corner: the box's 14 less the 6 inside its
+             border (the scale has no step for that pixel); in an output of one line 7 from its foot
+             too. -->
         <span
-          class="absolute top-1.5 right-1.5 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+          class="absolute top-1.5 right-1.5 nested-1.5 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
         >
           <CopyButton
             text={() => everything}
             label={t('work.copyOutput')}
             size="sm"
-            corner="xs"
+            corner="nested"
             data-copy-output
           />
         </span>
