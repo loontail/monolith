@@ -9,14 +9,12 @@
   // click shows it; and the names that point at it, whole. Then its files, the next section, a line
   // between the two, as a list or a tree. Its menu is in the pane's head.
   // Until it is read the column keeps what it showed; what the graph's row has (subject, author,
-  // parents) shows at once. The author has, under the pointer or the keys, Filter by them (Find), and
-  // the committer in the name's tooltip.
+  // parents) shows at once. The committer is in the author's name's tooltip.
   import {
     CopyButton,
     CutText,
     EmptyState,
     ErrorState,
-    IconButton,
     type IconComponent,
     PanelBody,
     Pressable,
@@ -24,7 +22,7 @@
     scrollEdge,
     Tip,
   } from '$lib/components/ui';
-  import { Branch, Cloud, GitCommitVertical, GitMerge, Hash, ListFilter } from '$lib/components/ui/icons';
+  import { Branch, Cloud, GitCommitVertical, GitMerge, Hash } from '$lib/components/ui/icons';
   import { fullTime, longAge, mediumTime } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, Tip as RefTip } from '$lib/git/api';
@@ -265,7 +263,7 @@
         <div class="mt-4 flex min-w-0 items-center gap-2.5" data-git-who>
           <AuthorMark name={by.name} email={by.email} repo={repo.id} commit={id} size={32} bare />
           <div class="flex min-w-0 flex-1 flex-col">
-            <p class="group flex h-5 min-w-0 items-center gap-1.5 text-row text-muted" data-git-author>
+            <p class="flex h-5 min-w-0 items-center gap-1.5 text-row text-muted" data-git-author>
               <Tip text={who}>
                 {#snippet children({ props })}
                   <CutText
@@ -276,21 +274,6 @@
                   />
                 {/snippet}
               </Tip>
-              <!-- It takes its room only under the pointer or the keys, as a file row's Edit does:
-                   out of sight it is there, so Tab reaches it. With the keys' focus its ring stands
-                   outside it, so the room no longer cuts what is past its edges. -->
-              <span
-                class="-ml-1.5 flex w-0 shrink-0 overflow-hidden group-hover:ml-0 group-hover:w-auto group-has-focus-visible:ml-0 group-has-focus-visible:w-auto group-has-focus-visible:overflow-visible"
-                data-find-by-author-room
-              >
-                <IconButton
-                  label={t('git.find.byAuthor', { name: visibleText(by.name || by.email) })}
-                  icon={ListFilter}
-                  size="xs"
-                  onclick={() => repo.find.byAuthor(by.name, by.email)}
-                  data-find-by-author
-                />
-              </span>
               {#if coAuthors.length > 0}
                 <span class="shrink-0">{t('git.details.with')}</span>
                 <!-- Whom the message's Co-authored-by lines name, drawn as the author is. Short of

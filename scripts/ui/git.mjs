@@ -2219,15 +2219,15 @@ export const scenes = {
     );
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
-    // The author's Filter takes no room until the pointer is on the line: "with" follows the name.
+    // The author's line has no Filter of its own (the graph's Filters and Find do that): "with"
+    // follows the name, under the pointer too.
     const author = page.locator('[data-git-author]');
-    const room = author.locator('[data-find-by-author-room]');
     const right = async (at) => {
       const box = await at.boundingBox();
       return Math.round((box?.x ?? 0) + (box?.width ?? 0));
     };
     const left = async (at) => Math.round((await at.boundingBox())?.x ?? 0);
-    same('no room for Filter', Math.round((await room.boundingBox())?.width ?? -1), 0);
+    same('no Filter', await author.locator('button').count(), 0);
     same(
       'with after the name',
       await left(author.getByText('with', { exact: true })),
@@ -2235,7 +2235,7 @@ export const scenes = {
     );
     await author.hover();
     await pause(page, 200);
-    same('Filter under the pointer', Math.round((await room.boundingBox())?.width ?? 0) > 0, true);
+    same('no Filter under the pointer', await author.locator('button').count(), 0);
     await tools.shot('git-details-merge-author');
     // Off every island, onto the frame at the window's left edge: no edge or row lit under it.
     await page.mouse.move(0, 450);
