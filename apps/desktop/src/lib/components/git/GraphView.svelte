@@ -849,9 +849,18 @@
     event.preventDefault();
   }
 
-  /** Shift+click and Ctrl+click select rows, not the words on them; the keys stay with the list. */
+  /**
+   * A commit's or a stash's row pressed: it is read as the button goes down, so that Commit details
+   * has it when the click comes and does not show its empty pane between the two. Shift+click and
+   * Ctrl+click select rows, not the words on them; the keys stay with the list.
+   */
   function onmousedown(event: MouseEvent) {
-    if (event.button !== 0 || !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
+    if (event.button !== 0) return;
+    const pressed =
+      event.target instanceof Element ? event.target.closest<HTMLElement>('[data-git-row]') : null;
+    const id = pressed?.dataset.gitRow;
+    if (id && id !== 'work') repo.readCommit(id);
+    if (!(event.shiftKey || event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
     box?.focus({ preventScroll: true });
   }
