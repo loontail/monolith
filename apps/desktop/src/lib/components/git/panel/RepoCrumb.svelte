@@ -57,7 +57,7 @@
 
 {#if projectId && (listed || picker)}
   {#if picker}
-    <RepoMenu {projectId} where={checkout.where} chat={checkout.chat} offset={6} alignOffset={-8}>
+    <RepoMenu {projectId} where={checkout.where} chat={checkout.chat} offset={6} alignOffset={0}>
       {#snippet trigger({ props })}
         <Tip text={tip}>
           {#snippet children({ props: tipProps })}

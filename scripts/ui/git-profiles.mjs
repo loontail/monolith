@@ -783,7 +783,7 @@ export const scenes = {
   }),
 
   // ---- The profile of a commit: the states of 2.3 and 2.4 ----
-  // The panel's card is wider than the tab's: the menu's right edge stays on the card's (2.3).
+  // The panel's card, beside the window's edge (2.3).
   "gitm-panel-menu": mock(PANEL, async (p) => {
     const pane = p.locator('[data-git-pane="panel"]');
     await pane.waitFor({ timeout: 10_000 });
@@ -796,18 +796,22 @@ export const scenes = {
     await p.locator('[data-overlay="menu"]').waitFor();
     await p.mouse.move(700, 450);
     await pause(p, 400);
-    await expectThat(p, "the menu's right edge on the card's", () => {
+    // At its chip, as every menu opens at what opens it: 6 over it, its left edge on the chip's, or
+    // pushed in from the window's edge where the chip stands too near that.
+    await expectThat(p, "the menu at its chip", () => {
       const menu = document
         .querySelector('[data-overlay="menu"]')
         ?.getBoundingClientRect();
-      const card = document
+      const chip = document
         .querySelector('[data-git-pane="panel"] [data-measure="identity-chip"]')
-        ?.closest("[data-card]")
         ?.getBoundingClientRect();
-      if (!menu || !card) return "not on the page";
+      if (!menu || !chip) return "not on the page";
+      const atChip = Math.abs(menu.left - chip.left) <= 1;
+      const pushedIn = menu.left < chip.left && Math.abs(window.innerWidth - 8 - menu.right) <= 1;
+      const over = Math.abs(chip.top - 6 - menu.bottom) <= 1;
       return (
-        Math.abs(menu.right - card.right) <= 1 ||
-        `menu ${menu.left}-${menu.right}, card ${card.left}-${card.right}`
+        ((atChip || pushedIn) && over) ||
+        `menu ${menu.left}-${menu.right} ${menu.top}-${menu.bottom}, chip ${chip.left}-${chip.right} ${chip.top}`
       );
     });
   }),
