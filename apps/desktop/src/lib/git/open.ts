@@ -27,17 +27,18 @@ import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 import { pathIn } from './names';
+import { openRepoTab } from './tabs';
 import { gitUi } from './ui.svelte';
 import { pageOnHost } from './urls';
 
 /**
- * The project's Git tab, at this checkout. A tab that opens shows the uncommitted changes (2.5); `aimed`:
+ * The Git tab of this checkout's repository. A tab that opens shows the uncommitted changes (2.5); `aimed`:
  * the caller selected or opened something in it, which stays.
  */
 export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): void {
   if (git.view(projectId, 'tab')?.id !== repo.id) git.showInTab(projectId, repo.id);
   gitUi.aimed = aimed ? repo.id : null;
-  layout.openGit(projectId);
+  openRepoTab(projectId, repo.view);
   // A tab that opens takes it as it mounts, which is once the frame of the press that opened it is
   // on screen (CenterArea); one that was open already has no use for it, a frame after that.
   if (aimed)
@@ -203,7 +204,9 @@ export function openCommit(projectId: ProjectId, repoId: string, id: string): vo
 /** A worktree in the Git tab. */
 export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
   git.showWorktree(projectId, ref);
-  layout.openGit(projectId);
+  const view = git.view(projectId, 'tab');
+  if (view) openRepoTab(projectId, view);
+  else layout.openGit(projectId);
 }
 
 /**

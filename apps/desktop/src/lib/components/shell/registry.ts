@@ -10,6 +10,7 @@ import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
+import { git } from '$lib/git';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
@@ -150,10 +151,17 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     // The refs and the graph (the main one); the right column stands beside them.
     islands: true,
     keep: 'recent',
-    // The project's name: the icon says it is Git, and its name to the keys does.
-    title: (tab) => app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),
-    label: (tab) => i18n.t('shell.tab.git', { project: app.project(tab.projectId ?? '')?.name ?? '' }),
-    tip: (tab) => app.project(tab.projectId ?? '')?.path ?? null,
+    // Its repository's name, the project's for the project's own folder: the icon says it is Git, and
+    // its name to the keys does.
+    title: (tab) => tab.title || app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),
+    label: (tab) =>
+      i18n.t('shell.tab.git', { project: tab.title || (app.project(tab.projectId ?? '')?.name ?? '') }),
+    tip: (tab) =>
+      (tab.repo !== undefined
+        ? git.project(tab.projectId ?? '').repos.find((r) => r.key === tab.repo)?.path
+        : undefined) ??
+      app.project(tab.projectId ?? '')?.path ??
+      null,
   },
   browser: {
     view: BrowserTab,

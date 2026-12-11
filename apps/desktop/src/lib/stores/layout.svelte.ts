@@ -49,6 +49,7 @@ import {
   neighbour,
   NEW_TAB,
   openTab,
+  pathKey,
   patchTab,
   reopenClosed,
   retargetTab,
@@ -612,7 +613,7 @@ export class LayoutStore {
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
   }
-  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode'>>): void {
+  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode' | 'repo'>>): void {
     this.#update((s) => patchTab(s, id, patch));
   }
   /** Points a tab at a renamed or moved file (its id follows the new path), in every set. */
@@ -640,9 +641,36 @@ export class LayoutStore {
     return this.#strip.recent.find((id) => this.tabs.some((t) => t.id === id && t.kind !== kind)) ?? null;
   }
 
-  /** The project's Git tab: opened, or shown. */
-  openGit(projectId: ProjectId): void {
-    this.open({ id: gitId(projectId), kind: 'git', title: '', projectId });
+  /**
+   * A Git tab, one per repository: `repo`'s (its key, and its name, empty for the project's own
+   * folder), opened or shown; a tab of the project that has no repository of its own yet takes it.
+   * Without one, the project's Git tab used last, else a tab that shows what the project's Git shows.
+   */
+  openGit(projectId: ProjectId, repo?: { key: string; title: string }): void {
+    const set = setOf(this.#sets, projectId) ?? this.#strip;
+    const gits = set.open.filter((t) => t.kind === 'git' && t.projectId === projectId);
+    const key = repo === undefined ? undefined : pathKey(repo.key);
+    const own =
+      repo === undefined
+        ? gits.find((t) => t.id === set.recent.find((id) => gits.some((g) => g.id === id)))
+        : (gits.find((t) => t.repo === key) ?? gits.find((t) => t.repo === undefined));
+    if (own !== undefined) {
+      // Its project's set comes on screen with it.
+      this.open(own);
+      if (repo !== undefined && own.repo === undefined) this.patch(own.id, { repo: key, title: repo.title });
+      return;
+    }
+    this.open(
+      repo === undefined
+        ? { id: gitId(projectId), kind: 'git', title: '', projectId }
+        : {
+            id: gitId(projectId, repo.key),
+            kind: 'git',
+            title: repo.title,
+            projectId,
+            repo: key,
+          },
+    );
   }
 
   /** Ctrl+Shift+G: the project's Git tab, and from a Git tab back. */

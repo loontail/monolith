@@ -9,6 +9,7 @@
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
+  import { openRepoTab } from '$lib/git/tabs';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
@@ -67,11 +68,12 @@
     else openGit(gitProject);
   }
 
-  /** One of the project's repositories, in its Git tab. */
+  /** One of the project's repositories, in a Git tab of its own. */
   function openRepo(view: RepoView): void {
     if (gitProject === null) return;
+    ui.closePlus();
     git.pick(gitProject, view.id);
-    openGit(gitProject);
+    openRepoTab(gitProject, view);
   }
 
   /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */

@@ -1048,6 +1048,39 @@ export const scenes = {
     same('no other project', await page.locator('[data-pick-row][data-value="billing-api"]').count(), 0);
     same('from the + menu', [await kinds(), await activeTab(page)], [['chat', 'git'], 'git:atlas']);
   }),
+  // In Git each repository is a tab of its own: another one picked in the column's head opens its
+  // tab, named by it, and the first one stays with its own; going back to it shows its repository.
+  'tabs-git-repos': checked(
+    'tabs-git-repos',
+    'ref,open:working,tabs:git=atlas,column:changes,git-repos',
+    async (page) => {
+      await page.locator('[data-git-tab]').first().waitFor({ timeout: 10_000 });
+      await pause(page, 900);
+      const named = async () => {
+        const tabs = await page
+          .locator('[data-tab-docs] [role="tab"][data-tab-kind="git"]')
+          .evaluateAll((all) => all.map((el) => el.querySelector('[data-tab-name]')?.textContent?.trim()));
+        const on = await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"] [data-tab-name]').innerText();
+        const crumb = await page.locator('[data-git-repo-crumb="picker"] [data-cut-text]').first().innerText();
+        return { tabs, on: on.trim(), crumb: crumb.trim() };
+      };
+      same('one tab', await named(), { tabs: ['atlas'], on: 'atlas', crumb: 'atlas' });
+      const pick = async (name) => {
+        await page.locator('[data-git-repo-crumb="picker"]').click();
+        await page.locator('[role="menu"]').getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+        await pause(page, 700);
+      };
+      await pick('web');
+      same('a tab of its own', await named(), { tabs: ['atlas', 'web'], on: 'web', crumb: 'web' });
+      await pick('infra');
+      same('a third', await named(), { tabs: ['atlas', 'web', 'infra'], on: 'infra', crumb: 'infra' });
+      await page.locator('[data-tab-docs] [role="tab"][data-tab-kind="git"]').first().click();
+      await pause(page, 700);
+      same('back to the first', await named(), { tabs: ['atlas', 'web', 'infra'], on: 'atlas', crumb: 'atlas' });
+      await pick('web');
+      same('web again, no other tab', await named(), { tabs: ['atlas', 'web', 'infra'], on: 'web', crumb: 'web' });
+    },
+  ),
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),

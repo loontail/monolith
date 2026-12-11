@@ -62,6 +62,39 @@ const ids = (store: LayoutStore) => store.tabs.map((t) => t.id);
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe('Git', () => {
+  it('has a tab of each repository: one picked again shows, the project’s first takes the first', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    // Opened before its repository is known: the first repository asked for is its own.
+    store.openGit('p1');
+    expect(ids(store)).toEqual([CHAT_TAB, gitId('p1')]);
+    store.openGit('p1', { key: 'C:/src/p1/.git', title: '' });
+    expect(store.tabs.map((t) => [t.id, t.repo])).toEqual([
+      [CHAT_TAB, undefined],
+      [gitId('p1'), 'c:/src/p1/.git'],
+    ]);
+    // Another repository: a tab of its own, named by it, on screen.
+    const web = { key: 'c:/src/p1/web/.git', title: 'web' };
+    store.openGit('p1', web);
+    expect([ids(store), store.active.id, store.active.title]).toEqual([
+      [CHAT_TAB, gitId('p1'), gitId('p1', web.key)],
+      gitId('p1', web.key),
+      'web',
+    ]);
+    // Asked for again, each shows; without one, the one used last.
+    store.openGit('p1', { key: 'c:/src/p1/.git', title: '' });
+    expect([ids(store).length, store.active.id]).toEqual([3, gitId('p1')]);
+    store.activate(CHAT_TAB);
+    store.openGit('p1');
+    expect(store.active.id).toBe(gitId('p1'));
+    store.openGit('p1', web);
+    store.activate(CHAT_TAB);
+    store.openGit('p1');
+    expect(store.active.id).toBe(gitId('p1', web.key));
+  });
+});
+
 describe('every project has its own tabs', () => {
   it('starts with New chat; every chat of a project shows the project’s tabs, another project its own', () => {
     const { store } = make();

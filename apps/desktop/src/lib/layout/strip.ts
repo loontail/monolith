@@ -43,7 +43,10 @@ export interface TabRef {
   /** Unique in the strip. */
   readonly id: string;
   readonly kind: TabKind;
-  /** The tab's own name; chat, New chat, Inbox and Git tabs take theirs from the registry. */
+  /**
+   * The tab's own name; chat, New chat and Inbox tabs take theirs from the registry, a Git tab its
+   * project's where this is empty.
+   */
   title: string;
   /** The project it belongs to; null for a web page and Inbox. */
   projectId: ProjectId | null;
@@ -56,6 +59,11 @@ export interface TabRef {
   mode?: FileMode;
   /** The place a file's tab was asked to show; never stored. */
   reveal?: Reveal | null;
+  /**
+   * The repository a Git tab shows: its key (its folder in lower case), one tab per repository;
+   * without it the tab shows what its project's Git shows, and takes that as its own once it is known.
+   */
+  repo?: string;
 }
 
 export interface Strip {
@@ -102,7 +110,9 @@ export function targetId(kind: TabKind, target: Pick<TabTarget, 'base' | 'path'>
   return `${kind}:${pathKey(target.base)}|${pathKey(target.path)}`;
 }
 
-export const gitId = (projectId: ProjectId): string => `git:${projectId}`;
+/** A Git tab's id: its project's own, or one of its repositories' (by key). */
+export const gitId = (projectId: ProjectId, repo?: string): string =>
+  repo === undefined ? `git:${projectId}` : `git:${projectId}|${pathKey(repo)}`;
 export const docId = (chatId: SessionId, name: string): string => `doc:${chatId}:${name}`;
 export const untitledId = (n: number): string => `file:untitled:${n}`;
 
@@ -322,11 +332,11 @@ export function moveTab(s: Strip, id: string, index: number): Strip {
   return open.every((t, i) => t === s.open[i]) ? s : { ...s, open };
 }
 
-/** Updates a tab's title, place or mode. */
+/** Updates a tab's title, place or mode, or the repository a Git tab takes as its own. */
 export function patchTab(
   s: Strip,
   id: string,
-  patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode'>>,
+  patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode' | 'repo'>>,
 ): Strip {
   if (!s.open.some((t) => t.id === id)) return s;
   return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
@@ -487,8 +497,13 @@ function readTab(value: unknown): TabRef | null {
         : null;
     case 'browser':
       return target ? { ...base, id: targetId(kind, target), kind, target } : null;
-    case 'git':
-      return projectId ? { ...base, id: gitId(projectId), kind } : null;
+    case 'git': {
+      if (!projectId) return null;
+      const repo = text(v.repo) ?? undefined;
+      // A tab that took its repository after it opened keeps its project's id.
+      const id = repo !== undefined && text(v.id) === gitId(projectId, repo) ? gitId(projectId, repo) : gitId(projectId);
+      return { ...base, id, kind, ...(repo !== undefined ? { repo: pathKey(repo) } : {}) };
+    }
     case 'doc': {
       const name = /^doc:[^:]+:([a-z][a-zA-Z0-9-]{0,39})$/u.exec(text(v.id) ?? '')?.[1];
       return chatId && name ? { ...base, id: docId(chatId, name), kind, chatId } : null;
