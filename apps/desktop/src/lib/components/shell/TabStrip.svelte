@@ -143,8 +143,11 @@
     const to = from + list.clientWidth;
     const left = from > 0;
     const right = to < list.scrollWidth - 1;
-    // Where nothing fades (at the end the fade stands before the row's room there).
-    const clear = { from: from + (left ? FADE_PX : 0), to: to - (right ? FADE_PX + PLATE_ROOM_PX : 0) };
+    // Where nothing fades (each fade stands inside the row's room at its end).
+    const clear = {
+      from: from + (left ? FADE_PX + PLATE_ROOM_PX : 0),
+      to: to - (right ? FADE_PX + PLATE_ROOM_PX : 0),
+    };
     const shown = untrack(() => layout.active.id);
     let out = 0;
     const marks: string[] = [];
@@ -495,9 +498,10 @@
                 // the room of its least width between the row's ends (its `min-width`). Behind the
                 // head they scroll away, the row down to its ends.
                 'min-w-0',
-                beyond.left && 'mask-l-from-[calc(100%-24px)]',
-                // The fade at its end ends where the row's room there starts, which nothing beyond
-                // shows in: "+N" stands as clear of the tabs as the + stands of it.
+                // Each fade ends where the row's room at its end starts, which nothing beyond shows
+                // in: at the start beside the head as at the end, where "+N" stands as clear of the
+                // tabs as the + stands of it.
+                beyond.left && 'mask-l-from-[calc(100%-30px)] mask-l-to-[calc(100%-6px)]',
                 beyond.right && 'mask-r-from-[calc(100%-30px)] mask-r-to-[calc(100%-6px)]',
               )}
               style:min-width={docOnScreen ? `${START_PX + MIN_SHOWN_PX + PLATE_ROOM_PX}px` : undefined}
