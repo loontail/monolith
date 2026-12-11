@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A block of code with its language and a copy button.
+  // A block of code with its language and a copy button: in a head over the code where it has a
+  // language, beside its first line where it has none.
   import { cn } from '$lib/utils';
   import CopyButton from './CopyButton.svelte';
   import CutText from './CutText.svelte';
@@ -11,13 +12,22 @@
   const LINE_END = '\n';
 </script>
 
-<div class={cn('overflow-hidden rounded-md border border-line surface-card', className)} {...rest}>
-  <div class="flex h-8 items-center gap-2 ps-card-in pe-1">
-    <CutText text={language ?? ''} tip class="flex-1 text-label text-muted" />
-    <!-- In the card's corner: 24, 5 from its top as from its end (the border's pixel in it), 3 round
-         (its 8 less 5). -->
-    <CopyButton text={code} size="sm" tip="left" class="size-6 rounded-2xs" />
-  </div>
+<div
+  class={cn(
+    'overflow-hidden rounded-md border border-line surface-card',
+    !language && 'grid grid-cols-[minmax(0,1fr)_auto] items-start',
+    className,
+  )}
+  {...rest}
+>
+  {#if language}
+    <div class="flex h-8 items-center gap-2 ps-card-in pe-1">
+      <CutText text={language} tip class="flex-1 text-label text-muted" />
+      <!-- In the card's corner: 24, 5 from its top as from its end (the border's pixel in it), 3 round
+           (its 8 less 5). -->
+      <CopyButton text={code} size="sm" tip="left" class="size-6 rounded-2xs" />
+    </div>
+  {/if}
   <pre
     class="overflow-x-auto px-card-in py-2.5 font-mono text-code text-fg select-text focus-inset"
     {@attach textScrollStop}><code
@@ -25,4 +35,9 @@
                 class={run.cls}>{run.text}</span
               >{:else}{run.text}{/if}{/each}{/each}{:else}{code}{/if}</code
     ></pre>
+  {#if !language}
+    <!-- With no language to name there is no head: the button stands beside the code, centred on its
+         first line, as far from the end as in a head. -->
+    <CopyButton text={code} size="sm" tip="left" class="me-1 mt-2 size-6 rounded-2xs" />
+  {/if}
 </div>

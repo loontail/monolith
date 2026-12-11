@@ -234,6 +234,16 @@ describe('a block of code', () => {
     expect(html).toContain('&lt;script>alert(1)&lt;/script>\n&amp;amp;');
   });
 
+  it('with no language has no head: its copy button stands beside the first line', () => {
+    const html = show(CodeBlock, { code: 'pnpm install' });
+    expect(html).not.toContain('data-cut-text');
+    expect(html).not.toContain('h-8');
+    expect(html.indexOf('</pre>')).toBeLessThan(html.indexOf('<button'));
+    expect(show(CodeBlock, { code: 'x', language: 'rust' }).indexOf('<button')).toBeLessThan(
+      show(CodeBlock, { code: 'x', language: 'rust' }).indexOf('<pre'),
+    );
+  });
+
   it('cuts its language with the ellipsis against it', () => {
     const html = show(CodeBlock, { code: 'x', language: 'Rust script' });
     expect(tag(html, 'data-cut-text').class).toContain('text-muted');
