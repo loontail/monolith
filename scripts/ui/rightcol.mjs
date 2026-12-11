@@ -2,9 +2,10 @@
 // at one x in every tab; one column for all of them, its panel and whether it is open the same in a
 // chat, a file, New chat and Git (Files in place of a panel that has nothing to be about there); what
 // a click and the keys on Git's graph lay over it (Commit details, Changes) until a button is pressed
-// or Git is left; the one Changes window in a chat and in Git, its repository the same chip in both
-// (a picker where there is a choice, a folder of nested repositories too, without a chevron where
-// there is none), in Git no way out to Git; and the narrow windows, where Git docks while its graph
+// or Git is left; the one Changes window in a chat and in Git, the branch after its name in both,
+// beside a chat the repository at its end (a picker where there is a choice, a folder of nested
+// repositories too, without a chevron where there is none), in Git none there (the graph's head has
+// it) and no way out to Git; and the narrow windows, where Git docks while its graph
 // keeps its room and floats over it under that, the refs giving way. Each in Dusk and in Fog.
 
 import { checked, pause, same } from './lib.mjs';
@@ -78,22 +79,27 @@ const sized = async (page, tools, w, h) => {
   await tools.resize(w, h);
   await pause(page, 600);
 };
-/** No row of repository, branch, Pull or Push over the Changes window any more. */
+/** No row of repository, branch, Pull or Push over the Changes window's lists any more. */
 async function noOldRow(page) {
   same(
     'no repository row, branch switcher, Pull or Push',
-    await page.locator('aside[data-panel] :is([data-git-panel-top], [data-git-branch], [data-git-panel-tool])').count(),
+    await page.locator('aside[data-panel] [data-panel-body] :is([data-git-panel-top], [data-git-branch], [data-git-panel-tool])').count(),
     0,
   );
 }
-/** The Changes head: its title, its crumb's form and repository's name, and its actions. */
+/**
+ * The Changes head: its title, the branch's form, the repository's form and name at its end (none
+ * inside Git, where the graph's head has it), and its actions.
+ */
 async function changesHead(page) {
   const head = page.locator('aside[data-panel="changes"] [data-measure="panel-header"]');
-  const crumb = head.locator('[data-git-repo-crumb]');
+  const repo = head.locator('[data-git-repository]');
+  const branch = head.locator('[data-git-branch]');
   return {
     title: (await head.locator('[data-panel-title]').innerText()).trim(),
-    crumb: (await crumb.count()) ? await crumb.getAttribute('data-git-repo-crumb') : null,
-    repo: (await crumb.count()) ? (await crumb.locator('[data-cut-text]').first().innerText()).trim() : null,
+    branch: (await branch.count()) ? await branch.getAttribute('data-git-branch') : null,
+    repo: (await repo.count()) ? await repo.getAttribute('data-git-repository') : null,
+    name: (await repo.count()) ? (await repo.locator('[data-git-repo-name]').innerText()).trim() : null,
     open: await head.locator('[data-git-panel-open]').count(),
     more: await head.locator('[data-git-panel-more]').count(),
   };
@@ -107,7 +113,7 @@ export const scenes = {
   ...both('rc-chat-changes', `${CHAT},panel:changes`, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await chatOpened(page);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 1, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: 'plain', name: 'atlas', open: 1, more: 1 });
     await noOldRow(page);
     same('↗ then ⋯', await page.locator('[data-panel-actions] button').evaluateAll((all) => all.map((b) => 'gitPanelOpen' in b.dataset ? 'open' : 'gitPanelMore' in b.dataset ? 'more' : '?')), ['open', 'more']);
     same('a glass head', (await page.locator('aside[data-panel="changes"] [data-pane-head]').getAttribute('data-over')) !== null, true);
@@ -120,18 +126,18 @@ export const scenes = {
     await tools.shot('rc-chat-changes-2480');
     await sized(page, tools, 1440, 900);
   }),
-  // Several repositories: the crumb is a picker over the menu of repositories, under it, its left edge
-  // 8 px left of the chip's (the chip's own 8 of side).
+  // Several repositories: the repository at the head's end is a picker over the menu of repositories,
+  // under it, its left edge 8 px left of the chip's (the chip's own 8 of side).
   ...both('rc-chat-repos', `${CHAT},panel:changes,git-repos`, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await chatOpened(page);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 1, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: 'picker', name: 'atlas', open: 1, more: 1 });
     await noOldRow(page);
-    await page.locator('[data-git-repo-crumb="picker"]').click();
+    await page.locator('[data-git-repository="picker"]').click();
     const menu = page.locator('[data-overlay="menu"]');
     await menu.waitFor();
     await away(page, 700, 600);
-    const [crumb, under] = [await box(page, '[data-git-repo-crumb="picker"]'), await box(page, '[data-overlay="menu"]')];
+    const [crumb, under] = [await box(page, '[data-git-repository="picker"]'), await box(page, '[data-overlay="menu"]')];
     // At its left as far as the window lets it: near the window's edge it moves in, 8 px from it.
     const room = page.viewportSize().width - 8;
     same('under it, 6 px down', Math.round(under.y - crumb.y - crumb.height), 6);
@@ -139,9 +145,9 @@ export const scenes = {
     same('340 wide', Math.round(under.width), 340);
     same('a row a repository', (await page.getByRole('menuitemradio').count()) > 1, true);
     await tools.shot('rc-chat-repos-menu');
-    await page.getByRole('menuitemradio', { name: /^billing-sdk / }).click();
+    await page.getByRole('menuitemradio', { name: /^billing-sdk$/ }).click();
     await pause(page, 600);
-    same('picked', (await changesHead(page)).repo, 'billing-sdk');
+    same('picked', (await changesHead(page)).name, 'billing-sdk');
     await away(page);
   }),
   // A folder that is no repository and holds several: Changes, its chip a picker; with one in a
@@ -149,20 +155,20 @@ export const scenes = {
   ...both('rc-chat-nested', `${CHAT},panel:changes,git-nested`, async (page) => {
     await chatOpened(page);
     same('Changes has its button', await page.locator('[data-panel-button="changes"]').count(), 1);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'core', open: 1, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: 'picker', name: 'core', open: 1, more: 1 });
     same('its lists', await page.locator('aside[data-panel] [data-git-pane="panel"]').count(), 1);
     await away(page);
   }),
   ...both('rc-chat-nested-one', `${CHAT},panel:changes,git-nested=one`, async (page) => {
     await chatOpened(page);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'core', open: 1, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: 'plain', name: 'core', open: 1, more: 1 });
     await away(page);
   }),
   // A chat in a worktree: a picker (the repository or its worktree), the worktree's sign before it.
   ...both('rc-chat-worktree', `${CHAT},panel:changes,git-worktree`, async (page) => {
     await chatOpened(page);
-    same('a picker', (await changesHead(page)).crumb, 'picker');
-    same('the worktree’s sign', await page.locator('[data-git-repo-crumb="picker"] svg').count() >= 2, true);
+    same('a picker', (await changesHead(page)).repo, 'picker');
+    same('the worktree’s sign', await page.locator('[data-git-repository="picker"] svg.lucide-folder-git-2').count(), 1);
     await away(page);
   }),
 
@@ -214,14 +220,14 @@ export const scenes = {
   // ---- Git ----
 
   // Git with the column on Changes, the standard four where a chat has them and nothing of Git's own
-  // in the frame row (Commit details opens from the graph). The head: "Changes", the tab's repository
-  // picker, ⋯, no ↗.
+  // in the frame row (Commit details opens from the graph). The head: "Changes", the branch, ⋯; no
+  // repository (the graph's head has it) and no ↗.
   ...both('rc-git-changes', GIT, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await gitOpened(page);
     same('the column', [await pane(page), await lit(page)], ['changes', ['changes']]);
     same('the buttons', await buttons(page), ['agents', 'changes', 'files', 'context']);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 0, more: 1 });
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: null, name: null, open: 0, more: 1 });
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
     same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
@@ -334,11 +340,12 @@ export const scenes = {
     await away(page);
     await tools.shot('rc-git-files-open');
   }),
-  // Several repositories in Git: the Changes head has the picker, the toolbar none.
+  // Several repositories in Git: the graph's head starts with the picker, the Changes head has the
+  // branch alone.
   ...both('rc-git-repos', `${GIT},git-repos`, async (page) => {
     await gitOpened(page);
-    same('no picker in the toolbar', await page.locator('[data-git-toolbar] [data-git-repository]').count(), 0);
-    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 0, more: 1 });
+    same('the picker in the toolbar', await page.locator('[data-git-toolbar]:visible [data-git-repository="picker"]').count(), 1);
+    same('the head', await changesHead(page), { title: 'Changes', branch: 'button', repo: null, name: null, open: 0, more: 1 });
     await away(page);
   }),
   // A stash, and several commits, in Commit details.

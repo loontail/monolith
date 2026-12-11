@@ -42,7 +42,8 @@ import CommitPane from '../git/CommitPane.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
-import RepoCrumb from '../git/panel/RepoCrumb.svelte';
+import BranchButton from '../git/panel/BranchButton.svelte';
+import ChangesRepo from '../git/panel/ChangesRepo.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
 import ContextPageMenu from '../context/ContextPageMenu.svelte';
@@ -230,6 +231,11 @@ export interface PanelEntry {
   readonly view: Component<{ context: PanelContext }>;
   /** The page it shows, right after its name in its header ("Context / Overview"), and its menu. */
   readonly page?: Component<{ context: PanelContext }>;
+  /**
+   * What stands at its header's end before its actions, giving way with its page as the header
+   * narrows (Changes' repository beside a chat).
+   */
+  readonly end?: Component<{ context: PanelContext }>;
   /** The panel's own action, in its header after the name. */
   readonly actions?: Component<{ context: PanelContext }>;
   /** What its button shows besides its icon. */
@@ -262,7 +268,8 @@ export const PANELS: readonly PanelEntry[] = [
     label: 'shell.panel.changes',
     icon: PanelChanges,
     view: ChangesPanel,
-    page: RepoCrumb,
+    page: BranchButton,
+    end: ChangesRepo,
     actions: ChangesActions,
     over: true,
   },

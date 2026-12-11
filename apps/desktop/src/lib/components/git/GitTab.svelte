@@ -3,7 +3,7 @@
   // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head of tools:
   // Filters (the refs in popovers: Alt+F) first, the sync ones, Branch (and the branch menu: Alt+B) and
   // the rest, and Find at its end; or why there is none, one island. Each repository has a tab of its
-  // own: another one picked in the right column's head (Changes) opens its tab (lib/git/tabs.ts). The
+  // own: another one picked at the start of the graph's head opens its tab (lib/git/tabs.ts). The
   // right panel stands beside it, the row's last island, with what the graph selects (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
   // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
   // its head ends on its head's line.
@@ -196,8 +196,9 @@
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
   /**
-   * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
-   * it, else, a file in the graph's place, under that file's head.
+   * "Check out a branch", Alt+B or the branch in the Changes window's head: the branch menu under that
+   * branch while the window shows, else at the head's Branch tool, else at its ⋯ that holds it, else,
+   * a file in the graph's place, under that file's head.
    */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -207,6 +208,7 @@
       return;
     }
     switchAt =
+      document.querySelector<HTMLElement>('aside[data-panel="changes"] [data-git-branch="button"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
       root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');

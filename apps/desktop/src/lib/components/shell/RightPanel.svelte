@@ -158,6 +158,7 @@
   {@const View = panel.view}
   {@const Page = panel.page}
   {@const Actions = panel.actions}
+  {@const End = panel.end}
   {#if !floating}
     <!-- The frame between the islands, the column's edge across its width; Esc on it as in the column. -->
     <IslandGap
@@ -200,16 +201,18 @@
     {#if floating}{@render edge('absolute inset-y-0 left-0')}{/if}
     {#if !panel.ownHead}
       <!-- Over the view where it is one scroller under it (a glass head), else above it. -->
-      <Bar inset="panel" ends over={panel.over} data-measure="panel-header">
-        <!-- The pane's name, then the page or thing it shows ("Context / Loaded"), on one baseline. -->
-        <Crumbs>
+      <Bar inset="panel" ends over={panel.over} class="@container/head" data-measure="panel-header">
+        <!-- The pane's name, whole, then the page or thing it shows ("Context / Loaded"), on one
+             baseline; what stands at its end before its actions takes the rest from there. -->
+        <Crumbs class={End ? 'grow' : undefined}>
           <Tip text={panel.tip?.() ?? ''}>
             {#snippet children({ props })}
-              <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />
+              <CutText {...props} text={t(panel.label)} class="shrink-0 font-semibold" data-panel-title />
             {/snippet}
           </Tip>
           {#if Page}<Page {context} />{/if}
         </Crumbs>
+        {#if End}<End {context} />{/if}
         {#if Actions}
           <!-- At the head's end, a gap from what stands before it: the name gives way first. -->
           <span class="ml-auto flex shrink-0" data-panel-actions><Actions {context} /></span>

@@ -56,6 +56,7 @@ export { default as Ban } from '@lucide/svelte/icons/ban';
 export { default as Bell } from '@lucide/svelte/icons/bell';
 export { default as Blocks } from '@lucide/svelte/icons/blocks';
 export { default as Book } from '@lucide/svelte/icons/book';
+export { default as BookBookmark } from '@lucide/svelte/icons/book-bookmark';
 export { default as Bot } from '@lucide/svelte/icons/bot';
 export { default as Box } from '@lucide/svelte/icons/box';
 export { default as Braces } from '@lucide/svelte/icons/braces';

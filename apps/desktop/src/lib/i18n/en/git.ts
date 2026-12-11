@@ -25,8 +25,7 @@ export const git = area(['git.'], {
   // The panel and the commit column.
   'git.panel.openIn': 'Open {name} in Git',
   // The repository's tooltip in the Changes head: its branch, or what a detached HEAD is at.
-  'git.panel.on': '{name} · on {branch}',
-  'git.panel.at': '{name} · at {head}',
+  'git.panel.detached': 'HEAD at {head}',
   'git.panel.noChanges': 'No changes',
   'git.panel.unreadable': 'Cannot be read',
   'git.panel.signIn': 'Sign in to {host}',

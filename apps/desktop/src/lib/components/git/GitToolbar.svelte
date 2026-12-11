@@ -5,15 +5,17 @@
   // hairline from the head's start: the sync tools (Fetch, Pull, Push, or Publish without a remote),
   // what makes (Branch, Stash, Pop) and the history (Undo, Redo); at its end Filters (the refs in a
   // popover of groups, `RefsFilters`) and Find (its window over the graph, latched on while it
-  // shows). The tools carry no counts or marks of a state: their tooltips say it. Short of room for
-  // every tool (the smallest window, the side bar and the right column open), the history and then
-  // what makes go into a menu (⋯) after the sync tools (`foldsFor`). Which repository it shows is picked in the
-  // right column's head (Changes); only where none can be read does this head have the picker,
-  // alone.
+  // shows). The tools carry no counts or marks of a state: their tooltips say it. Where the project
+  // has more than one repository to show, the head starts with the repository (`RepoButton`), its one
+  // control with a word, a hairline after it: its pick opens that repository's tab. Its branch is the
+  // right column's (Changes). Short of room for every tool (the smallest window, the side bar and the
+  // right column open), the history and then what makes go into a menu (⋯) after the sync tools
+  // (`foldsFor`, in the room the repository's whole name leaves); then the repository's name gives
+  // way, down to its sign and chevron, and only past that do the sync tools go into the ⋯ too. Where
+  // it cannot be read the head is the repository alone.
   import type { Attachment } from 'svelte/attachments';
-  import { Bar, Crumb, Crumbs, IconButton, Menu, Tip } from '$lib/components/ui';
-  import { Ellipsis, FolderGit2, Git, Search } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Bar, IconButton, Menu } from '$lib/components/ui';
+  import { Ellipsis, Search } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
@@ -23,13 +25,15 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import LiveFailure from './LiveFailure.svelte';
   import RefsFilters from './RefsFilters.svelte';
-  import RepoMenu from './RepoMenu.svelte';
+  import RepoButton from './RepoButton.svelte';
+  import { repoRows } from './RepoMenu.svelte';
   import ToolButton from './ToolButton.svelte';
   import {
     cancelOf,
     capsOfTool,
     foldsFor,
     HISTORY,
+    leadOf,
     HOLDS,
     ICONS,
     keysOf,
@@ -41,6 +45,7 @@
     roving,
     runningOf,
     SYNC,
+    toolsWidth,
   } from './toolbar';
 
   /** Without `repo` (the repository cannot be read) another one can be chosen. */
@@ -49,8 +54,9 @@
 
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
   let view = $derived(repo?.view ?? git.view(projectId, 'tab'));
-  let worktree = $derived(view?.kind === 'worktree');
   let name = $derived(view ? git.nameOf(projectId, view) : '');
+  /** There is another repository to show: the head starts with the picker of them. */
+  let several = $derived(repoRows(projectId, 'tab', null).length > 1);
 
   let detail = $derived(repo?.detail ?? null);
   let tools = $derived(repo ? toolsOf({ name, detail, refs: repo.refs, pull: gitUi.pull }) : null);
@@ -67,12 +73,10 @@
     sizes.observe(bar);
     return () => sizes.disconnect();
   };
-  let folds = $derived(
-    foldsFor(
-      groups.map((group) => group.length),
-      room,
-    ),
-  );
+  /** Px the repository's button takes with its whole name. */
+  let whole = $state(0);
+  let sizes = $derived(groups.map((group) => group.length));
+  let folds = $derived(foldsFor(sizes, room, several ? leadOf(whole) : undefined));
   let shownGroups = $derived(groups.slice(0, groups.length - folds));
   /** The tools the head has no room for, in its menu. */
   let menu = $derived(groups.slice(groups.length - folds).flat());
@@ -104,7 +108,6 @@
     repo.find.toggle();
   }
 
-  let kind = $derived(worktree ? t('git.worktree') : t('git.repository'));
   let findTip = $derived(
     repo && filtered > 0
       ? t('git.find.filteredTip', { what: summaryOf(repo.find.conditions, repo.focus) })
@@ -213,6 +216,17 @@
       {@attach roving}
       {@attach measure}
     >
+      {#if several}
+        <!-- What the tools that stand leave it: its name gives way there. -->
+        <span
+          class="relative flex min-w-0 shrink-0 items-center"
+          style:max-width="calc(100% - {toolsWidth(sizes, folds)}px)"
+          data-git-tools="repository"
+        >
+          <RepoButton {projectId} where="tab" {view} place="tools" bind:whole />
+          <span class="rule" role="separator" aria-orientation="vertical"></span>
+        </span>
+      {/if}
       {#each shownGroups as group, index (group)}
         {#if index > 0}<span class="rule" role="separator" aria-orientation="vertical"></span>{/if}
         <span class="flex shrink-0 items-center gap-0.5" data-git-tools={group[0]}>
@@ -220,7 +234,8 @@
         </span>
       {/each}
       {#if menu.length > 0}
-        <span class="rule" role="separator" aria-orientation="vertical"></span>
+        {#if shownGroups.length > 0}<span class="rule" role="separator" aria-orientation="vertical"
+          ></span>{/if}
         {@render moreMenu(repo)}
       {/if}
       <span class="ml-auto flex shrink-0 items-center gap-0.5 pl-3" data-git-tools="find">
@@ -237,27 +252,10 @@
       </span>
     </div>
   {:else}
-    <!-- Nothing can be read: the picker of the project's repositories alone, its icon Git's sign. -->
-    <Crumbs class="ml-2.5 shrink" data-git-where>
-      <RepoMenu {projectId} where="tab" offset={6} alignOffset={0}>
-        {#snippet trigger({ props })}
-          <Tip text="{kind}: {visibleText(name)}">
-            {#snippet children({ props: tip })}
-              <Crumb
-                {...props}
-                {...tip}
-                text={visibleText(name)}
-                icon={worktree ? FolderGit2 : Git}
-                chevron
-                class="max-w-pick min-w-stub shrink-[999]"
-                aria-label="{kind}: {name}"
-                data-git-repository
-              />
-            {/snippet}
-          </Tip>
-        {/snippet}
-      </RepoMenu>
-    </Crumbs>
+    <!-- Nothing can be read: the picker of the project's repositories alone. -->
+    <span class="flex min-w-0 items-center" data-git-where>
+      <RepoButton {projectId} where="tab" {view} place="tools" />
+    </span>
   {/if}
 </Bar>
 
