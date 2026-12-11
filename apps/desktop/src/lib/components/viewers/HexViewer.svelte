@@ -172,7 +172,8 @@
         aria-label={t('viewer.bar.bytes')}
         aria-activedescendant={selected === null ? undefined : `byte-${selected}`}
       >
-        <div class="relative" style:height="{rows * ROW + ROOM}px">
+        <!-- Its first row 10 px under the head's line, as the editor's first line. -->
+        <div class="relative mt-2.5" style:height="{rows * ROW + ROOM}px">
           {#each shown as r (r)}
             {@const offset = r * ROW_BYTES}
             {@const count = Math.min(ROW_BYTES, size - offset)}
