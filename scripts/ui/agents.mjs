@@ -9,6 +9,7 @@
 import {
   chatBox,
   checked,
+  cutFlips,
   framesP95,
   mock,
   openWork,
@@ -16,6 +17,7 @@ import {
   ref,
   same,
   typeInComposer,
+  watchCuts,
 } from "./lib.mjs";
 import { WINDOW } from "./reference.mjs";
 
@@ -319,6 +321,25 @@ export const scenes = {
   ...both("agents-error", AT.error, async (page) => {
     await page.locator(`${PANEL} [data-agents-state="error"]`).waitFor();
     await pause(page, 400);
+  }),
+  // An agent opened from its row and the list again: no cut text is cut for a frame as the view lays
+  // out and then whole (a count or a time in `tabular-nums`, its box as wide as itself).
+  "agents-steady-cuts": checked("agents-steady-cuts", AT.list, async (page, tools) => {
+    await tools.resize(WINDOW.width, WINDOW.height);
+    await page.locator(`${PANEL} [data-agent-row]`).first().waitFor();
+    await pause(page, 900);
+    await watchCuts(page);
+    await page.locator(`${PANEL} [data-agent-row]`).first().click();
+    await page.locator(`${PANEL} [data-agents-back]`).waitFor();
+    await pause(page, 900);
+    const opened = await cutFlips(page);
+    if (opened.length > 0) fail(`cut, then whole, as an agent opened: ${opened.join("; ")}`);
+    await watchCuts(page);
+    await page.locator(`${PANEL} [data-agents-back]`).click();
+    await page.locator(`${PANEL} [data-agent-row]`).first().waitFor();
+    await pause(page, 900);
+    const back = await cutFlips(page);
+    if (back.length > 0) fail(`cut, then whole, as the list came back: ${back.join("; ")}`);
   }),
   // "Stop all": the question lists what stops; nothing is written before the click.
   ...both("agents-stop-all", AT.list, async (page) => {

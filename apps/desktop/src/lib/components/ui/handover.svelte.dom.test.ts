@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, cleanup, settle, show } from './dom';
 import HandedOverOf from './fixtures/HandedOver.svelte';
 import { GIVE_MS } from './Handover.svelte';
-import { GRACE_MS } from './hold.svelte';
+import { ALONE_MS, FADE_MS, GRACE_MS } from './hold.svelte';
 
 const HandedOver = HandedOverOf as unknown as Component<Record<string, unknown>>;
 
@@ -118,15 +118,25 @@ describe('Handover', () => {
     flushSync();
     const [going] = all('[data-handover-view]');
     const spinner = all('[data-handed] > [data-steady-late]')[0];
-    // Laid out still where it stood, unseen, its frames too (`hidden`); the spinner shows at once.
+    // The spinner comes at once, fading in over it: seen still, its frames too, giving way.
+    expect([views(), going?.classList.contains('give-way'), all('[data-place]')[0]?.dataset.place]).toEqual([
+      ['going', 'coming'],
+      true,
+      'going',
+    ]);
+    expect([spinner?.dataset.loading, spinner?.getAttribute('style')]).toEqual(['panel', '--late: 0ms;']);
+    // Faded in: laid out still where it stood, unseen, its frames too (`hidden`).
+    await vi.advanceTimersByTimeAsync(FADE_MS);
+    flushSync();
     expect([views(), going?.classList.contains('invisible'), all('[data-place]')[0]?.dataset.place]).toEqual([
       ['hidden', 'coming'],
       true,
       'hidden',
     ]);
-    expect([spinner?.dataset.loading, spinner?.getAttribute('style')]).toEqual(['panel', '--late: 0ms;']);
-    // Back to it: it shows again, as it was.
+    // Back to it: it shows again, as it was, once the spinner stood its time.
     at.key = 'a';
+    flushSync();
+    await vi.advanceTimersByTimeAsync(ALONE_MS);
     flushSync();
     expect([shown(), views(), all('[data-steady-late]').length]).toEqual([['A 1'], ['shown'], 0]);
     expect(all('[data-handover-view]')[0]?.classList.contains('invisible')).toBe(false);
@@ -138,6 +148,42 @@ describe('Handover', () => {
     await vi.advanceTimersByTimeAsync(50);
     flushSync();
     expect([shown(), views(), all('[data-steady-late]').length]).toEqual([['B 1'], ['shown'], 0]);
+  });
+
+  it('never blinks: one read right after the spinner stood alone waits under it for its time', async () => {
+    vi.useFakeTimers();
+    const r = reads();
+    const at = $state({ key: 'a', value: '1' });
+    show(HandedOver, { at, read: r.read });
+    void r.give('a');
+    await vi.advanceTimersByTimeAsync(20);
+    flushSync();
+    at.key = 'b';
+    flushSync();
+    // Past the moment, and the spinner faded in over what showed: what showed is unseen now.
+    await vi.advanceTimersByTimeAsync(GRACE_MS + FADE_MS);
+    flushSync();
+    expect([views(), all('[data-steady-late]').length]).toEqual([['hidden', 'coming'], 1]);
+    // The next reads a frame later: it takes the place, unseen, under the spinner.
+    void r.give('b');
+    await vi.advanceTimersByTimeAsync(16);
+    flushSync();
+    const [view] = all('[data-handover-view]');
+    expect([views(), view?.classList.contains('invisible'), all('[data-steady-late]').length]).toEqual([
+      ['hidden'],
+      true,
+      1,
+    ]);
+    expect(box()?.dataset.handover).toBe('pending');
+    // Once the spinner stood its time alone, it shows.
+    await vi.advanceTimersByTimeAsync(ALONE_MS);
+    flushSync();
+    expect([shown(), views(), all('[data-steady-late]').length, box()?.dataset.handover]).toEqual([
+      ['B 1'],
+      ['shown'],
+      0,
+      'ready',
+    ]);
   });
 
   it('gives the view of the same key what changes, at once', async () => {

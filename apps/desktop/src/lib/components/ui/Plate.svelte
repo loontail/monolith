@@ -11,6 +11,7 @@
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { ChevronDown, ShieldOff } from './icons';
+  import { whenShown } from './keptView';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import type { PlateProps } from './types';
@@ -41,13 +42,21 @@
   const watch =
     (set: (value: boolean) => void): Attachment<HTMLElement> =>
     (el) => {
-      const look = () => set(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+      // In a view kept behind another tab, once it shows: a read there lays out what is skipped.
+      let waiting = () => {};
+      const look = () => {
+        waiting();
+        waiting = whenShown(el, () =>
+          set(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight),
+        );
+      };
       look();
-      if (typeof ResizeObserver === 'undefined') return;
+      if (typeof ResizeObserver === 'undefined') return waiting;
       const sizes = new ResizeObserver(look);
       sizes.observe(el);
       return () => {
         sizes.disconnect();
+        waiting();
         set(false);
       };
     };

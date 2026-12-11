@@ -147,6 +147,10 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-remotes': (state) => {
     gitMockValues.remotes = state;
   },
+  /** `git-history-ms:<ms>`: a file's history answers so late (an answer just past a view's moment). */
+  'git-history-ms': (ms) => {
+    gitMockValues.historyMs = Number(ms) || 30;
+  },
   /** `link:<address>`: the link dialog, as a click on a link in a chat opens it once the window is there. */
   link: (url) => void setTimeout(() => links.request(url), 600),
   /** `settings:<section>`, `settings:<section>=<row>`. */

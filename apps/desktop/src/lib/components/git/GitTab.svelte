@@ -309,7 +309,7 @@
                under them until it is read, then takes their place. -->
           <Island main class="flex-1" data-git-graph-island>
             <div
-              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'invisible']}
+              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'give-way']}
               data-git-middle
               data-pane
             >

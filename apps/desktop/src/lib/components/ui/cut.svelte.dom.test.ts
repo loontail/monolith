@@ -4,7 +4,7 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { measureWith } from './cut';
+import { measureWith, widthsOf } from './cut';
 import { $ as one, all, cleanup, measureCuts, resizeCuts, settle, show } from './dom';
 import CutList from './fixtures/CutList.svelte';
 
@@ -200,6 +200,45 @@ describe('a text the page lays out whole', () => {
     expect(seen(row)).toBe(TITLE);
   });
 
+  it('is whole in its first picture where the canvas takes it a hair wider than its room', async () => {
+    // "Working" is 49 px by canvas widths, its box as wide as the page lays it out: 48.5 (a count, a
+    // time in `tabular-nums`, as wide as its own text).
+    measureCuts(() => 48.5);
+    layOut({ width: 48 }, () => 48);
+    show(CutList, { texts: ['Working', 'Working!'] });
+    // The observer tells its room; what it draws then is its first picture.
+    await Promise.resolve();
+    flushSync();
+    const row = one('[data-cut-row="0"]');
+    expect(row.hasAttribute('data-cut')).toBe(false);
+    expect(seen(row)).toBe('Working');
+    // More than a hair over: cut, as the canvas says.
+    expect(one('[data-cut-row="1"]').dataset.cut).toBe('end');
+    await settle();
+    expect(row.hasAttribute('data-cut')).toBe(false);
+  });
+
+  it('measures digits of `tabular-nums` as the page lays them out', () => {
+    measureWith(null);
+    // Every character 5 px on the canvas; the page lays out ten tabular digits 80 px wide.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          font: '',
+          measureText: (text: string) => ({ width: [...text].length * 5 }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = /^[0-9]{10}$/u.test(this.textContent ?? '') ? 80 : 0;
+      return { left: 0, right: width, width, top: 0, bottom: 20, height: 20, x: 0, y: 0 } as DOMRect;
+    });
+    const font = '13px "Geist Variable", sans-serif';
+    expect(widthsOf(`${font}|||tabular-nums`)?.('1:22 · 3k')).toBe(4 * 8 + 5 * 5);
+    expect(widthsOf(`${font}|||`)?.('1:22 · 3k')).toBe(9 * 5);
+    // Nothing of the page's probe is left behind.
+    expect(document.body.children).toHaveLength(0);
+  });
+
   it('is told apart from the next text: a cut checked after its text went on leaves the next ones as they are', async () => {
     measureCuts(() => ROOM);
     layOut({ width: ROOM });
@@ -240,6 +279,32 @@ describe('a text the page lays out whole', () => {
     await resizeCuts(() => ROOM);
     await settle();
     expect(seen(row)).toBe('Running cargo test -p mono…');
+  });
+});
+
+describe('a cut text in a view kept behind another tab', () => {
+  it('reads no style while it is kept, and is cut for the room it has once it shows', async () => {
+    measureCuts(() => 400);
+    show(CutList, { texts: [TITLE] });
+    await settle();
+    const row = one('[data-cut-row="0"]');
+    expect(seen(row)).toBe(TITLE);
+    const view = one('[data-first-cut]');
+    view.setAttribute('data-kept', '');
+    await settle();
+    const style = vi.spyOn(window, 'getComputedStyle');
+    // The page's look changes and its room narrows while it is kept: nothing is read, nothing cut.
+    document.documentElement.setAttribute('data-look-probe', 'large');
+    await resizeCuts(() => ROOM);
+    await settle();
+    expect(style.mock.calls.filter(([el]) => view.contains(el))).toHaveLength(0);
+    expect(seen(row)).toBe(TITLE);
+    // It shows: its font is read, and it is cut for its room.
+    view.removeAttribute('data-kept');
+    await settle();
+    expect(style.mock.calls.some(([el]) => el === row)).toBe(true);
+    expect(seen(row)).toBe('Monolith Git host browser…');
+    document.documentElement.removeAttribute('data-look-probe');
   });
 });
 

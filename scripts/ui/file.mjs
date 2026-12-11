@@ -2,7 +2,7 @@
 // its header and its folders, popover, status line, strips, find bar, menu, modes (Blame, History)
 // and states, over the dev mocks' world `ref`.
 
-import { expectCapsAtPadding, mock, pause, ref, same } from './lib.mjs';
+import { checked, expectCapsAtPadding, handoverBlinks, mock, pause, ref, same, watchHandover } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
 // Its name stands 18 px in from the sheet's edge, over the editor's gutter; its chips end 16 from the
@@ -375,6 +375,24 @@ export const scenes = {
     // Its details in Commit details, the right column beside the tab.
     await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
+  }),
+  // Edit to History, the history answering at once, while the spinner fades in, and right after it
+  // did: no frame shows neither the file nor a spinner, and a spinner left alone stays its time.
+  'file-history-steady': checked('file-history-steady', FLAGS, async (page) => {
+    for (const ms of [60, 180, 280, 600]) {
+      const url = new URL(page.url());
+      const flags = (url.searchParams.get('devMocks') ?? '').split(',').filter((f) => !f.startsWith('git-history-ms'));
+      url.searchParams.set('devMocks', [...flags, `git-history-ms:${ms}`].join(','));
+      await page.goto(url.href);
+      await editor(page);
+      await watchHandover(page, '[data-file-tab] [data-file-bodies]');
+      await page.getByRole('tab', { name: 'History' }).click();
+      await page.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 10_000 });
+      await pause(page, 700);
+      const { frames, out } = await handoverBlinks(page, 240);
+      if (frames < 20) throw new Error(`answered in ${ms} ms: only ${frames} frames were drawn`);
+      if (out.length > 0) throw new Error(`answered in ${ms} ms: ${out.slice(0, 4).join('; ')}`);
+    }
   }),
   // The folders of the header: one opens in the Files panel, open and in view.
   'file-crumbs': mock(FLAGS, async (page) => {

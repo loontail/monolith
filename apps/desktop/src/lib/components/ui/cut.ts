@@ -3,14 +3,16 @@
 // last character that fits, a space too, and no CSS moves it, so `CutText` measures instead.
 //
 // Here: the maths (`cutAt`, pure), the widths of text in an element's font (a canvas context per
-// font, widths kept), and the one watch over every cut text (`watchCut`): a shared ResizeObserver
+// font, widths kept; tabular digits as the page lays them out), and the one watch over every cut text (`watchCut`): a shared ResizeObserver
 // for the room, a shared MutationObserver for the classes and style of the element, its parent and
 // the page, the fonts as they load, and a check after each new cut that its ellipsis stands inside
-// the room and that the page does not lay the whole text out in it. Reads come before writes: an
+// the room and that the page does not lay the whole text out in it; what stands in a view kept
+// behind another tab reads nothing until it shows (keptView.ts). Reads come before writes: an
 // observer's callback reads every element first (layout is clean there), then hands each owner its
 // box; what waits for a frame waits for one `requestAnimationFrame` together.
 
 import { canvasFont } from '$lib/typography';
+import { isKept, KEPT_MARK } from './keptView';
 
 export type CutAt = 'end' | 'start';
 
@@ -105,19 +107,54 @@ export function collapse(text: string): string {
 /** How many widths a font keeps; then it starts again. */
 const KEPT = 4000;
 
+/** Runs of digits, and of what is not. */
+const DIGIT_RUNS = /[0-9]+|[^0-9]+/gu;
+
+/**
+ * Each digit's width as the page lays it out with `numeric` (`font-variant-numeric`) in `font`, px:
+ * a canvas knows no `tabular-nums`, so its digits are the font's own, wider or narrower than the
+ * page's (a number the page lays out whole in a box as wide as itself measured wider, cut for a
+ * frame). Laid out once by the page, out of sight, ten of each digit in a row; null where the
+ * digits are the font's own or nothing is laid out.
+ */
+function tabularDigits(font: string, numeric: string): number[] | null {
+  if (!numeric.includes('tabular-nums') || !document.body) return null;
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText =
+    'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;contain:layout style paint;white-space:pre';
+  probe.style.font = font;
+  probe.style.fontVariantNumeric = numeric;
+  for (let digit = 0; digit < 10; digit++) {
+    const run = document.createElement('span');
+    run.style.display = 'block';
+    run.style.width = 'max-content';
+    run.textContent = String(digit).repeat(10);
+    probe.append(run);
+  }
+  document.body.append(probe);
+  // One layout for the ten.
+  const widths = [...probe.children].map((run) => run.getBoundingClientRect().width / 10);
+  probe.remove();
+  return widths.every((width) => width > 0) ? widths : null;
+}
+
 /** A font's widths: its own canvas context, and what it measured. */
 class FontWidths {
   readonly #context: CanvasRenderingContext2D | null;
   readonly #spacing: number;
   readonly #transform: string;
+  /** Each digit's width where the page's are not the canvas's (`tabular-nums`), px; else null. */
+  readonly #digits: number[] | null;
   readonly #kept = new Map<string, number>();
 
   constructor(key: string) {
-    const [font = '', spacing = '', transform = ''] = key.split('|');
+    const [font = '', spacing = '', transform = '', numeric = ''] = key.split('|');
     this.#context = document.createElement('canvas').getContext('2d');
     if (this.#context) this.#context.font = font;
     this.#spacing = Number.parseFloat(spacing) || 0;
     this.#transform = transform;
+    this.#digits = this.#context ? tabularDigits(font, numeric) : null;
   }
 
   get ready(): boolean {
@@ -134,7 +171,15 @@ class FontWidths {
         : this.#transform === 'lowercase'
           ? text.toLowerCase()
           : text;
-    let width = this.#context?.measureText(shown).width ?? 0;
+    const digits = this.#digits;
+    let width = 0;
+    if (!digits) width = this.#context?.measureText(shown).width ?? 0;
+    // Tabular digits are as wide as the page lays them out, whatever stands beside them; what is
+    // between them as the canvas measures it.
+    else
+      for (const [run] of shown.matchAll(DIGIT_RUNS))
+        if (/[0-9]/u.test(run)) for (const digit of run) width += digits[Number(digit)] ?? 0;
+        else width += this.#context?.measureText(run).width ?? 0;
     // Letter spacing follows every typographic character, the last one too.
     if (this.#spacing !== 0) width += this.#spacing * (graphemeBounds(text).length - 1);
     this.#kept.set(text, width);
@@ -154,7 +199,10 @@ export function measureWith(measure: ((font: string) => Width) | null): void {
   fonts.clear();
   sizes?.disconnect();
   looks?.disconnect();
-  sizes = looks = null;
+  shows?.disconnect();
+  sizes = looks = shows = null;
+  waiting.clear();
+  due.clear();
   watched.clear();
   restyled.clear();
   checked.clear();
@@ -168,9 +216,10 @@ export function widthsOf(key: string): Width | null {
   return font.ready ? font.width : null;
 }
 
-/** An element's font as a key: the canvas's `font`, then letter spacing and case. */
+/** An element's font as a key: the canvas's `font`, then letter spacing, case and the digits' kind. */
 function fontKey(style: CSSStyleDeclaration): string {
-  return `${canvasFont(style)}|${style.letterSpacing === 'normal' ? '' : style.letterSpacing}|${style.textTransform}`;
+  const numeric = style.fontVariantNumeric === 'normal' ? '' : (style.fontVariantNumeric ?? '');
+  return `${canvasFont(style)}|${style.letterSpacing === 'normal' ? '' : style.letterSpacing}|${style.textTransform}|${numeric}`;
 }
 
 // ---- The watch ----
@@ -208,6 +257,33 @@ const checked = new Map<HTMLElement, string>();
 /** Every font is measured again: one has loaded. */
 let reloaded = false;
 let frame = 0;
+/**
+ * What stands in a view kept behind another tab (keptView.ts): its reads wait until the view shows, with
+ * the text of a cut that waits to be checked. Then its font is read and its box handed again (`due`).
+ */
+const waiting = new Map<HTMLElement, string | null>();
+const due = new Set<HTMLElement>();
+let shows: MutationObserver | null = null;
+
+/** `el` stands in a kept view: what it would read waits (`text`: a cut to check then). */
+function wait(el: HTMLElement, text: string | null = null): void {
+  waiting.set(el, text ?? waiting.get(el) ?? null);
+}
+
+/** A kept view shows again: what waited in it reads now. */
+function shown(records: readonly MutationRecord[]): void {
+  for (const { target } of records) {
+    if (!(target instanceof HTMLElement) || target.hasAttribute(KEPT_MARK)) continue;
+    for (const [el, text] of waiting) {
+      if (!target.contains(el) || isKept(el)) continue;
+      waiting.delete(el);
+      restyled.add(el);
+      due.add(el);
+      if (text !== null) checked.set(el, text);
+    }
+  }
+  if (restyled.size > 0) later();
+}
 
 function hand(at: Watched): void {
   at.set({ room: Math.max(0, at.room - at.slack), font: at.font, turn });
@@ -216,6 +292,8 @@ function hand(at: Watched): void {
 /** A new font: what canvas widths missed in the old one does not hold. */
 function refont(at: Watched, font: string): void {
   if (font === at.font) return;
+  // Its widths made among the reads (a font with `tabular-nums` lays its digits out once).
+  widthsOf(font);
   at.font = font;
   at.slack = 0;
   at.rounds = 0;
@@ -228,13 +306,39 @@ function resized(entries: readonly ResizeObserverEntry[] = []): void {
     const at = watched.get(entry.target as HTMLElement);
     const room = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width;
     if (!at || typeof room !== 'number') continue;
+    // In a kept view: its room is kept, its font read once it shows.
+    if (isKept(entry.target)) {
+      at.room = room;
+      wait(entry.target as HTMLElement);
+      continue;
+    }
     const font = fontKey(getComputedStyle(entry.target));
     if (room === at.room && font === at.font) continue;
     refont(at, font);
     at.room = room;
+    trustPage(entry.target as HTMLElement, at);
     changed.push(at);
   }
   for (const at of changed) hand(at);
+}
+
+/** How far canvas widths may take a text the page lays out whole to be wider than its room, px. */
+const HAIR = 1;
+
+/**
+ * A text not cut yet that the page lays out whole in its room is never cut for a hair canvas widths
+ * add (a box as wide as its own text: a count, a time): the room is taken as wide as they take the
+ * text to be, so its first picture is the whole text, not a cut that the check after it takes back.
+ */
+function trustPage(el: HTMLElement, at: Watched): void {
+  const width = widthsOf(at.font);
+  if (!width || el.hasAttribute('data-cut')) return;
+  const shown = el.textContent ?? '';
+  const text = getComputedStyle(el).whiteSpace.startsWith('pre') ? shown : collapse(shown);
+  const over = laid(width(text)) - (at.room - at.slack);
+  // Only then is the page asked: a text far wider or narrower than its room reads no layout.
+  if (!(over > 0 && over <= HAIR) || !(el.clientWidth > 0) || el.scrollWidth > el.clientWidth) return;
+  at.slack -= over;
 }
 
 /** Classes or a style changed on a watched element, its parent or the page: its font may have. */
@@ -268,16 +372,25 @@ function nextFrame(): void {
   for (const el of restyled) {
     const at = watched.get(el);
     if (!at || at.room < 0) continue;
+    if (isKept(el)) {
+      wait(el);
+      continue;
+    }
     const font = fontKey(getComputedStyle(el));
-    if (font === at.font && !reloaded) continue;
+    if (font === at.font && !reloaded && !due.has(el)) continue;
     refont(at, font);
     changed.add(at);
   }
   restyled.clear();
+  due.clear();
   reloaded = false;
   for (const [el, text] of checked) {
     const at = watched.get(el);
     if (!at || changed.has(at)) continue;
+    if (isKept(el)) {
+      wait(el, text);
+      continue;
+    }
     // It holds another text by now (a live line that went on): what the page lays out is not the
     // cut that was drawn. A cut of the new text is checked by itself.
     const held = el.textContent ?? '';
@@ -385,6 +498,11 @@ export function watchCut(
     looks.observe(document.documentElement, { attributes: true });
     document.fonts?.addEventListener('loadingdone', fontsLoaded);
   }
+  if (!shows) {
+    // A view kept behind another tab that shows again.
+    shows = new MutationObserver(shown);
+    shows.observe(document.body, { attributes: true, attributeFilter: [KEPT_MARK], subtree: true });
+  }
   watched.set(el, { set, room: -1, font: '', slack: 0, text: '', rounds: 0, mark });
   sizes.observe(el);
   const classes = { attributes: true, attributeFilter: ['class', 'style'] };
@@ -394,6 +512,8 @@ export function watchCut(
     watched.delete(el);
     restyled.delete(el);
     checked.delete(el);
+    waiting.delete(el);
+    due.delete(el);
     sizes?.unobserve(el);
   };
 }

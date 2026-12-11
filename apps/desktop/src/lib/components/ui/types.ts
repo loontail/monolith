@@ -867,9 +867,15 @@ export interface CutTextProps extends Root {
   /**
    * With `at="start"`: cut, it stands at its box's start, the ellipsis first ("…/chat/dock" right
    * after a file's name), not at its end. Only for a box whose width is the room it is given (`flex-1`,
-   * `flex-[1_1_0%]`), never its content's: the cut would make its own room.
+   * `flex-[1_1_0%]`), never its content's: the cut would make its own room, unless `room` gives it.
    */
   align?: 'start';
+  /**
+   * With `align="start"`: the room it is cut to, px, for a box as wide as what it shows (`shrink`),
+   * so what follows it stands right after its words, not after the room a cut by whole names leaves
+   * (a worktree's folder after its parent's path). Measured by its owner: what the row leaves it.
+   */
+  room?: number;
   /** Bindable, out only: it shows less than its text now. */
   cut?: boolean;
   /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */

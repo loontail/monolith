@@ -125,13 +125,13 @@ describe('the commit column', () => {
     // Past the moment it gives way, laid out still, unseen, to one spinner over it.
     await vi.waitFor(() => expect(late()).toBe(1));
     const box = one('[data-git-column] [data-steady]');
-    expect([one('[data-git-details]').dataset.gitDetails, box.classList.contains('invisible')]).toEqual([
+    expect([one('[data-git-details]').dataset.gitDetails, box.classList.contains('give-way')]).toEqual([
       a,
       true,
     ]);
     await slow.open();
     expect(all('[data-git-details]').map((d) => d.dataset.gitDetails)).toEqual([b]);
-    expect([box.dataset.steady, box.classList.contains('invisible'), late()]).toEqual(['ready', false, 0]);
+    expect([box.dataset.steady, box.classList.contains('give-way'), late()]).toEqual(['ready', false, 0]);
   });
 
   it('shows nothing over the uncommitted changes, and the first commit picked under its head as it is read', async () => {
@@ -224,7 +224,7 @@ describe('the file in place of the graph', () => {
     // other.
     await vi.waitFor(() => expect(late()).toBe(1));
     expect([
-      one('[data-git-diff] [data-steady]').classList.contains('invisible'),
+      one('[data-git-diff] [data-steady]').classList.contains('give-way'),
       one('[data-git-file]').dataset.gitFile,
       one('[data-git-file-name]').textContent,
     ]).toEqual([true, b.path, name(b.path)]);
@@ -271,7 +271,7 @@ describe('a file opened in the graph’s place', () => {
     );
     expect([
       one('[data-git-rows]').scrollTop,
-      one('[data-git-middle] > [data-steady]').classList.contains('invisible'),
+      one('[data-git-middle] > [data-steady]').classList.contains('give-way'),
     ]).toEqual([place, true]);
     await slow.open();
     await vi.waitFor(() => expect(all('[data-git-rows]')).toHaveLength(0));
@@ -316,9 +316,13 @@ describe('a file’s history', () => {
       expect(slow.waiting).toBe(1);
       expect([before > 0, loaders()]).toEqual([true, 0]);
       expect(one('[data-git-history]').dataset.gitHistory).toBe(a.path);
-      // Past the moment its rows give way to a spinner in their place.
+      // Past the moment its rows give way to a spinner over their place: laid out still, unseen once
+      // it faded in.
       await vi.waitFor(() => expect(late()).toBe(1));
-      expect(all('[data-git-history-row]')).toHaveLength(0);
+      expect([
+        all('[data-git-history-row]').length,
+        one('[data-ruled-rows]').classList.contains('give-way'),
+      ]).toEqual([before, true]);
       await slow.open();
       expect(one('[data-git-history]').dataset.gitHistory).toBe(b.path);
       expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
@@ -365,13 +369,13 @@ describe('another checkout', () => {
     await vi.waitFor(() =>
       expect(all('[data-git-graph-island] [data-git-middle] > [data-steady-late]')).toHaveLength(1),
     );
-    expect([one('[data-git-middle]').classList.contains('invisible'), all('[data-git-row]').length]).toEqual([
+    expect([one('[data-git-middle]').classList.contains('give-way'), all('[data-git-row]').length]).toEqual([
       true,
       rows,
     ]);
     await slow.open();
     await vi.waitFor(() => expect(one('[data-git-tab] [data-steady]').dataset.steady).toBe('ready'));
-    expect([one('[data-git-middle]').classList.contains('invisible'), late()]).toEqual([false, 0]);
+    expect([one('[data-git-middle]').classList.contains('give-way'), late()]).toEqual([false, 0]);
     expect(Number(one('[data-git-graph]').dataset.gitCommits)).toBe(git.repo(other.id)?.graph.commits.length);
   });
 

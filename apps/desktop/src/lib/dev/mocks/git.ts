@@ -875,8 +875,11 @@ function longHistory(repo: Repo, now: number): void {
   repo.content.commits.push(...older);
 }
 
-/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>` and `git-prompt:<kind>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '' };
+/**
+ * Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and
+ * `git-history-ms:<ms>`, per load.
+ */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '', historyMs: 30 };
 
 /** The operations that reach a remote, where SSH may ask something. */
 const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'remoteCreate'];
@@ -2391,7 +2394,7 @@ class MockGit {
         );
       },
       gitFileHistory: async (id, path, rev, skip) => {
-        await wait(30);
+        await wait(gitMockValues.historyMs);
         return at(id, (repo) =>
           this.files.history(path, repo.content.commits, rev ?? repo.content.head, skip),
         );
@@ -2602,6 +2605,7 @@ export const git: MockArea = {
     gitMockValues.prs = '';
     gitMockValues.prompt = '';
     gitMockValues.remotes = '';
+    gitMockValues.historyMs = 30;
     if (!world.flags.has('ref')) {
       // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).
       useGitApi(

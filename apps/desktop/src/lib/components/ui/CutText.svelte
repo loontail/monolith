@@ -14,7 +14,8 @@
   // further up changes is seen on its parent and on the page only. Cut at its start, it ends at its
   // box's end; with `align="start"` it stands at the box's start instead, the ellipsis first: what it
   // does not show leaves the line (still in the page, read and copied whole) and the ellipsis takes
-  // its own room before what shows.
+  // its own room before what shows; given its `room`, its box is as wide as what shows, so what
+  // follows stands right after its words.
   import { cn } from '$lib/utils';
   import { checkCut, collapse, cutAt, watchCut, widthsOf, type CutBox } from './cut';
   import { tipProps } from './tip';
@@ -24,6 +25,7 @@
     text,
     at = 'end',
     align,
+    room,
     cut = $bindable(false),
     tip = false,
     pre = false,
@@ -38,7 +40,7 @@
   /** Where it is cut, or null: it is whole. */
   let offset = $derived.by(() => {
     const width = box && widthsOf(box.font);
-    return box && width ? cutAt(whole, box.room, width, at) : null;
+    return box && width ? cutAt(whole, room ?? box.room, width, at) : null;
   });
   let shown = $derived(offset === null ? '' : at === 'end' ? whole.slice(0, offset) : whole.slice(offset));
   let hidden = $derived(offset === null ? '' : at === 'end' ? whole.slice(offset) : whole.slice(0, offset));

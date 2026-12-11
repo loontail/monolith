@@ -804,7 +804,8 @@
      (`--ease-exit`); the right column and the panel that floats come and go in `--motion-panel`.
      What moves into its place decelerates (`--ease`). What went well where it ran (a Git pill, a
      graph's node) spreads one ring that goes in `--motion-ring`; what it brought stays for
-     `--motion-told` (`LIVE_DONE_MS`). Text in an island is never faded or moved at
+     `--motion-told` (`LIVE_DONE_MS`). A wait's spinner fades in over `--motion-wait`, what it
+     stands in for seen under it meanwhile (`give-way`). Text in an island is never faded or moved at
      rest: its colours change, the frost over it moves. theme.css applies these; lib/motion.ts repeats
      the ones Svelte's transitions and the app's timers need, and less motion ends them all at once. */
   --motion-hover: 100ms;
@@ -816,6 +817,7 @@
   --motion-panel: 240ms;
   --motion-ring: 900ms;
   --motion-told: 2400ms;
+  --motion-wait: 150ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
   --ease-exit: cubic-bezier(0, 0, 0.2, 1);

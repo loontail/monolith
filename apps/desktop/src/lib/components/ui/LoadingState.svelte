@@ -61,7 +61,7 @@
 
 <style>
   .late {
-    animation: come 150ms ease-out var(--late) both;
+    animation: come var(--motion-wait) ease-out var(--late) both;
   }
   @keyframes come {
     from {
