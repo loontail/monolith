@@ -25,6 +25,7 @@
   // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
   import { untrack } from 'svelte';
   import {
+    CardList,
     Held,
     islandRoom,
     IslandSide,
@@ -280,7 +281,10 @@
     <!-- Under the list's row, narrow, it scrolls clear of the close button. -->
     <SettingsPage under={!narrow}>
       {#if failed !== null}
-        <RowState {label} {failed} {onretry} />
+        <!-- In a card, as every row of Settings that says why it could not be read. -->
+        <CardList density="settings" data-master-failed>
+          <RowState {label} {failed} {onretry} />
+        </CardList>
       {:else if shown && ready}
         <!-- The page that shows stays, out of reach, while the chosen one's is read. -->
         <Steady
