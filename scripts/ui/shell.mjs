@@ -656,7 +656,7 @@ export const scenes = {
       { inset: [8, 8], round: true },
     );
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\atlas-docs');
     same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
     await shot('side-clone-form');
   }),
@@ -673,7 +673,7 @@ export const scenes = {
     await page.locator('[data-clone-free]').click();
     await pause(page, 500);
     same('taken', await page.locator('[data-clone-name]').inputValue(), 'launcher-2');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\launcher-2');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\launcher-2');
   }),
   'side-clone-address': checked('side-clone-address', 'ref,open:done', async (page) => {
     await openClone(page);
@@ -681,7 +681,7 @@ export const scenes = {
     await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
     await pause(page, 500);
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'lighthouse');
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\lighthouse');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Makes C:\\src\\lighthouse');
     // An empty folder of that name takes the clone.
     await page.locator('input[data-git-address]').fill('https://github.com/team/harbor.git');
     await pause(page, 500);
