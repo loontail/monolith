@@ -92,7 +92,10 @@
     aria-describedby={row?.describedby}
     {...rest}
     class={cn(
-      'h-full min-w-0 flex-1 bg-transparent text-ellipsis outline-none placeholder:text-faint',
+      'h-full min-w-0 flex-1 bg-transparent text-ellipsis outline-none',
+      // With no box it stands on what it is a part of, frost among them, where the faintest words do
+      // not read (the command bar's, a popover's top line): there its placeholder is the secondary.
+      bare ? 'placeholder:text-muted' : 'placeholder:text-faint',
       mono && 'font-mono text-code',
     )}
   />
