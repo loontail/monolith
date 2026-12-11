@@ -95,6 +95,12 @@ export default defineConfig(
     rules: { 'monolith/cut-text': 'warn' },
   },
   {
+    // A story's template takes its args first and its context after: one that draws from its
+    // context alone (what its `setup` loaded) names the args `_args`.
+    files: ['stories/**/*.stories.svelte'],
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
+  },
+  {
     // Tests feed hostile links on purpose.
     files: ['**/*.test.ts'],
     rules: { 'no-script-url': 'off' },
