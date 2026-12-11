@@ -970,6 +970,22 @@ export const scenes = {
           return off;
         });
         same('what stands out of the answer', out, []);
+        // One rhythm: 8 px between any two blocks but a heading (more over it, less under it); the
+        // head row of a table as high as its body's rows.
+        const rhythm = await answer.evaluate((message) => {
+          const blocks = [...message.querySelector('.md').children];
+          const off = [];
+          for (let i = 1; i < blocks.length; i++) {
+            const [a, b] = [blocks[i - 1], blocks[i]];
+            if (/^H\d$/.test(a.tagName) || /^H\d$/.test(b.tagName)) continue;
+            const gap = b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
+            if (Math.abs(gap - 8) > 0.5) off.push(`${a.tagName.toLowerCase()} to ${b.tagName.toLowerCase()}: ${gap}`);
+          }
+          const rows = [...message.querySelectorAll('.md tr')].map((r) => r.getBoundingClientRect().height);
+          if (rows.some((h) => Math.abs(h - rows.at(-1)) > 1)) off.push(`the table's rows: ${rows.join(', ')}`);
+          return off;
+        });
+        same('the gaps between the blocks', rhythm, []);
         await pause(page, 300);
       }),
     ]),
