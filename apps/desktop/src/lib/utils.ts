@@ -155,6 +155,7 @@ export const twMergeExtension = {
       ],
       leading: [
         'none',
+        'font',
         'tight',
         'row',
         'frame',
