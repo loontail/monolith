@@ -1772,7 +1772,7 @@ export const scenes = {
     // A stash among the lines, picked among the names: its row and node come into view, in the first
     // lane free right of the commit it was made on (no line steps aside for it).
     await row(page, 1).click();
-    await openRefs(page);
+    await openRefs(page, 'stashes');
     await page.locator('[data-ref-row^="stash"]').first().click();
     const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
     await stash.waitFor();
@@ -1854,7 +1854,7 @@ export const scenes = {
     await page.mouse.move(at.x + at.width / 2 - 200, at.y + at.height / 2, { steps: 5 });
     await page.mouse.up();
     await pause(page, 300);
-    same('the names at their least', await columnWidth('refs'), 56);
+    same('the names at their least', await columnWidth('refs'), 88);
     const [check, places] = await Promise.all(
       ['[role="img"]', '[data-ref-places]'].map((s) => pill.locator(s).first().boundingBox()),
     );
@@ -2312,7 +2312,14 @@ export const scenes = {
     same('the filters', await page.locator('[data-find-filters-button]').getAttribute('aria-label'), 'Filters: task/git-hunks');
     same('kept', (await page.locator('[data-git-row]:not([data-git-off])').count()) > 0, true);
     same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
-    same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    // Filters show one group at a time: the branch's mark in Local, its worktree's in Worktrees.
+    same('the mark of the branch', await page.locator('[data-ref-focus="solo"]').count(), 1);
+    await page.locator('[data-git-refs-group="worktrees"]').click();
+    same(
+      'the mark of its worktree',
+      await page.locator('[data-git-refs-side="worktrees"] [data-ref-focus="solo"]').count(),
+      1,
+    );
     await pause(page, 300);
   }),
   // In Hide what only the hidden branch reaches is grey, the rest as ever.

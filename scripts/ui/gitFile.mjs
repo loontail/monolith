@@ -434,13 +434,13 @@ export const scenes = {
     same('the button', words(await button.innerText()), 'Continue rebase');
     same('why it waits', await button.getAttribute('aria-description'), 'Resolve the conflicts first');
   }),
-  // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes. In
-  // the Git tab of this window it is narrow: its bar says "1 of 3", and the file's name is whole.
-  // At the reference's window: in the graph's place beside the right column the name is whole.
+  // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes. At
+  // the reference's window, in the graph's place beside the right column, it is wide enough for its
+  // bar to say "Conflict 1 of 3" with the file's name whole.
   'git-merge-tool': tab('git-conflict', async (page) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTool(page, 'session.rs');
-    same('where it is', await page.locator('[data-merge-position]').innerText(), '1 of 3');
+    same('where it is', await page.locator('[data-merge-position]').innerText(), 'Conflict 1 of 3');
     same('the name', await page.locator('[data-merge-file]').evaluate((n) => n.scrollWidth <= n.clientWidth), true);
     same('the output', await page.locator('[data-merge-status]').innerText(), '3 conflicts wait');
     same('the heads', await page.locator('[data-merge-head]').count(), 6);

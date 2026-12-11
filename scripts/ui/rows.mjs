@@ -214,7 +214,7 @@ const PLACES = {
       const refs = await openRefs(page);
       const row = '[data-git-refs-side] [data-ref-row]:not([data-ref-current])';
       await hover(page, row, 1);
-      await force(page, row, ['hover', 'active'], 3);
+      await force(page, row, ['hover', 'active'], 2);
       const b = await refs.boundingBox();
       return { x: b.x - 8, y: b.y - 8, width: b.width + 16, height: Math.min(b.height + 16, 520) };
     },
