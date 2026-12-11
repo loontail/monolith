@@ -10,12 +10,12 @@
   // Something to show: no LoadingState of a page or a panel left in it (a row's wait of its own holds
   // nothing). Meanwhile the box is busy for a screen reader; past a moment (`GRACE_MS`) the one that
   // showed gives way to LoadingState's spinner in the middle of the box, seen while the spinner fades
-  // in over it, then unseen where it stands (`give-way`), until the one that comes takes its place;
-  // one that came while the spinner stood alone for less than its time (`ALONE_MS`) waits for it,
-  // unseen, so no frame shows neither and the spinner never blinks. Where nothing showed yet the
-  // view shows at once, with its own wait. Back to the key that still shows, what was coming goes and it shows again. Each
-  // view gets the value of its key: the one that comes as it changes, the one that goes the last it
-  // had.
+  // in over it, its frames over it too, then unseen where it stands (`give-way`, `Overdue.away`),
+  // until the one that comes takes its place; one that came while the spinner stood alone for less
+  // than its time (`ALONE_MS`) waits for it, unseen, so no frame shows neither and the spinner never
+  // blinks. Where nothing showed yet the view shows at once, with its own wait. Back to the key that
+  // still shows, what was coming goes and it shows again. Each view gets the value of its key: the
+  // one that comes as it changes, the one that goes the last it had.
   //
   // The view that goes is not touched until it gives way: it stays in its place, its layers and the
   // viewer frames over it as they were; then it is `hidden` (handover.ts), its frames out of sight
@@ -81,9 +81,12 @@
   /** The view that showed gave way to the spinner. */
   const overdue = new Overdue(() => coming);
 
-  /** What came while the spinner had not stood its time waits for it, unseen. */
+  /**
+   * The one that showed is going while the spinner fades in, its frames over it still, and hidden
+   * once it did; what came while the spinner had not stood its time waits for it, hidden.
+   */
   const stateOf = (view: View): HandoverState =>
-    view.id !== on ? 'coming' : overdue.late ? 'hidden' : coming ? 'going' : 'shown';
+    view.id !== on ? 'coming' : overdue.away ? 'hidden' : coming ? 'going' : 'shown';
 
   function handOver(id: number): void {
     const last = views.at(-1);
@@ -148,8 +151,9 @@
       class={cn(
         box ?? 'flex min-h-0 min-w-0 flex-1 flex-col',
         state === 'coming' && 'invisible absolute inset-0',
-        // The one that showed stays seen while the spinner fades in; one that came, unseen.
-        state === 'hidden' && (coming ? 'give-way' : 'invisible'),
+        // The one that showed stays seen while the spinner fades in, then is hidden.
+        state === 'going' && overdue.late && 'give-way',
+        state === 'hidden' && 'invisible',
       )}
       data-handover-view={state}
       {@attach state === 'coming' && watch(view.id)}

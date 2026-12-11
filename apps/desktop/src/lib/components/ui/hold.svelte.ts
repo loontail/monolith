@@ -148,20 +148,28 @@ export class Latest<T, E = unknown> implements SteadyOf<T> {
 
 /**
  * `pending` held longer than `GRACE_MS`: what showed gives way to the spinner (`late`), until it is
- * no longer pending. Once what showed went unseen (`FADE_MS` after), the spinner stays at least
- * `ALONE_MS`, whatever came meanwhile. A wait that goes on through another ask does not start its
- * moment again. Make it where a component's `$derived` would stand: it runs effects.
+ * no longer pending. `FADE_MS` after, as the spinner faded in, what showed is unseen (`away`); from
+ * then the spinner stays at least `ALONE_MS`, whatever came meanwhile. A wait that goes on through
+ * another ask does not start its moment again. Make it where a component's `$derived` would stand:
+ * it runs effects.
  */
 export class Overdue {
   readonly #pending: () => boolean;
   readonly #now: boolean = $derived.by(() => this.#pending());
   /** The moment passed while it was pending: bookkeeping, `late` is what is read. */
   #over = $state(false);
-  /** What showed went unseen and the spinner has not stood alone its time yet: bookkeeping too. */
+  /** The spinner faded in while it was late: bookkeeping, `away` is what is read. */
+  #gone = $state(false);
+  /** The spinner has not stood alone its time yet: bookkeeping too. */
   #alone = $state(false);
 
   /** Pending past the moment, or its spinner alone for less than its time. */
   readonly late: boolean = $derived.by(() => (this.#now && this.#over) || this.#alone);
+  /**
+   * Late, and the spinner faded in: what showed is unseen now (theme.css `give-way` hides it in the
+   * same time); what stands over it by itself (a viewer frame) goes then, not before.
+   */
+  readonly away: boolean = $derived.by(() => this.late && this.#gone);
 
   constructor(pending: () => boolean) {
     this.#pending = pending;
@@ -176,13 +184,19 @@ export class Overdue {
     // An answer while the spinner fades in takes its place at once: what showed is still seen.
     $effect(() => {
       if (!(this.#now && this.#over)) return;
-      const timer = setTimeout(() => (this.#alone = true), FADE_MS);
+      const timer = setTimeout(() => {
+        this.#gone = true;
+        this.#alone = true;
+      }, FADE_MS);
       return () => clearTimeout(timer);
     });
     $effect(() => {
       if (!this.#alone) return;
       const timer = setTimeout(() => (this.#alone = false), ALONE_MS);
       return () => clearTimeout(timer);
+    });
+    $effect(() => {
+      if (!this.late) this.#gone = false;
     });
   }
 }

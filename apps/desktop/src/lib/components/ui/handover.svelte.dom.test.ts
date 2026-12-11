@@ -118,15 +118,25 @@ describe('Handover', () => {
     flushSync();
     const [going] = all('[data-handover-view]');
     const spinner = all('[data-handed] > [data-steady-late]')[0];
-    // Laid out still where it stood, unseen, its frames too (`hidden`); the spinner shows at once.
+    // The spinner comes at once, fading in over it: seen still, its frames too, giving way.
     expect([views(), going?.classList.contains('give-way'), all('[data-place]')[0]?.dataset.place]).toEqual([
+      ['going', 'coming'],
+      true,
+      'going',
+    ]);
+    expect([spinner?.dataset.loading, spinner?.getAttribute('style')]).toEqual(['panel', '--late: 0ms;']);
+    // Faded in: laid out still where it stood, unseen, its frames too (`hidden`).
+    await vi.advanceTimersByTimeAsync(FADE_MS);
+    flushSync();
+    expect([views(), going?.classList.contains('invisible'), all('[data-place]')[0]?.dataset.place]).toEqual([
       ['hidden', 'coming'],
       true,
       'hidden',
     ]);
-    expect([spinner?.dataset.loading, spinner?.getAttribute('style')]).toEqual(['panel', '--late: 0ms;']);
-    // Back to it: it shows again, as it was.
+    // Back to it: it shows again, as it was, once the spinner stood its time.
     at.key = 'a';
+    flushSync();
+    await vi.advanceTimersByTimeAsync(ALONE_MS);
     flushSync();
     expect([shown(), views(), all('[data-steady-late]').length]).toEqual([['A 1'], ['shown'], 0]);
     expect(all('[data-handover-view]')[0]?.classList.contains('invisible')).toBe(false);
