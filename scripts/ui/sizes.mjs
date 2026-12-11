@@ -9,7 +9,7 @@
 // `right` are how far it stands from the left and the right edge of what matches `of` around it, and
 // `min` the least width.
 
-/** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
+/** The primitives (packages/design-system), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
   'button-lg': { h: 40, radius: 8 },
   'button-md': { h: 32, radius: 8 },

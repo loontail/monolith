@@ -13,9 +13,12 @@
 //   cargo-test       builds the viewer pages (pnpm -C apps/desktop/src-viewers build), then
 //                    cargo test --workspace, so the desktop tests check this source's pages
 //   deny             cargo deny check (deny.toml: licenses, advisories, bans, sources)
-//   lint             pnpm -C apps/desktop lint
-//   svelte-check     pnpm -C apps/desktop check
-//   js-test          pnpm -C apps/desktop test
+//   lint             pnpm -C apps/desktop lint, then pnpm -C packages/design-system lint
+//   svelte-check     pnpm -C apps/desktop check, then pnpm -C packages/design-system check
+//   js-test          pnpm -C apps/desktop test, then pnpm -C packages/design-system test (its
+//                    coverage test: every component has a story or is on its allow-list)
+//   storybook        pnpm -C packages/design-system build-storybook: the design system's
+//                    Storybook built static (nothing fetched, no telemetry)
 //   script-test      node --test scripts/*.test.mjs (the gate's own helpers)
 //   npm-licenses     node scripts/check-npm-licenses.mjs: pnpm -r licenses list --prod --json
 //                    for every workspace project against deny.toml's allow list
@@ -39,7 +42,7 @@
 // Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--changed[=<base>]] [--list]
 //
 // <steps> is a comma- or space-separated list of step names. --fast skips cargo-test, deny,
-// js-test and script-test. --list prints the steps and exits.
+// js-test, storybook and script-test. --list prints the steps and exits.
 //
 // --changed[=<base>] is the loop while working (<base> main by default): each step takes only
 // what changed since the merge base of HEAD and <base>, committed or not, untracked files too
@@ -51,7 +54,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { appTestTexts, changedFiles, existsIn, planChanged, rustIndex, rustSources, scriptImports, workspaceCrates } from './lib/changed.mjs';
+import { appTestTexts, changedFiles, existsIn, planChanged, rustIndex, rustSources, scriptImports, storyImportsOf, workspaceCrates } from './lib/changed.mjs';
 import { claudeInvocationKind, parseJsonOutput, SANDBOX_PROFILE_ID, childEnvironment } from './lib/dev-env.mjs';
 import { selectClaudeExecutable } from './lib/dev-claude.mjs';
 import { assertScratchWorkingDirectory, devProfilePaths, initializeDevProfile, repoRoot, scratchRoot } from './lib/dev-paths.mjs';
@@ -68,9 +71,10 @@ export const STEPS = [
   { name: 'cross-clippy', inFast: true, command: 'node scripts/cross-clippy.mjs' },
   { name: 'cargo-test', inFast: false, command: 'pnpm -C apps/desktop/src-viewers build; cargo test --workspace' },
   { name: 'deny', inFast: false, command: 'cargo deny check' },
-  { name: 'lint', inFast: true, command: 'pnpm -C apps/desktop lint' },
-  { name: 'svelte-check', inFast: true, command: 'pnpm -C apps/desktop check' },
-  { name: 'js-test', inFast: false, command: 'pnpm -C apps/desktop test' },
+  { name: 'lint', inFast: true, command: 'pnpm -C apps/desktop lint; pnpm -C packages/design-system lint' },
+  { name: 'svelte-check', inFast: true, command: 'pnpm -C apps/desktop check; pnpm -C packages/design-system check' },
+  { name: 'js-test', inFast: false, command: 'pnpm -C apps/desktop test; pnpm -C packages/design-system test' },
+  { name: 'storybook', inFast: false, command: 'pnpm -C packages/design-system build-storybook' },
   { name: 'script-test', inFast: false, command: 'node --test scripts/*.test.mjs' },
   { name: 'npm-licenses', inFast: true, command: 'node scripts/check-npm-licenses.mjs' },
   { name: 'gitleaks', inFast: true, command: 'gitleaks git --redact --no-banner --config .gitleaks.toml .' },
@@ -174,6 +178,8 @@ function runPackageScript(dir, name) {
 }
 
 const runDesktopScript = (name) => runPackageScript('apps/desktop', name);
+const KIT = 'packages/design-system';
+const runKitScript = (name) => runPackageScript(KIT, name);
 
 /** Runs a node program in `dir` (no shell between, so no cmd.exe and its limits on Windows). */
 async function nodeIn(dir, program, args) {
@@ -208,27 +214,42 @@ async function cargoTest(scope) {
   return runTool('cargo', ['test', ...packages(scope)]);
 }
 
-function lint(scope) {
-  if (scope === undefined || scope.all || tooLong(scope.files)) return runDesktopScript('lint');
+/** The design system's lint on some of its files: Prettier's check, then ESLint (`pnpm lint` does both). */
+async function kitLint(files) {
+  const prettier = await nodeIn(KIT, packageBin(KIT, 'prettier'), ['--check', '--ignore-unknown', ...files]);
+  const linted = files.filter((f) => /\.(?:js|mjs|ts|svelte|css)$/.test(f));
+  const eslint = linted.length > 0 ? await nodeIn(KIT, packageBin(KIT, 'eslint'), ['--no-warn-ignored', ...linted]) : result('PASS');
+  return worst([prettier, eslint]);
+}
+
+async function lint(scope) {
+  if (scope === undefined) return worst([await runDesktopScript('lint'), await runKitScript('lint')]);
+  const parts = [];
+  const app = scope.app;
   // The app's lint (apps/desktop/scripts/lint.mjs, `pnpm lint`) on the changed files.
-  return nodeIn('apps/desktop', join(repoRoot, 'apps', 'desktop', 'scripts', 'lint.mjs'), scope.files);
+  if (app) parts.push(await (app.all || tooLong(app.files) ? runDesktopScript('lint') : nodeIn('apps/desktop', join(repoRoot, 'apps', 'desktop', 'scripts', 'lint.mjs'), app.files)));
+  const kit = scope.kit;
+  if (kit) parts.push(await (kit.all || tooLong(kit.files) ? runKitScript('lint') : kitLint(kit.files)));
+  return worst(parts);
 }
 
 async function svelteCheck(scope) {
-  if (scope === undefined) return runDesktopScript('check');
+  if (scope === undefined) return worst([await runDesktopScript('check'), await runKitScript('check')]);
   const parts = [];
   // --incremental keeps svelte2tsx's output and TypeScript's build info in .svelte-kit/ between
   // runs: the same diagnostics, a few times faster once warm.
   if (scope.app) parts.push(await runTool('pnpm', ['-C', 'apps/desktop', 'check:app', '--incremental']));
+  if (scope.kit) parts.push(await runKitScript('check'));
   if (scope.viewers) parts.push(await runPackageScript('apps/desktop/src-viewers', 'check'));
   return worst(parts);
 }
 
 async function jsTest(scope) {
-  if (scope === undefined) return runDesktopScript('test');
+  if (scope === undefined) return worst([await runDesktopScript('test'), await runKitScript('test')]);
   const parts = [];
   for (const [dir, part] of [
     ['apps/desktop', scope.app],
+    [KIT, scope.kit],
     ['apps/desktop/src-viewers', scope.viewers],
   ]) {
     if (!part) continue;
@@ -330,6 +351,7 @@ const RUN = {
   lint,
   'svelte-check': svelteCheck,
   'js-test': jsTest,
+  storybook: () => runKitScript('build-storybook'),
   'script-test': scriptTest,
   'npm-licenses': () => npmLicenses(),
   gitleaks,
@@ -356,6 +378,7 @@ function changedPlan(base) {
     rustIndex: () => rustIndex(rustSources(repoRoot, crates)),
     scripts: scriptImports(repoRoot),
     appTests: appTestTexts(repoRoot),
+    storyImports: storyImportsOf(repoRoot),
   });
   return { ...changes, plan };
 }

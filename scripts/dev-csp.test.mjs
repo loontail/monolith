@@ -242,7 +242,7 @@ describe('the built style sheets of apps/desktop', () => {
   const cwd = process.cwd();
   after(() => process.chdir(cwd));
 
-  /** Every style sheet the app imports, bare or by path. */
+  /** Every style sheet the app imports, bare or by path, and the design system's fonts. */
   const imports = () => {
     const src = join(desktop, 'src');
     const found = new Set();
@@ -250,7 +250,7 @@ describe('the built style sheets of apps/desktop', () => {
       if (!/\.(ts|svelte)$/.test(file) || /\.test\.ts$/.test(file)) continue;
       const path = join(src, file);
       for (const [, spec] of readFileSync(path, 'utf8').matchAll(
-        /^\s*import ['"]([^'"]+\.css|@fontsource[^'"]*)['"]/gm,
+        /^\s*import ['"]([^'"]+\.css|@fontsource[^'"]*|@monolith\/design-system\/fonts)['"]/gm,
       ))
         found.add(spec.startsWith('.') ? resolve(dirname(path), spec).replaceAll('\\', '/') : spec);
     }

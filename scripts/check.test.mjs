@@ -15,11 +15,11 @@ const check = (...args) => spawnSync(process.execPath, [join(root, 'scripts', 'c
 test('the steps, in order, with cross-clippy beside clippy', () => {
   assert.deepEqual(
     STEPS.map((s) => s.name),
-    ['fmt', 'clippy', 'cross-clippy', 'cargo-test', 'deny', 'lint', 'svelte-check', 'js-test', 'script-test', 'npm-licenses', 'gitleaks', 'scan-sensitive', 'cli-drift', 'plugin-validate'],
+    ['fmt', 'clippy', 'cross-clippy', 'cargo-test', 'deny', 'lint', 'svelte-check', 'js-test', 'storybook', 'script-test', 'npm-licenses', 'gitleaks', 'scan-sensitive', 'cli-drift', 'plugin-validate'],
   );
   assert.deepEqual(
     STEPS.filter((s) => !s.inFast).map((s) => s.name),
-    ['cargo-test', 'deny', 'js-test', 'script-test'],
+    ['cargo-test', 'deny', 'js-test', 'storybook', 'script-test'],
   );
 });
 
@@ -32,8 +32,8 @@ test('--only, --skip, --fast and --list', () => {
   assert.throws(() => parseArguments(['-Only', 'fmt']), /Unknown argument '-Only'/);
 
   const fast = selectSteps(parseArguments(['--fast', '--skip', 'gitleaks']));
-  assert.ok(!fast.selected.some((s) => ['cargo-test', 'deny', 'js-test', 'script-test', 'gitleaks'].includes(s.name)));
-  assert.deepEqual(fast.notRun, ['cargo-test (--fast)', 'deny (--fast)', 'js-test (--fast)', 'script-test (--fast)', 'gitleaks (--skip)']);
+  assert.ok(!fast.selected.some((s) => ['cargo-test', 'deny', 'js-test', 'storybook', 'script-test', 'gitleaks'].includes(s.name)));
+  assert.deepEqual(fast.notRun, ['cargo-test (--fast)', 'deny (--fast)', 'js-test (--fast)', 'storybook (--fast)', 'script-test (--fast)', 'gitleaks (--skip)']);
   const only = selectSteps(parseArguments(['--only', 'cli-drift,fmt']));
   assert.deepEqual(only.selected.map((s) => s.name), ['fmt', 'cli-drift']);
 });

@@ -140,7 +140,7 @@ const edgeProblems = (page) =>
   });
 
 /**
- * The glass as the gallery draws it (styles/theme.css): no glass element has a border or an outer
+ * The glass as the gallery draws it (the design system's theme.css): no glass element has a border or an outer
  * ring (a spread shadow outside its box), so its one ring is inside it; what stands inset in a
  * rounded box takes its radius less the inset (a menu's row, a segment, the command bar's row); a
  * switch that is off shows its knob, 3:1 on its well. Before any state is forced.

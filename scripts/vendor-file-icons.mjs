@@ -2,7 +2,7 @@
 // DEV ONLY, not part of the gate: copies the file-type icons of the Files panel, the tabs and the
 // file lists out of an unpacked material-icon-theme package (MIT), with its licence, into
 // apps/desktop/static/file-icons/ (served as they are, each asked for where it is first shown) and
-// writes the table that picks them by a name, apps/desktop/src/lib/components/ui/icons/files/table.ts.
+// writes the table that picks them by a name, packages/design-system/src/icons/files/table.ts.
 //
 //   node scripts/vendor-file-icons.mjs --from <folder of the unpacked package>
 //
@@ -23,7 +23,7 @@ import { isMainModule } from './lib/main-module.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SVG_DIR = join(root, 'apps', 'desktop', 'static', 'file-icons');
-const TABLE = join(root, 'apps', 'desktop', 'src', 'lib', 'components', 'ui', 'icons', 'files', 'table.ts');
+const TABLE = join(root, 'packages', 'design-system', 'src', 'icons', 'files', 'table.ts');
 
 /** Icons of files, by their id in the theme. */
 export const FILE_ICONS = [

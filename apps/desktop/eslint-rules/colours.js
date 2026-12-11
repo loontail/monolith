@@ -1,4 +1,4 @@
-// `monolith/ui-colours`: every colour of the front end lives in the palette (src/styles/tokens.css).
+// `monolith/ui-colours`: every colour of the front end lives in the palette (the design system’s tokens.css).
 // A component, a script or a stylesheet names a token; it writes no colour of its own: no hex
 // (#rgb, #rgba, #rrggbb, #rrggbbaa), no rgb()/rgba()/hsl()/hsla()/hwb()/lab()/lch()/oklab()/oklch()/
 // color(), no named colour as a value (`transparent`, `currentColor`, `inherit` and the system colours
@@ -61,12 +61,12 @@ const blank = (css) => css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/
 export default {
   meta: {
     type: 'problem',
-    docs: { description: 'Every colour is a token of src/styles/tokens.css.' },
+    docs: { description: 'Every colour is a token of the design system’s tokens.css.' },
     schema: [],
     messages: {
-      raw: '"{{name}}" is a colour of its own: name a token of src/styles/tokens.css.',
-      named: '"{{name}}" is a named colour: name a token of src/styles/tokens.css.',
-      mix: '"{{name}}": a derived colour is a named token too (src/styles/tokens.css).',
+      raw: '"{{name}}" is a colour of its own: name a token of the design system’s tokens.css.',
+      named: '"{{name}}" is a named colour: name a token of the design system’s tokens.css.',
+      mix: '"{{name}}": a derived colour is a named token too (the design system’s tokens.css).',
       number: '"{{name}}" is a colour of its own: read the token (src-viewers/model/tones.ts).',
       off: '"{{name}}": what is off is dimmed by --fg-disabled and --fill-disabled, not by opacity.',
     },

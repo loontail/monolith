@@ -109,7 +109,7 @@ test("a colour class has to build: the colours are the tokens and nothing else",
   );
   assert.deepEqual(
     found(
-      `import { cn } from '$lib/utils'; export const a = cn('p-1', true && 'bg-hovr');`,
+      `import { cn } from '@monolith/design-system/utils'; export const a = cn('p-1', true && 'bg-hovr');`,
       "x.ts",
     ),
     ["unknown"],
@@ -131,7 +131,7 @@ test("a colour class has to build: the colours are the tokens and nothing else",
     ["unknown"],
   );
   // The words of that form that are no class: a row of Settings, tailwind-merge's group of grounds,
-  // the name of the accent's token for words (lib/palette.ts).
+  // the name of the accent's token for words (the design system's palette.ts).
   assert.deepEqual(
     found(
       `export const row = 'text-size'; export const groups = { 'bg-color': ['surface-card'] }; export const t = { 'accent-text': '#5dc2be' };`,
@@ -325,18 +325,18 @@ test("a stylesheet names tokens too; only the palette derives with color-mix", (
   assert.deepEqual(
     colours(
       `a { color: #fff; background: rgb(0 0 0 / 5%); border-color: red; }\nb:disabled { opacity: 0.4; }`,
-      "src/styles/x.css",
+      "packages/design-system/src/styles/x.css",
     ),
     ["raw", "raw", "named", "off"],
   );
   const mix = `c { background: color-mix(in srgb, var(--fg) 10%, transparent); }`;
-  assert.deepEqual(colours(mix, "src/styles/x.css"), ["mix"]);
-  assert.deepEqual(colours(mix, "src/styles/theme.css"), []);
+  assert.deepEqual(colours(mix, "packages/design-system/src/styles/x.css"), ["mix"]);
+  assert.deepEqual(colours(mix, "packages/design-system/src/styles/theme.css"), []);
   assert.deepEqual(
     colours(
       `/* #fff in a comment */ d { color: var(--fg); mask-image: linear-gradient(black, transparent); }\n` +
         `@media (forced-colors: active) { e { color: CanvasText; background: Canvas; } }`,
-      "src/styles/x.css",
+      "packages/design-system/src/styles/x.css",
     ),
     [],
   );
@@ -394,7 +394,7 @@ function broken(source) {
 }
 const withUi = (names, markup) =>
   broken(
-    `<script lang="ts">import { ${names} } from '$lib/components/ui';</script>${markup}`,
+    `<script lang="ts">import { ${names} } from '@monolith/design-system';</script>${markup}`,
   );
 
 test("a component built from primitives passes", () => {
@@ -455,10 +455,11 @@ test("only primitives render controls, and only they import what they are made o
     "@lucide/svelte",
     "@lucide/svelte/icons/plus",
     "tailwind-variants",
-    "$lib/components/ui/menu/menu",
-    "$lib/components/ui/Button.svelte",
-    "$lib/components/ui/press",
-    "$lib/components/ui/icons/RawIcon.svelte",
+    "@monolith/design-system/menu/menu",
+    "@monolith/design-system/Button.svelte",
+    "@monolith/design-system/press",
+    "@monolith/design-system/icons/RawIcon.svelte",
+    "@monolith/design-system/hold.svelte",
   ])
     assert.deepEqual(
       broken(`<script>import x from '${source}';</script>{x}`),
@@ -466,9 +467,11 @@ test("only primitives render controls, and only they import what they are made o
       source,
     );
   for (const source of [
-    "$lib/components/ui",
-    "$lib/components/ui/icons",
-    "$lib/utils",
+    "@monolith/design-system",
+    "@monolith/design-system/icons",
+    "@monolith/design-system/utils",
+    "@monolith/design-system/theme",
+    "@monolith/design-system/identity",
   ])
     assert.deepEqual(
       broken(`<script>import x from '${source}';</script>{x}`),
@@ -648,7 +651,11 @@ test("every space of the theme has a role, and every drawing it frees is there",
   for (const name of space.WIDTHS)
     assert.ok(!space.SPACES.has(name), `${name} is a width and a space`);
   for (const path of [...space.DRAWN, ...space.TYPE_FREE]) {
-    const under = path.startsWith("components/") ? ["src", "lib"] : ["src"];
+    const under = path.startsWith("design-system/")
+      ? ["..", "..", "packages"]
+      : path.startsWith("components/")
+        ? ["src", "lib"]
+        : ["src"];
     assert.ok(existsSync(join(app, ...under, path)), path);
   }
 });
@@ -721,7 +728,7 @@ test("a stylesheet and a style name tokens too; the tokens and drawings are free
       `a { padding: 6px 10px; margin-top: 2px; width: 220px; --row-x: 13px; }\n` +
         `b { font-size: 12.5px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; font-family: system-ui; }\n` +
         `c { font: 12px/1.4 system-ui, sans-serif; }`,
-      "src/styles/x.css",
+      "packages/design-system/src/styles/x.css",
     ),
     ["stylePx", "stylePx", "stylePx", "stylePx", "type", "type", "type", "type", "type", "type"],
   );
@@ -733,14 +740,14 @@ test("a stylesheet and a style name tokens too; the tokens and drawings are free
         `font-size: var(--fs-code-span); letter-spacing: inherit; font-weight: var(--weight-semibold); }\n` +
         `@media (max-width: 600px) { b { color: red; } }\n` +
         `@theme inline { --leading-x: 18px; --spacing-y: 30px; }`,
-      "src/styles/theme.css",
+      "packages/design-system/src/styles/theme.css",
     ),
     [],
   );
-  assert.deepEqual(spaced(`a { --row: 30px; font-size: 12px; }`, "src/styles/tokens.css"), []);
+  assert.deepEqual(spaced(`a { --row: 30px; font-size: 12px; }`, "packages/design-system/src/styles/tokens.css"), []);
   // A drawing's geometry is its own; its type is still the tokens'.
   assert.deepEqual(
-    spaced(`<i></i><style>i { width: 6px; top: 3px; line-height: 18px; }</style>`, "src/lib/components/ui/Keys.svelte"),
+    spaced(`<i></i><style>i { width: 6px; top: 3px; line-height: 18px; }</style>`, "packages/design-system/src/Keys.svelte"),
     ["type"],
   );
   assert.deepEqual(
@@ -749,7 +756,7 @@ test("a stylesheet and a style name tokens too; the tokens and drawings are free
   );
   // Its classes too: a pill's padding, a tile's size, a step off the scale; a glass twin is still one.
   const drawnClasses = '<i class="pl-[5px] gap-[3px] size-[42px] w-16 glass:p-1"></i>';
-  assert.deepEqual(spaced(drawnClasses, "src/lib/components/ui/RefPill.svelte"), ["twin"]);
+  assert.deepEqual(spaced(drawnClasses, "packages/design-system/src/RefPill.svelte"), ["twin"]);
   assert.deepEqual(spaced(drawnClasses), ["arbitrary", "arbitrary", "dimension", "step", "twin"]);
   assert.deepEqual(
     spaced(
@@ -760,7 +767,7 @@ test("a stylesheet and a style name tokens too; the tokens and drawings are free
   );
 });
 
-test("a canvas and a theme object take their fonts from lib/typography and the tokens", () => {
+test("a canvas and a theme object take their fonts from the design system's typography and the tokens", () => {
   assert.deepEqual(
     spaced(
       "const c = document.createElement('canvas').getContext('2d'); c.font = `${size}px ${family}`; c.font = '12px sans-serif'; c.font = fontOf('code');",
@@ -777,7 +784,7 @@ test("a canvas and a theme object take their fonts from lib/typography and the t
   );
   // The mirrors of the tokens hold their numbers.
   assert.deepEqual(
-    spaced(`export const m = { fontSize: 12.5, lineHeight: 21 };`, "src/lib/palette.ts"),
+    spaced(`export const m = { fontSize: 12.5, lineHeight: 21 };`, "packages/design-system/src/base/palette.ts"),
     [],
   );
 });
