@@ -49,7 +49,7 @@
 </script>
 
 <Tooltip.Provider>
-  <main class="grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
+  <main class="relative grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
     {#each HALVES as half (half.theme)}
       <div class="grid content-start gap-9 surface-ground px-8 pt-7 pb-12 text-fg" data-theme={half.theme}>
         <h1 class="text-page">{half.name}</h1>
