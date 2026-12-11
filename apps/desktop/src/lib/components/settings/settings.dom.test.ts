@@ -10,7 +10,6 @@ import { ACCOUNT } from '$lib/dev/mocks/reference';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
 import { lspPort } from '$lib/lsp/port';
-import { followPress, LIT_ATTRIBUTE } from '$lib/pressLight';
 import { accountFacts, hitText, projectFacts, settingsIndex } from '$lib/settings/index';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
@@ -231,31 +230,15 @@ describe('the window', () => {
     }
   });
 
-  it('paints the row it opens at chosen, never a button the pointer lit and left', async () => {
+  it('paints the row it opens at chosen, by a marker of its own', async () => {
     await page('projects');
     await settle();
-    // What the page paints with the chosen tone: the row it was opened at, by its own marker.
+    // What the page paints with the chosen tone: the row it was opened at, by its own marker, which
+    // no button under the pointer carries.
     const painted = /\[&_\[([\w-]+)\]\]:bg-selected/u.exec($('#settings-page').className)?.[1];
     expect(painted).toBe(SOUGHT_ATTRIBUTE);
-    // A ghost button under the pointer is lit by lib/pressLight.ts, which keeps its light a moment
-    // after the pointer leaves: never as the row it was opened at.
-    document.documentElement.setAttribute('data-glass', '');
-    const stop = followPress(document.documentElement, () => ({ matches: false }) as MediaQueryList);
-    try {
-      const ghost = $('[data-settings-page] .glass-ghost');
-      ghost.dispatchEvent(
-        new PointerEvent('pointermove', { bubbles: true, isPrimary: true, pointerType: 'mouse', buttons: 0 }),
-      );
-      expect(ghost.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
-      document.body.dispatchEvent(
-        new PointerEvent('pointermove', { bubbles: true, isPrimary: true, pointerType: 'mouse', buttons: 0 }),
-      );
-      expect(ghost.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
-      expect(ghost.matches(`[${painted}], [${painted}] *`)).toBe(false);
-    } finally {
-      stop();
-      document.documentElement.removeAttribute('data-glass');
-    }
+    const ghost = $('[data-settings-page] .glass-ghost');
+    expect(ghost.matches(`[${painted}], [${painted}] *`)).toBe(false);
   });
 
   it('opens at a row whose control comes later: the control gets the focus when it is drawn', async () => {

@@ -16,8 +16,8 @@
   // a plate on the frame, its four corners round, joined to no island (they stand on the frame under
   // the row, each with its own clean top edge): under glass the chosen plate, lighter than the frame,
   // as a chosen segment; without it the islands' tone, in Fog their ring and soft shadow, under forced
-  // colours an outline. The others have no ground; under the pointer a faint veil. Pressed, a tab goes
-  // into itself under the press's shade; dragged, it is lifted. Each has its type's icon, or a mark in the
+  // colours an outline. The others have no ground; under the pointer a faint veil. Pressed, a tab not
+  // on screen takes the press's shade over that veil; dragged, it is lifted. Each has its type's icon, or a mark in the
   // icon's place, and its name: the head (the chat on screen, or the project's New chat) the chat's
   // icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner, amber or
   // red) where the icon is, but a stop at a limit and nothing worse a quiet clock (the chat's card is
@@ -303,16 +303,15 @@
   /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
      (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
      screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, at once
-     going down; the light under the pointer (theme.css `--press-lit`, where the pointer is,
-     lib/pressLight.ts) and its veil are colours in layers it keeps (`--press-glow`, `--veil`). */
+     going down; its veil is a colour in a layer it keeps (`--veil`). */
   .tab::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background-image: var(--press-lit, none), linear-gradient(var(--veil), var(--veil));
+    background-image: linear-gradient(var(--veil), var(--veil));
     pointer-events: none;
-    transition-property: background-color, box-shadow, --veil, --press-glow;
+    transition-property: background-color, box-shadow, --veil;
     transition-duration: var(--motion-hover);
     transition-timing-function: var(--ease);
   }
@@ -320,7 +319,7 @@
     transition-duration: var(--motion-press);
   }
   /* On screen it is there at once, as what is chosen is, for the pointer as for the keys; the one on
-     screen before goes in the hover's time, so the two plates never dip together. Pressed, its shade
+     screen before goes in the hover's time, so the two plates never dip together. Pressed, its veil
      comes at once; it goes in the hover's time. */
   .tab[data-on]:not(:active)::before {
     transition-duration: 0s;
@@ -340,13 +339,11 @@
   }
   /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
      shadow (what it says quietly is in the text's tone there, its hint and its clock: on the frame
-     the secondary's, where the frame's glow would take the faintest's from it). Pressed, it goes
-     into itself (theme.css, lib/pressLight.ts): a tab not on screen takes a row's faint veil pressed
-     (`--press-fill`) under the press's shade (`--press-shade`), seated on the frame (`--press-seat`);
-     the one on screen (a press puts it there at once) keeps its plate under a fainter shade
-     (`--press-shade-chosen`), a step up from under the pointer. Not while its close mark is pressed,
-     while it is dragged, nor once the pointer is dragged away from it (`data-held-off`). Dragged,
-     the plate is lifted. The keys' ring on the one on screen takes its rim's own pixel. */
+     the secondary's, where the frame's glow would take the faintest's from it). Pressed, a tab not on
+     screen stands as under the pointer with the press's shade over it (`--press-veil`), as a row
+     does: no edge, no shadow, no scale; the one on screen (a press puts it there at once) keeps its
+     plate as it is. Not while its close mark is pressed, nor while it is dragged. Dragged, the plate
+     is lifted. The keys' ring on the one on screen takes its rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
     background: var(--chosen-frame);
     box-shadow: 0 1px 3px var(--rim-drop);
@@ -355,28 +352,9 @@
     box-shadow: var(--rim-plate);
   }
   :global(:root[data-glass])
-    .tab:active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active)))::before {
-    --veil: var(--press-shade);
-  }
-  :global(:root[data-glass])
-    .tab[data-on]:active:not(
-      [data-dragging],
-      [data-held-off],
-      :has(:global([data-tab-close]:active))
-    )::before {
-    --veil: var(--press-shade-chosen);
-  }
-  :global(:root[data-glass])
-    .tab:not([data-on]):active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active))) {
-    box-shadow: var(--press-seat);
-  }
-  :global(:root[data-glass])
-    .tab:not([data-on]):active:not(
-      [data-dragging],
-      [data-held-off],
-      :has(:global([data-tab-close]:active))
-    )::before {
-    background-color: var(--press-fill);
+    .tab:not([data-on]):active:not([data-dragging], :has(:global([data-tab-close]:active)))::before {
+    background-color: var(--hover-frame);
+    --veil: var(--press-veil);
   }
   :global(:root[data-glass]) .tab[data-dragging] {
     background: var(--chosen-frame);

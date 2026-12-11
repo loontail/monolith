@@ -3,9 +3,8 @@
 import { FRAME_GAP, PANEL_RADIUS } from '$lib/sizes';
 
 /**
- * What a panel hangs from, measured as it stands without the press that shrinks it into itself
- * (lib/pressLight.ts, a scale about its middle): a panel opened on a press never follows that press
- * as it goes in and comes back. Its element is kept for the scrollers the panel follows. Gone from
+ * What a panel hangs from, measured as it stands without a scale about its middle it may have for
+ * a moment: a panel never follows what scales it. Its element is kept for the scrollers the panel follows. Gone from
  * the page or not drawn (a row its list let go of as it scrolled, a trigger hidden), it stands where
  * it was last measured, as the floating layer keeps an element's place.
  */

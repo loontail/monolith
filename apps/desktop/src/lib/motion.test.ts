@@ -15,8 +15,6 @@ import {
   outMs,
   panelMs,
   panelOutMs,
-  PRESS_IN_MS,
-  PRESS_OUT_MS,
   scrollBehavior,
 } from './motion';
 
@@ -48,11 +46,9 @@ describe('motion', () => {
     expect(outMs()).toBe(token('exit'));
     expect(moveMs()).toBe(token('move'));
     expect(panelOutMs()).toBe((token('panel') * 3) / 4);
-    expect(PRESS_IN_MS).toBe(token('press-in'));
-    expect(PRESS_OUT_MS).toBe(token('press-out'));
-    // A press goes in quicker than it comes back; its colours come at once.
-    expect(PRESS_IN_MS).toBeLessThan(PRESS_OUT_MS);
+    // A press changes colours alone, at once: nothing of it takes a time of its own.
     expect(token('press')).toBe(0);
+    expect(Number.isNaN(token('press-in')) && Number.isNaN(token('press-out'))).toBe(true);
   });
 
   it('ends at once for a user who prefers less, from the next time something moves', () => {

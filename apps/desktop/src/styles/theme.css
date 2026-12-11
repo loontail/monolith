@@ -314,11 +314,10 @@
   --ease-standard: var(--ease);
   --default-transition-duration: var(--motion-hover);
   --default-transition-timing-function: var(--ease);
-  /* The colours `transition-colors` moves take in the veils (`--veil`, below) and the light under
-     the pointer (`--press-glow`), colours as well. */
+  /* The colours `transition-colors` moves take in the veils (`--veil`, below), colours as well. */
   --transition-property-colors:
     color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
-    --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, --veil, --veil-under, --press-glow;
+    --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, --veil, --veil-under;
   --animate-spin: spin 1.1s linear infinite;
 
   /* Overlays come in over `--motion-enter` (a dialog over `--motion-dialog`), most of the way there in
@@ -708,54 +707,30 @@
     }
   }
 }
-/* A row pressed: a faint veil of its own (`--press-fill`) under the press's shade (`--press-shade`),
-   a step down from under the pointer in both themes, seated on its ground: no rim of its own, a
-   shadow tighter than the chosen plate's (`--press-seat`); held, it goes into itself
-   (lib/pressLight.ts, below). What a press chooses is chosen as it goes down: its plate with its rim
-   under a fainter shade (`--press-shade-chosen`), seated as well, so it is a step up from under the
-   pointer and never back at its tone; a band keeps its edge. Not one that is off, nor while a button
-   in it (or what is pressed without a role, a tab's close mark) is the one pressed, nor once the
-   pointer is dragged away from it (`data-held-off`). Under the pointer a faint light where it is
-   (`data-lit`, below), which a press puts out. */
+/* A row pressed: what it is under the pointer, a step deeper (`--press-veil` over it), at once
+   and with nothing else changing: no edge, no shadow, no scale, nothing drawn past its box, so its
+   neighbours never change with it. What a press chooses is chosen as it goes down, and a row chosen
+   or latched open stays as it is: the press never draws over the chosen plate. Not one that is off,
+   nor while a button in it (or what is pressed without a role, a tab's close mark) is the one
+   pressed, nor while it is dragged. */
 @utility row-press {
-  /* Its light's and veils' layers at rest too, clear, so the light fades in and out. */
+  /* Its veils' layers at rest too, clear, so a veil fades in and out. */
   :root[data-glass] & {
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
   }
   :root[data-glass]
     &:active:not(
       :disabled,
       [aria-disabled='true'],
       [data-why],
-      [data-held-off],
+      [data-dragging],
+      .row-chosen,
+      .band-chosen,
+      .row-latched[aria-expanded='true'],
       :has(:is(button, [role='button'], [data-press]):not([data-row-open]):active)
     ) {
-    --veil: var(--press-shade);
-    background-color: var(--press-fill);
-    box-shadow:
-      var(--lit-over-off),
-      inset 0 0 0 1px transparent,
-      var(--lit-under-off),
-      var(--press-seat);
-    &.row-chosen {
-      --veil: var(--press-shade-chosen);
-      background-color: var(--chosen-fill, var(--selected));
-      box-shadow:
-        var(--lit-over),
-        inset 0 0 0 1px var(--chosen-ring),
-        var(--lit-under),
-        var(--press-seat);
-    }
-    &.band-chosen {
-      --veil: var(--press-shade-chosen);
-      background-color: var(--chosen-fill, var(--selected));
-      box-shadow: var(--band-edge);
-    }
-    &.row-chosen[data-join] {
-      box-shadow: none;
-    }
+    --veil: var(--press-veil);
   }
 }
 /* A row whose list is open (the project switcher): the chosen plate, as a ghost latched on. */
@@ -1003,10 +978,10 @@
     cursor: default;
   }
 
-  /* What answers the pointer (a control, a link, and a row lit under it) changes its colours, veils,
-     the light under the pointer and its shadows over `--motion-hover`, pressed at once
-     (`--motion-press`, below). A utility that says what moves (`transition-colors`) keeps that list,
-     in these times; what a press goes into says its own (below). Its veils' layers stand at rest too,
+  /* What answers the pointer (a control, a link, and a row lit under it) changes its colours, veils
+     and shadows over `--motion-hover`, pressed at once (`--motion-press`, below). A utility that says
+     what moves (`transition-colors`) keeps that list, in these times; the glass materials say their
+     own (below). Its veils' layers stand at rest too,
      transparent, so a veil (`veil-*`) fades in and out with its colour; a ground of its own drawn with
      an image takes their place. */
   :where(
@@ -1032,8 +1007,7 @@
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     transition-property:
-      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
-      --press-glow;
+      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under;
     transition-duration: var(--motion-hover);
     transition-timing-function: var(--ease);
   }
@@ -1728,50 +1702,39 @@
 
 /* What stands: a plate raised out of whatever it stands on (the frame, an island, a card, frost), lit
    along its top, with a soft shadow; under the pointer and while its menu is open it lifts. Pressed,
-   it takes the press's shade (`--press-shade`, below) and stays lifted as it goes into itself
-   (lib/pressLight.ts). Latched on (a toggle that stays on) it is the chosen plate, as the tab on
-   screen, on the frame the frame's; the pointer lights it, and pressed again the shade comes over
-   that plate. One that is off is half a plate, never lighter than one that acts (`--plate-off`),
-   with its ring only: seen as a button, not taken for one that acts; latched on as well, the ground
-   of what is off in the strong line, as a box that is on and off has. A running one stays as it is.
-   At rest and under the pointer the light lies on its top half too, a sheen (`--plate-sheen`,
-   Dusk's), which a press, a latch and being off take away: a colour of its own in the last of its
-   layers, which every state keeps, so it fades as the veils do. */
+   it stands as under the pointer with the press's veil (`--pressed`, below). Latched on (a toggle
+   that stays on) it is the chosen plate, as the tab on screen, on the frame the frame's; the pointer
+   lights it, and pressed the press's veil comes over that plate. One that is off is half a plate,
+   never lighter than one that acts (`--plate-off`), with its ring only: seen as a button, not taken
+   for one that acts; latched on as well, the ground of what is off in the strong line, as a box that
+   is on and off has. A running one stays as it is. At rest, under the pointer and pressed the light
+   lies on its top half too, a sheen (`--plate-sheen`, Dusk's), which a latch and being off take
+   away: a colour of its own in the last of its layers, which every state keeps, so it fades as the
+   veils do. */
 @utility glass-plate {
   :root[data-glass] & {
     --sheen: var(--plate-sheen);
     border-width: 0;
     background-color: var(--plate);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under)),
+      linear-gradient(var(--sheen), transparent 55%);
     /* Its shadows in every state of one shape (tokens.css `--sinks-off`). */
     box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
       --veil: var(--hover);
       background-color: var(--plate);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
-      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      --sheen: transparent;
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under)),
+        linear-gradient(var(--sheen), transparent 55%);
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &[aria-pressed='true']:not(:disabled, [data-why]) {
       --sheen: transparent;
       background-color: var(--plate-chosen);
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
-    }
-    &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
-      --veil: transparent;
-      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -1797,7 +1760,7 @@
 }
 
 /* A ghost: nothing at rest; under the pointer the plate, in the same box (it takes no room at rest
-   it does not have then); pressed, the plate under the press's shade, lifted, as a plate is.
+   it does not have then); pressed, that plate with the press's veil over it (below).
    Latched on (a toggle that stays on: the side bar's, a panel's, the terminal's) the chosen plate,
    as the tab on screen, on the frame the frame's, with a plate's answers to the pointer. Off it is
    nothing again, but latched on: then the ground of what is off in the strong line. */
@@ -1805,22 +1768,13 @@
   :root[data-glass] & {
     border-width: 0;
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
-    &:hover:not(:disabled, [aria-disabled='true']) {
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--plate);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-color: var(--plate);
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &[aria-pressed='true']:not(:disabled, [data-why]) {
       background-color: var(--plate-chosen);
@@ -1828,10 +1782,6 @@
     }
     &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
       --veil: var(--hover);
-    }
-    &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
-      --veil: transparent;
-      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &[aria-pressed='true']:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -1864,12 +1814,11 @@
    the pointer over it; under the pointer the veil over them too. Over `glass-ghost` and
    `glass-latched` whatever their order: one `:not()` more. */
 @utility glass-toggled {
-  :root[data-glass] &[aria-pressed='true']:not(:disabled, [data-why]):not([data-held-off]) {
+  :root[data-glass] &[aria-pressed='true']:not(:disabled, [data-why]) {
     --veil-under: var(--chip-tint);
     background-color: var(--plate);
     background-image:
-      var(--press-lit, linear-gradient(transparent, transparent)), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
   }
 }
@@ -1879,40 +1828,31 @@
     --veil: transparent;
     background-color: var(--plate);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
   }
 }
 
 /* The main action: ink lit along its top, a gloss fading out above the words' middle, shaded along
-   its foot; it lifts under the pointer, and pressed as well, its gloss as under the pointer, under
-   the shade of a light ink (`--press-shade-ink`); under the pointer a light of its own
-   (`--press-light-ink`, below). */
+   its foot; it lifts under the pointer, and pressed as well, its gloss as under the pointer, with a
+   veil of its own a step further on (`--primary-pressed`, below). */
 @utility glass-ink {
   :root[data-glass] & {
     border-width: 0;
     --gloss: var(--ink-gloss);
     background-color: var(--primary);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(to bottom, var(--gloss), transparent 60%);
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
     box-shadow: var(--ink-rim), var(--glass-raise-ink);
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'],
-    &:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
+    &:active:not(:disabled, [aria-disabled='true']) {
       --gloss: var(--ink-gloss-hover);
       background-color: var(--primary-hover);
       box-shadow:
         inset 0 1px 0 var(--ink-light-hover),
         inset 0 -1px 0 var(--ink-shade),
         var(--glass-lift-ink);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
-      --veil: var(--press-shade-ink);
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(to bottom, var(--gloss), transparent 60%);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -1925,28 +1865,19 @@
 
 /* What loses something: a plate with red words, its ring and ground red under the pointer
    (`glass-danger`); a ghost of it (`glass-ghost-danger`); a dialog's answer that loses something, red
-   words on a soft red plate (`glass-soft-danger`). Pressed, each is as under the pointer under the
-   press's shade, lifted. A green plate of what was done (`glass-ok`). */
+   words on a soft red plate (`glass-soft-danger`). Pressed, each is as under the pointer with the
+   press's veil over it. A green plate of what was done (`glass-ok`). */
 @utility glass-danger {
   :root[data-glass] & {
     border-width: 0;
     background-color: var(--plate);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
       background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
       box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -1959,23 +1890,13 @@
   :root[data-glass] & {
     border-width: 0;
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
       background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
     }
   }
 }
@@ -1984,21 +1905,12 @@
     border-width: 0;
     background-color: var(--error-soft);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
     &:hover:not(:disabled, [aria-disabled='true']) {
       --veil: var(--hover);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
     }
     &:is(:disabled, [data-why]) {
@@ -2026,21 +1938,12 @@
     --veil-under: var(--plate);
     background-color: var(--card);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     &:hover:not(:disabled, [aria-disabled='true']) {
       --veil: var(--hover);
       background-color: var(--card);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-color: var(--card);
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -2189,7 +2092,7 @@
 }
 /* A bead: a fill of its own colour (a switch's knob, a box or a ring that is on, the count of the
    Inbox), glossed, lit along its top and shaded along its foot, a little shadow under it. Off, it is
-   flat: the colour of what is off, nothing over it; pressed it sinks (no shadow). */
+   flat: the colour of what is off, nothing over it. A press leaves it as it is. */
 @utility glass-bead {
   :root[data-glass] & {
     border-width: 0;
@@ -2197,9 +2100,6 @@
     box-shadow:
       var(--ink-rim),
       0 1px 2px var(--rim-drop);
-  }
-  :root[data-glass] :is(button, label):active:not(:disabled, [aria-disabled='true']) & {
-    box-shadow: var(--ink-rim);
   }
   :root[data-glass] &:is(:disabled *, [data-why] *) {
     background-color: var(--fill-disabled);
@@ -2279,7 +2179,7 @@
 
 /* A chip: a plate that lies on its surface, calm in dense rows; under the pointer its ring firms up;
    on, a tint of the ink and its ring (its words say it too), which stay under the pointer with the
-   veil over them; pressed, the press's shade over it, its ring and tint as they are. Off, its ring
+   veil over them; pressed, the press's veil over it, its ring and tint as they are. Off, its ring
    only; on and off, the ground of what is off in the strong line, so that it is still seen to be
    on. */
 @utility glass-chip {
@@ -2287,33 +2187,24 @@
     border-width: 0;
     background-color: var(--plate);
     background-image:
-      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-seat);
     &:hover:not(:disabled, [aria-disabled='true'], .glass-chip-on, [aria-expanded='true']) {
       --veil: var(--hover);
       background-color: var(--plate);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow: var(--sinks-off), var(--line-strong-rim), var(--glass-seat);
     }
     &:is(.glass-chip-on, [aria-expanded='true']) {
       --veil-under: var(--chip-tint);
       background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
     }
     /* As heavy as the rule before it, so that pressed and off still come after it. */
     &:is(.glass-chip-on, [aria-expanded='true']):where(:hover) {
       --veil: var(--hover);
-    }
-    &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-      --veil: transparent;
-      background-image:
-        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
     }
     &:is(:disabled, [data-why], [data-disabled]) {
       --veil: transparent;
@@ -2723,120 +2614,51 @@
   inherits: true;
   initial-value: transparent;
 }
-/* The light under the pointer: clear at rest; under the pointer a button takes nearly half of the
-   light (`--press-glow` of `--press-tone`: `--press-light`, the main button's `--press-light-ink`),
-   a tab and a row of a list a share of their own (`--lit-tab`, `--lit-row`: faint, so they lift
-   their veil a little where the pointer is and never undo it; `data-lit`, below), fading in and out
-   as the veils do. A press puts it out at once, and it comes back where the pointer lets go. It
-   stands where the pointer is and follows it (`--press-x`, `--press-y`, lib/pressLight.ts), as light
-   under glass: a wide glow round it, which carries most of the light (`--press-r` round: a row's and
-   a tab's 120 px, a button's 60, the main button's 100), and a soft core where the pointer is, at a
-   third of its strength (`--press-core-lit`; on a low plate flattened to its height,
-   `--press-half`), each fading as light does, with no edge; on a small button no wider than the
-   button takes (`--press-round`), so it falls off across it. Each material so lit keeps these layers
-   at rest too, clear, so its layers never change with its state. */
-@property --press-glow {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
+/* A glass button pressed: as it stands under the pointer (its plate, its rim, its shadow, its sheen,
+   where it is), a step deeper, at once: the press's veil (`--press-veil`) over what the pointer
+   gives it, never back past rest. A plate keeps the hover's veil under it; a ghost its plate and in
+   Fog its faint shade; a red one its red ground. What the pointer lights with a veil over a ground of
+   its own (a chip on or off, a latched ghost, a solid mark) takes the press's veil in the hover's
+   place (`--pressed`); the main button a veil of its own (`--primary-pressed`). Nothing moves,
+   nothing lifts or sinks, nothing is lit: no light, no scale, no shadow of its own. Unlayered, so no
+   utility a button carries lays another press under it. */
 :root[data-glass]
-  :is(
-    .row-press,
-    .glass-plate,
-    .glass-ghost,
-    .glass-open,
-    .glass-ink,
-    .glass-danger,
-    .glass-ghost-danger,
-    .glass-soft-danger,
-    .glass-chip,
-    .glass-solid
-  ),
-:root[data-glass] .tab[data-tab-id]::before {
-  --press-tone: var(--press-light);
-  --press-r: var(--press-round, 60px);
-  --press-core: calc(var(--press-r) * 0.3);
-  --press-core-a: 64%;
-  --press-core-lit: calc(var(--press-core-a) * 0.3);
-  --press-wide-lit: 50%;
-  --press-lit:
-    radial-gradient(
-      var(--press-core) min(var(--press-core), var(--press-half, var(--press-core))) at var(--press-x, 50%)
-        var(--press-y, 50%),
-      color-mix(in srgb, var(--press-glow) var(--press-core-lit), transparent),
-      color-mix(in srgb, var(--press-glow) calc(var(--press-core-lit) * 0.72), transparent) 22%,
-      color-mix(in srgb, var(--press-glow) calc(var(--press-core-lit) * 0.38), transparent) 50%,
-      color-mix(in srgb, var(--press-glow) calc(var(--press-core-lit) * 0.12), transparent) 76%,
-      transparent
-    ),
-    radial-gradient(
-      circle var(--press-r) at calc(50% + (var(--press-x, 50%) - 50%) * 0.85)
-        calc(50% + (var(--press-y, 50%) - 50%) * 0.85),
-      color-mix(in srgb, var(--press-glow) var(--press-wide-lit), transparent),
-      color-mix(in srgb, var(--press-glow) calc(var(--press-wide-lit) * 0.66), transparent) 20%,
-      color-mix(in srgb, var(--press-glow) calc(var(--press-wide-lit) * 0.3), transparent) 45%,
-      color-mix(in srgb, var(--press-glow) calc(var(--press-wide-lit) * 0.09), transparent) 72%,
-      transparent
-    );
-}
-:root[data-glass] .row-press,
-:root[data-glass] .tab[data-tab-id]::before {
-  --press-r: var(--press-round, 120px);
-}
-/* The main button: its own light, wider, its core wide and faint, so the light on the ink is a glow,
-   not a spot. */
-:root[data-glass] .glass-ink {
-  --press-tone: var(--press-light-ink);
-  --press-r: var(--press-round, 100px);
-  --press-core: calc(var(--press-r) * 0.5);
-  --press-core-a: 40%;
-}
-/* A glass button pressed: its veil the press's shade (`--press-shade`), a step from under the
-   pointer. */
-:root[data-glass]
-  :is(
-    .glass-plate,
-    .glass-ghost,
-    .glass-danger,
-    .glass-ghost-danger,
-    .glass-soft-danger,
-    .glass-chip,
-    .glass-solid
-  ):active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
-  --veil: var(--press-shade);
-}
-/* Under the pointer, while it is not pressed: a button nearly half of the light, a tab and a row
-   their own shares of it. A ghost's plate is as white as that light in Fog: it takes a faint shade
-   there (`--hover-shade`), which the light lifts where the pointer is. */
-:root[data-glass]
-  :is(
-    .glass-plate,
-    .glass-ghost,
-    .glass-open,
-    .glass-ink,
-    .glass-danger,
-    .glass-ghost-danger,
-    .glass-soft-danger,
-    .glass-chip,
-    .glass-solid
-  )[data-lit]:hover:not(:active, :disabled, [aria-disabled='true'], [data-why]) {
-  --press-glow: color-mix(in srgb, var(--press-tone) 45%, transparent);
-}
-:root[data-glass] .tab[data-tab-id][data-lit]:hover:not(:active, [data-dragging])::before {
-  --press-glow: color-mix(in srgb, var(--press-tone) var(--lit-tab), transparent);
-}
-:root[data-glass] .row-press[data-lit]:hover:not(:active, :disabled, [aria-disabled='true'], [data-why]) {
-  --press-glow: color-mix(in srgb, var(--press-tone) var(--lit-row), transparent);
-}
-:root[data-glass]
-  .glass-ghost[data-lit]:hover:not(
-    :active,
+  :is(.glass-plate, .glass-soft-danger):active:not(
     :disabled,
     [aria-disabled='true'],
     [data-why],
-    [aria-pressed='true']
+    .glass-toggled
   ) {
+  --veil-under: var(--hover);
+  --veil: var(--press-veil);
+}
+:root[data-glass]
+  :is(.glass-ghost:not([aria-pressed='true']), .glass-danger, .glass-ghost-danger):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why]
+  ) {
+  --veil: var(--press-veil);
+}
+:root[data-glass]
+  .glass-ghost:not([aria-pressed='true']):active:not(:disabled, [aria-disabled='true'], [data-why]) {
+  --veil-under: var(--hover-shade);
+}
+:root[data-glass]
+  :is(.glass-chip, .glass-solid, .glass-ghost[aria-pressed='true']):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why]
+  ) {
+  --veil: var(--pressed);
+}
+:root[data-glass] .glass-ink:active:not(:disabled, [aria-disabled='true'], [data-why]) {
+  --veil: var(--primary-pressed);
+}
+/* A ghost's plate is as white as the paper in Fog: under the pointer it takes a faint shade there
+   (`--hover-shade`). */
+:root[data-glass]
+  .glass-ghost:hover:not(:active, :disabled, [aria-disabled='true'], [data-why], [aria-pressed='true']) {
   --veil: var(--hover-shade);
 }
 
@@ -2877,32 +2699,11 @@
   transition-duration: 0s;
 }
 
-/* What a press goes into (lib/pressLight.ts `PRESSED`: rows, tabs, the glass buttons). Held
-   (`data-held`, its press under way: `data-press-in`), it shrinks into itself by the scale its size
-   asks for (`--press-depth`, one for both sides) in `--motion-press-in`, and comes back in
-   `--motion-press-out` as it is let go, dragged past the cancel distance (`data-held-off`) or
-   dragged away (`data-dragging`), never past its size; its colours keep the times above
-   (`--tint-time`). What eases is `--press-s` itself, and the plate is drawn at it where it stands, to
-   the fraction of a pixel, never in a layer of its own. On Windows a plate always stands turned by a
-   hair (`rotate`), too little to see: the engine draws a plate with no transform on the pixels its
-   place falls on, but one with any transform moved first to a whole pixel, what it holds with it, so
-   at a screen scale of 150% what a plate holds moved by a pixel as its press came and went. Turned
-   all the time it stays on those pixels, and a press only makes it smaller and larger about its
-   middle. A turn and not a scale: under a scale other than one the engine draws its words without
-   ClearType. What moves on any of them is said here, every material's alike: its colours, shadows
-   and veils, the light under the pointer, a plate's sheen, the ink's gloss, the veil a Git row lays
-   under what stands over its lanes (`--row-veil`); unlayered, so no utility's list cuts the scale out
-   of it. */
-@property --press-s {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 1;
-}
-@property --press-depth {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 1;
-}
+/* What a glass material moves, every material's alike and unlayered, so no utility's list cuts a
+   part out of it: its colours, shadows and veils, a plate's sheen, the ink's gloss, the veil a Git row
+   lays under what stands over its lanes (`--row-veil`). Pressed at once, back in the hover's time;
+   chosen, current, lit or open at once (above). Nothing on them is ever scaled, turned or moved: a
+   press changes their colours alone. */
 :root[data-glass]
   :is(
     .row-press,
@@ -2917,14 +2718,10 @@
     .glass-solid
   ) {
   --tint-time: var(--motion-hover);
-  --scale-time: var(--motion-press-out);
   transition-property:
-    --press-s, color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
-    --press-glow, --sheen, --gloss, --row-veil;
-  transition-duration:
-    var(--scale-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time),
-    var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time),
-    var(--tint-time), var(--tint-time);
+    color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under, --sheen,
+    --gloss, --row-veil;
+  transition-duration: var(--tint-time);
   transition-timing-function: var(--ease);
 }
 :root[data-glass]
@@ -2963,28 +2760,6 @@
     [aria-haspopup]:is([aria-expanded='true'], [data-state='open'])
   ) {
   --tint-time: 0s;
-}
-:root[data-glass][data-os='windows']
-  :is(
-    .row-press,
-    .tab[data-tab-id],
-    .glass-plate,
-    .glass-ghost,
-    .glass-ink,
-    .glass-danger,
-    .glass-ghost-danger,
-    .glass-soft-danger,
-    .glass-chip,
-    .glass-solid
-  ) {
-  rotate: 0.0001deg;
-}
-:root[data-glass] [data-held][data-press-in]:not([data-held-off], [data-dragging]) {
-  --scale-time: var(--motion-press-in);
-  --press-s: var(--press-depth);
-}
-:root[data-glass] [data-press-in] {
-  scale: var(--press-s);
 }
 
 /* A new theme or size of the text (lib/theme.svelte.ts) is there at once: for its first frames
