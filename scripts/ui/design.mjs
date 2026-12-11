@@ -256,7 +256,7 @@ async function fadeProblems(page) {
     page.evaluate((selector) => {
       const name = (el) =>
         `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.className.match(/\bglass-[a-z-]+/)?.[0]}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
-      /** The kinds of a list's items, `linear-gradient` or `url`: split at the commas outside brackets. */
+      /** A list's items, `linear-gradient(C, C 60%)`, split at the commas outside brackets. */
       const kinds = (value) => {
         const items = [];
         let depth = 0;
@@ -270,13 +270,14 @@ async function fadeProblems(page) {
           }
         }
         items.push(value.slice(start));
-        return items.map((item) => item.trim().match(/^[a-z-]+/)?.[0] ?? item.trim());
+        // A layer's kind and its stops, its colours aside: a gloss that loses its stop snaps too.
+        return items.map((item) => item.trim().replace(/(?:rgba?|oklch|color-mix)\([^()]*(?:\([^()]*\)[^()]*)*\)/g, 'C'));
       };
       return [...document.querySelectorAll(selector)].map((el) => {
         const style = getComputedStyle(el);
         const value = style.boxShadow;
         const insets = value === 'none' ? [] : value.split(/,(?![^(]*\))/).map((s) => /\binset\b/.test(s));
-        return { name: name(el), shown: el.getClientRects().length > 0, insets, layers: kinds(style.backgroundImage).join(' ') };
+        return { name: name(el), shown: el.getClientRects().length > 0, insets, layers: kinds(style.backgroundImage).join(', ') };
       });
     }, selector);
   const force = async (forcedPseudoClasses) => {

@@ -2678,8 +2678,12 @@
   ) {
   --veil: var(--pressed);
 }
+/* The main button keeps its gloss pressed: the press's utility (`veil-pressed-primary`) lays the
+   veils of a plate, which have none, so the ink's layers are said again here. */
 :root[data-glass] .glass-ink:active:not(:disabled, [aria-disabled='true'], [data-why]) {
   --veil: var(--primary-pressed);
+  background-image:
+    linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
 }
 /* A ghost's plate is as white as the paper in Fog: under the pointer it takes a faint shade there
    (`--hover-shade`). */
