@@ -53,7 +53,10 @@
     {#each HALVES as half (half.theme)}
       <!-- Half a window under its last section: that one too can stand in the window's middle, its
            menus and dialogs opening under what opens them as they would mid-page. -->
-      <div class="grid content-start gap-9 surface-ground px-8 pt-7 pb-[50vh] text-fg" data-theme={half.theme}>
+      <div
+        class="grid content-start gap-9 surface-ground px-8 pt-7 pb-[50vh] text-fg"
+        data-theme={half.theme}
+      >
         <h1 class="text-page">{half.name}</h1>
         {#each SECTIONS as section (section.name)}
           <section class="grid min-w-0 gap-4" aria-label="{half.name}: {section.name}">
