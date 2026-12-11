@@ -1152,6 +1152,45 @@ async function cuts(page, tools) {
   fail('the cut texts', problems);
 }
 
+/**
+ * A plate with two details in a narrowing rail: its details give way before its name, each cut with
+ * its ellipsis while a letter of it shows; one that does not fit goes with its dot, the later first.
+ * Never a dot without its detail, nor a detail cut without its ellipsis.
+ */
+async function narrowPlate(page, tools) {
+  await openGallery(page, tools);
+  const plate = page.locator('[data-gallery] > [data-theme="dark"] [data-measure="drawn-model-ultracode"]');
+  const seen = [];
+  const problems = [];
+  for (const width of [225, 180, 160, 140, 120, 100, 80]) {
+    await plate.evaluate((el, w) => el.style.setProperty('max-width', `${w}px`), width);
+    await pause(page, 500);
+    const shows = await plate.evaluate((el) => {
+      const box = el.querySelector('[data-plate-details]').getBoundingClientRect();
+      return [...el.querySelectorAll('[data-plate-detail]')].map((detail) => {
+        if (detail.getBoundingClientRect().top >= box.bottom - 0.5) return '';
+        const text = detail.querySelector('[data-cut-text]');
+        const mark = text.querySelector('.mark');
+        const words = [...text.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)?.textContent ?? '';
+        return mark ? `${words}…` : words;
+      });
+    });
+    seen.push(`${width}: ${shows.map((s) => s || '-').join(' · ')}`);
+    shows.forEach((shown, i) => {
+      if (shown === '…' || (shown !== '' && shown.length < 2)) problems.push(`${width}: detail ${i + 1} shows "${shown}"`);
+      if (shown === '' && shows.slice(i + 1).some(Boolean)) problems.push(`${width}: detail ${i + 1} went before a later one`);
+    });
+    const name = await plate.evaluate((el) => {
+      const own = el.querySelector(':scope > span');
+      return own.scrollWidth > own.clientWidth;
+    });
+    if (name && shows.some(Boolean)) problems.push(`${width}: the name is cut while a detail shows`);
+  }
+  await plate.evaluate((el) => el.style.removeProperty('max-width'));
+  console.log(`ui-snapshot: design:plate-narrow: ${seen.join('; ')}`);
+  fail('the details of a narrow plate', problems);
+}
+
 const SCENES = {
   'design:gallery': gallery('', true),
   // The same halves, with what opens over the page in Fog.
@@ -1166,6 +1205,7 @@ const SCENES = {
   'design:gallery-forced-light': forcedColours('light'),
   'design:gallery-contrast': moreContrast,
   'design:cut': cuts,
+  'design:plate-narrow': narrowPlate,
   'design:select': openSelect('dark'),
   'design:select-light': openSelect('light'),
   'design:select-long': longSelects,

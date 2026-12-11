@@ -5,7 +5,8 @@
   // one. A setting that never asks (`attention`, Bypass) starts with the shield-off sign in amber,
   // its ground and words as calm as the others': the sign says it, and coloured words would fringe
   // where Windows draws text, a line does not. A running one has its spinner in the chevron's place.
-  // Its details give way first, each cut with its ellipsis against its words (CutText).
+  // Its details give way first, each cut with its ellipsis against its words (CutText) while a few of
+  // its letters fit; where they do not, it goes with the dot before it, the later ones first.
   import type { Attachment } from 'svelte/attachments';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
@@ -32,13 +33,15 @@
   // Whether the words show less than they hold: then the caller's tooltip says them.
   let nameCut = $state(false);
   let detailCut = $state<boolean[]>([]);
+  /** A detail went, with its dot. */
+  let detailGone = $state(false);
   $effect(() => {
-    cut = nameCut || detailCut.some(Boolean);
+    cut = nameCut || detailGone || detailCut.some(Boolean);
   });
   const watch =
     (set: (value: boolean) => void): Attachment<HTMLElement> =>
     (el) => {
-      const look = () => set(el.scrollWidth > el.clientWidth);
+      const look = () => set(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
       look();
       if (typeof ResizeObserver === 'undefined') return;
       const sizes = new ResizeObserver(look);
@@ -66,14 +69,28 @@
   <span class="min-w-0 truncate leading-font" {@attach watch((v) => (nameCut = v))}>
     {@render children?.()}
   </span>
-  {#each details as part, i (i)}
-    <span class="-mx-px shrink-0 text-faint" aria-hidden="true">·</span>
-    <CutText
-      text={part}
-      bind:cut={() => detailCut[i] ?? false, (v) => (detailCut[i] = v)}
-      class="shrink-[2] leading-font text-muted group-aria-expanded/plate:text-fg"
-    />
-  {/each}
+  {#if details.length > 0}
+    <!-- The details on one line, each with its dot, the plate's gap before it its own: one is cut
+         down to its first letters and its ellipsis (32 px with its dot), and where even those do not
+         fit it wraps to a line under, which is not shown. The empty first item (`before`) keeps the
+         first detail off the shown line too: a line holds what does not fit only when it is alone. -->
+    <span
+      class="-ms-1.5 flex h-[1lh] min-w-0 shrink-[999] flex-wrap overflow-hidden before:h-full before:content-['']"
+      {@attach watch((v) => (detailGone = v))}
+      data-plate-details
+    >
+      {#each details as part, i (i)}
+        <span class="flex max-w-max min-w-0 grow basis-8 items-center gap-1.5 ps-1.5" data-plate-detail>
+          <span class="-mx-px shrink-0 text-faint" aria-hidden="true">·</span>
+          <CutText
+            text={part}
+            bind:cut={() => detailCut[i] ?? false, (v) => (detailCut[i] = v)}
+            class="leading-font text-muted group-aria-expanded/plate:text-fg"
+          />
+        </span>
+      {/each}
+    </span>
+  {/if}
   {#if later}
     <span class="later -mr-px ml-px size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
   {/if}
