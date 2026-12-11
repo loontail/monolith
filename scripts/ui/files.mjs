@@ -512,12 +512,14 @@ export const scenes = {
     await pause(page, 400);
   }),
   // No file is named so: nothing is found until the slow search ends. Meanwhile the search waits
-  // unseen, and the panel keeps what it showed (FilesPanel's Handover).
+  // unseen, and the panel keeps what it showed for a moment, then gives way to one spinner in its
+  // middle (FilesPanel's Handover), never an empty panel.
   'find-searching': mock(`${SCREEN},find-slow`, async (page) => {
     await find(page, 'unpack', null);
     await page.locator(`${PANEL} [data-find-searching]`).first().waitFor({ state: 'attached', timeout: 10_000 });
-    if (!(await page.locator(`${PANEL} [role="tree"]`).first().isVisible()))
-      throw new Error('the panel does not keep what it showed while the search runs');
+    await pause(page, 300);
+    if (!(await page.locator(`${PANEL} [data-steady-late]`).first().isVisible()))
+      throw new Error('the panel shows neither what it showed nor a spinner while the search runs');
   }),
   'find-recent': mock(SCREEN, async (page) => {
     await find(page, 'size');
