@@ -212,23 +212,23 @@
       onenter={() => {
         if (gate.armed) refuse();
       }}
-    />
-    {#if keep}
-      <!-- At the right, also where it wraps to a row of its own. -->
-      <Button
-        variant="outline"
-        class="ml-auto"
-        disabled={gate.shut || (sending && pressed !== 'keep')}
-        busy={pressed === 'keep'}
-        onclick={(e: MouseEvent) => {
-          if (gate.takes(e)) refuse();
-        }}
-        data-card-deny
-        data-card-focus={guard.denyFirst ? '' : undefined}
-      >
-        {t('card.plan.keep')}
-      </Button>
-    {/if}
+    >
+      {#if keep}
+        <Button
+          variant="outline"
+          class="ml-auto"
+          disabled={gate.shut || (sending && pressed !== 'keep')}
+          busy={pressed === 'keep'}
+          onclick={(e: MouseEvent) => {
+            if (gate.takes(e)) refuse();
+          }}
+          data-card-deny
+          data-card-focus={guard.denyFirst ? '' : undefined}
+        >
+          {t('card.plan.keep')}
+        </Button>
+      {/if}
+    </ReasonInput>
     {#if entry.error}
       <p class="basis-full text-label text-error select-text" role="alert" data-card-error>
         {t('card.error', { message: entry.error.message })}
