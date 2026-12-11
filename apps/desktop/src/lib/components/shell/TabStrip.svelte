@@ -292,6 +292,17 @@
     ].filter((group) => group.tabs.length > 0);
   });
 
+  /** "+N"'s menu is open. */
+  let moreOpen = $state(false);
+  // It opens with the tab on screen in view among its rows, which scroll.
+  $effect(() => {
+    if (!moreOpen) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector('[data-tab-more] [aria-checked="true"]')?.scrollIntoView({ block: 'nearest' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  });
+
   /** The folder a file of the list is in, beside its name. */
   function folder(tab: TabRef): string {
     if (tab.kind !== 'file' || !tab.target) return '';
@@ -532,7 +543,7 @@
   <!-- "+N" and the + menu stand in the middle of the row, as the tabs do, a gap apart. -->
   {#if hidden > 0}
     <div class="mr-1.5 flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
-      <Menu.Root kind="action">
+      <Menu.Root kind="action" bind:open={moreOpen}>
         <Menu.Trigger>
           {#snippet child({ props })}
             <ChipButton
@@ -555,35 +566,37 @@
           class="flex flex-col overflow-y-hidden"
         >
           <Menu.Scroll>
-            {#each groups as group, i (group.label)}
-              {#if i > 0}<Menu.Divider />{/if}
-              <Menu.Label>{group.label}</Menu.Label>
-              <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
-                {#each group.tabs as tab (tab.id)}
-                  {@const file = TABS[tab.kind].file?.(tab) ?? null}
-                  {@const where = folder(tab)}
-                  <Menu.Pick
-                    value={tab.id}
-                    icon={TABS[tab.kind].icon(tab)}
-                    iconSize={16}
-                    file={file !== null ? { name: file } : undefined}
-                    unsaved={files.isDirty(tab.id)}
-                  >
-                    <span class="flex min-w-0 items-baseline gap-2" data-tab-more-row>
-                      <CutText text={tabTitle(tab)} tip />
-                      {#if where}<CutText
-                          text={where}
-                          at="start"
-                          align="start"
-                          tip
-                          class="shrink-[4] text-label leading-second text-muted"
-                          data-tab-more-folder
-                        />{/if}
-                    </span>
-                  </Menu.Pick>
-                {/each}
-              </Menu.Picks>
-            {/each}
+            <div class="contents" data-tab-more>
+              {#each groups as group, i (group.label)}
+                {#if i > 0}<Menu.Divider />{/if}
+                <Menu.Label>{group.label}</Menu.Label>
+                <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
+                  {#each group.tabs as tab (tab.id)}
+                    {@const file = TABS[tab.kind].file?.(tab) ?? null}
+                    {@const where = folder(tab)}
+                    <Menu.Pick
+                      value={tab.id}
+                      icon={TABS[tab.kind].icon(tab)}
+                      iconSize={16}
+                      file={file !== null ? { name: file } : undefined}
+                      unsaved={files.isDirty(tab.id)}
+                    >
+                      <span class="flex min-w-0 items-baseline gap-2" data-tab-more-row>
+                        <CutText text={tabTitle(tab)} tip />
+                        {#if where}<CutText
+                            text={where}
+                            at="start"
+                            align="start"
+                            tip
+                            class="shrink-[4] text-label leading-second text-muted"
+                            data-tab-more-folder
+                          />{/if}
+                      </span>
+                    </Menu.Pick>
+                  {/each}
+                </Menu.Picks>
+              {/each}
+            </div>
           </Menu.Scroll>
           <Menu.Divider />
           <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
