@@ -421,7 +421,9 @@ describe('the graph pane’s head', () => {
     expect($('[data-git-tools-away]').contains(find)).toBe(true);
     repo.find.byAuthor('Kim', 'k.kim@work.example');
     await settle();
-    expect($('[data-find-bar] button[data-find-chip="author"]').getAttribute('aria-label')).toBe('Author: Kim');
+    expect($('[data-find-bar] button[data-find-chip="author"]').getAttribute('aria-label')).toBe(
+      'Author: Kim',
+    );
   });
 
   it('has Filters latched while the refs show, which branches are in Solo in its tooltip and no count', async () => {

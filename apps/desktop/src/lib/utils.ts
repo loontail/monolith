@@ -146,7 +146,6 @@ export const twMergeExtension = {
         'composer',
         'rail',
         'calendar',
-        'find',
         'find-bar',
         'hover-card',
         'icon-editor',
