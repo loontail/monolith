@@ -87,9 +87,9 @@
   --primary: #dcd6cd;
   --primary-hover: #ebe6de;
   --on-primary: #1a1815;
-  /* The veil of a pressed main button, over its fill under the pointer: dark, since the light veil
-     of other controls is not seen on a fill this light. Its words keep 11:1. */
-  --primary-pressed: rgb(26 24 21 / 12%);
+  /* The veil of a pressed main button, over its fill under the pointer: a step deeper, never back
+     past its fill at rest. Its words keep 11:1. */
+  --primary-pressed: rgb(26 24 21 / 5%);
   /* The turning head of a spinner and of an avatar's ring of work: the accent as a line, seen on
      every ground, control and the frame (3:1 and more). */
   --spinner: #d2ccc3;
@@ -248,23 +248,10 @@
      plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
-  /* The light under the pointer, where it is (theme.css `--press-glow`, of which a plate under the
-     pointer takes a share): the text's own; on the main button's light ink a white one, which only
-     lifts its dark words. A tab and a row of a list take a faint share of it (`--lit-tab`,
-     `--lit-row`), which lifts their veil a little where the pointer is. */
-  --press-light: rgb(231 226 218 / 34%);
-  --press-light-ink: rgb(255 255 255 / 90%);
-  --lit-tab: 10%;
-  --lit-row: 8%;
-  /* What a plate pressed lays over it (`--press-shade`; a row and a tab over a faint veil of their
-     own, `--press-fill`): a shade a step down from under the pointer, as it goes into itself; over
-     the chosen plate a press puts a row or a tab on, a fainter one (`--press-shade-chosen`), so the
-     plate is a step up from under the pointer; the main button's light ink a warm shade of the ink
-     (`--press-shade-ink`). A ghost under the pointer lays nothing (`--hover-shade`). */
-  --press-fill: rgb(231 226 218 / 4%);
-  --press-shade: rgb(0 0 0 / 12%);
-  --press-shade-chosen: rgb(0 0 0 / 4%);
-  --press-shade-ink: rgb(60 40 20 / 12%);
+  /* A press: what is pressed stands as under the pointer, a step deeper, never back past rest: the
+     shade a press lays over a row, a tab, a plate or a ghost under the pointer (`--press-veil`). A
+     ghost under the pointer lays nothing more on its plate (`--hover-shade`). */
+  --press-veil: rgb(0 0 0 / 5%);
   --hover-shade: transparent;
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
      pointer: a step stronger than elsewhere. */
@@ -276,9 +263,9 @@
      what floats under it (`--hover-glass`), a row of the frame and a tab (`--hover-frame-glass`), a
      row of an island (`--hover-row`), each a veil of the light as strong as its ground asks for. */
   --hover-glass: rgb(231 226 218 / 6.5%);
-  /* A row of what floats, pressed (a menu's, a pick list's): a shade over the light it is lit by, a
-     step down from it, as a glass button pressed takes one. */
-  --pressed-glass: rgb(0 0 0 / 16%);
+  /* A row of what floats, pressed (a menu's, a pick list's): the press's shade over the light it is
+     lit by, as every row pressed takes. */
+  --pressed-glass: var(--press-veil);
   /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
      tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
      on its well, a clear step over one under the pointer there, a veil of the same light. The frame's
@@ -296,8 +283,8 @@
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
-  /* The sheen of a plate at rest and under the pointer (theme.css `glass-plate`): white over its top
-     half, fading out to its middle; gone while it is pressed, latched on or off. */
+  /* The sheen of a plate at rest, under the pointer and pressed (theme.css `glass-plate`): white over
+     its top half, fading out to its middle; gone while it is latched on or off. */
   --plate-sheen: rgb(255 255 255 / 5%);
   /* What floats over a list's rows (theme.css `frost-lifted`): lighter than a chosen or lit row, its
      shadow deep enough to part it from one under it. */
@@ -387,11 +374,12 @@
   --fg-disabled: #95908c;
   --fill-disabled: #e9e4df;
   /* Ink on the paper: the darkest fill of the window, white words; a step lighter under the pointer,
-     the common veil when pressed. */
+     pressed a step deeper, never back past its fill at rest (`--primary-pressed`, a veil over the
+     fill under the pointer). */
   --primary: #2c2520;
   --primary-hover: #3d3631;
   --on-primary: #ffffff;
-  --primary-pressed: rgb(34 27 22 / 9%);
+  --primary-pressed: rgb(26 20 16 / 28%);
   --spinner: #2c2520;
   --accent-text: #221b16;
 
@@ -521,30 +509,17 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
-  /* The light under the pointer: a warm white, as the plate it lies on; on the main button's dark ink
-     a faint one, under which its white words keep 4.5:1. On a tab and a row, so faint a share that
-     their veil of the ink stays a step from rest where the pointer is. */
-  --press-light: #fffaf4;
-  --press-light-ink: rgb(255 240 226 / 26%);
-  --lit-tab: 12%;
-  --lit-row: 10%;
-  /* A row, a tab or a glass button is about as white as that light: pressed, it takes a shade of the
-     ink, no lighter than under the pointer (a row and a tab over a faint veil of the ink); the white
-     plate a press puts a row or a tab on, a faint one. The dark ink is shaded by itself. */
-  --press-fill: rgb(34 27 22 / 4%);
-  --press-shade: rgb(34 27 22 / 11%);
-  --press-shade-chosen: rgb(34 27 22 / 5%);
-  --press-shade-ink: transparent;
-  /* A ghost under the pointer, whose plate is as white: a third of that shade, so the light there is
-     seen where the pointer is. */
+  /* The press's shade: the ink's, as the pointer's veil is. */
+  --press-veil: rgb(34 27 22 / 4.5%);
+  /* A ghost under the pointer, whose plate is as white as the paper: a faint shade of the ink on it. */
   --hover-shade: rgb(34 27 22 / 4%);
+  --pressed-glass: var(--press-veil);
   /* The frost's wells keep the common ring. */
   --edge-frost: var(--edge);
   --edge-frost-focus: var(--edge-focus);
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
-  --pressed-glass: rgb(34 27 22 / 8%);
   /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
      stands on (in an island nearly opaque over its frost); under the pointer a veil of the ink,
      darker, away from it, as far from rest as in Dusk. White on paper, a plate in an island is ringed
@@ -716,8 +691,6 @@
   /* What floats over the frost of the panes casts a deeper, softer shadow than they do. */
   --depth-pop: 0 16px 40px -12px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
   --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
-  /* What is pressed (a row, a tab): seated on what it stands on, a tighter shadow than at rest. */
-  --press-seat: 0 0.5px 1px var(--rim-drop);
   /* Sunk: a well; a switch's track that is on. */
   --glass-sink: inset 0 1px 2px var(--well-shade);
   /* What stands keeps one shape of shadows in every state, so that each fades into the next: a
@@ -804,9 +777,8 @@
   --code-font: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
   /* Motion. What answers the pointer changes its colours, veils and shadows in `--motion-hover`;
-     pressed, its colours change at once (`--motion-press`) and go back in the hover's time, and a
-     plate pressed goes into itself in `--motion-press-in` and comes back in `--motion-press-out`,
-     never past its size; what the pointer or the keys choose is chosen at once; what slides in its
+     pressed, its colours change at once (`--motion-press`) and go back in the hover's time, nothing
+     else of it changing; what the pointer or the keys choose is chosen at once; what slides in its
      place (a switch's bead, a segment's plate, a chevron that turns) takes `--motion-move`. What
      floats over the app (a menu, a popover, a tooltip, a toast) comes in `--motion-enter` from where
      it hangs, a dialog and the command bar in `--motion-dialog`, most of the way there in the first
@@ -817,8 +789,6 @@
      the ones Svelte's transitions and the app's timers need, and less motion ends them all at once. */
   --motion-hover: 100ms;
   --motion-press: 0ms;
-  --motion-press-in: 70ms;
-  --motion-press-out: 180ms;
   --motion-move: 180ms;
   --motion-enter: 120ms;
   --motion-dialog: 160ms;

@@ -16,11 +16,6 @@ const MOVE_MS = 180;
  * three quarters of it. */
 const PANEL_MS = 240;
 const PANEL_OUT_MS = 180;
-/** A plate pressed goes into itself in this time and comes back in that one (`--motion-press-in`,
- * `--motion-press-out`): lib/pressLight.ts holds a press at least as long as it takes to go in, and
- * keeps the plate a layer of its own till it is back. With less motion nothing goes in. */
-export const PRESS_IN_MS = 70;
-export const PRESS_OUT_MS = 180;
 
 const still = (): boolean => untrack(() => prefersReducedMotion.current);
 
