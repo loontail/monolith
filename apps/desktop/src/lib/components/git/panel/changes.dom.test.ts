@@ -1,8 +1,9 @@
-// The Changes window in a DOM, one in every place of the right column: its head names the repository
-// after its own name, the same chip inside Git and beside a chat, a picker of the project's
-// repositories where there is a choice, and ends in ↗ (beside a chat) and ⋯; under it the changes and
-// the commit, without a branch or sync row. Inside Git it shows the tab's checkout, a row's diff takes
-// the graph's place, and what runs and the New branch popover are the tab's.
+// The Changes window in a DOM, one in every place of the right column: its head is its name, whole,
+// and the branch alone after it, which opens the branch menu under it; beside a chat the repository
+// stands at the head's end (a picker of the project's repositories where there is a choice), before
+// ↗ and ⋯; inside Git the graph's head has it. Under the head the changes and the commit, without a
+// branch or sync row. Inside Git it shows the tab's checkout, a row's diff takes the graph's place,
+// and what runs and the New branch popover are the tab's.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -16,17 +17,19 @@ import type { PanelChat } from '$lib/git/projects.svelte';
 import { gitId } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
-import { $, all, cleanup, click, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
 import { PANELS, type PanelContext } from '../../shell/registry';
 import RemoteOf from '../dialogs/ChooseRemote.svelte';
+import BranchOf from './BranchButton.svelte';
 import ActionsOf from './ChangesActions.svelte';
 import PanelOf from './ChangesPanel.svelte';
-import CrumbOf from './RepoCrumb.svelte';
+import RepoOf from './ChangesRepo.svelte';
 
 type View = Component<Record<string, unknown>>;
 const ChangesActions = ActionsOf as unknown as View;
 const ChangesPanel = PanelOf as unknown as View;
-const RepoCrumb = CrumbOf as unknown as View;
+const BranchButton = BranchOf as unknown as View;
+const ChangesRepo = RepoOf as unknown as View;
 const ChooseRemote = RemoteOf as unknown as View;
 
 const words = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
@@ -62,16 +65,18 @@ async function inGit(): Promise<void> {
   expect(layout.active.kind).toBe('git');
 }
 
-/** The window as the column draws it: its repository crumb, its actions and its body. */
+/** The window as the column draws it: its branch, its repository, its actions and its body. */
 function column(checkout: PanelChat | null = null): void {
-  show(RepoCrumb, { context: context(checkout) });
+  show(BranchButton, { context: context(checkout) });
+  show(ChangesRepo, { context: context(checkout) });
   show(ChangesActions, { context: context(checkout) });
   show(ChangesPanel, { context: context(checkout) });
 }
 
-const crumb = () => document.querySelector<HTMLElement>('[data-git-repo-crumb]');
-/** The repository's name in the crumb, without the chip's branch. */
-const named = () => words(crumb()?.querySelector('[data-cut-text]'));
+const repository = () => document.querySelector<HTMLElement>('[data-git-repository]');
+const branch = () => document.querySelector<HTMLElement>('[data-git-branch]');
+/** The repository's name at the head's end. */
+const named = () => words(repository()?.querySelector('[data-git-repo-name]'));
 /** The rows of the window's lists, by their paths. */
 const paths = () => all('[data-git-pane] [data-file-row]').map((row) => row.dataset.fileRow ?? '');
 
@@ -81,73 +86,130 @@ afterEach(async () => {
 });
 
 describe('the Changes window’s entry', () => {
-  it('names the repository after the window’s name, over a view it scrolls under', () => {
+  it('has the branch after the window’s name, the repository at its end, over a view it scrolls under', () => {
     const entry = PANELS.find((p) => p.id === 'changes');
-    expect(entry?.page).toBe(CrumbOf);
+    expect(entry?.page).toBe(BranchOf);
+    expect(entry?.end).toBe(RepoOf);
     expect(entry?.actions).toBe(ActionsOf);
     expect(entry?.over).toBe(true);
   });
 });
 
-describe('the repository in the head', () => {
-  /** The menu's rows, each its name and its branch. */
-  const rows = () => all('[data-overlay="menu"] [role^="menuitem"]');
-  const SEVERAL = [
-    'atlas main',
-    'web main',
-    'docs-site main',
-    'billing-sdk fix/rounding',
-    'proto v2.3.1',
-    'infra Sign in to GitLab',
-  ];
-
-  it('is the chip without a chevron where there is one: words, its branch in its tooltip', async () => {
-    await project();
-    show(RepoCrumb, { context: context() });
+describe('the branch in the head', () => {
+  it('is the branch alone, its whole name, a chevron: no repository in it', async () => {
+    await project('ref,git-repos');
+    show(BranchButton, { context: context() });
     await settle();
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
-    expect(words(crumb())).toBe('atlas main');
-    expect(words(crumb()?.querySelector('[data-git-repo-branch]'))).toBe('main');
-    expect(crumb()?.getAttribute('data-tip')).toBe('atlas · on main');
-    expect(crumb()?.querySelector('svg.lucide-chevron-down')).toBeNull();
-    // Not a control: nothing to press or to Tab to, and no slash before it.
-    expect(crumb()?.querySelector('button')).toBeNull();
-    expect(crumb()?.closest('button')).toBeNull();
-    expect(crumb()?.tabIndex).toBe(-1);
-    expect(document.querySelector('[data-crumb-sep]')).toBeNull();
+    const button = $('[data-git-branch="button"]');
+    expect(button.tagName).toBe('BUTTON');
+    expect(words(button)).toBe('main');
+    expect(button.getAttribute('aria-label')).toBe('Branch: main');
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.querySelector('svg.lucide-chevron-down')).not.toBeNull();
+    expect(document.querySelector('[data-git-repository], [data-crumb-sep]')).toBeNull();
   });
 
-  it('is the chip without a chevron for the one nested repository of a folder that is none', async () => {
-    await project('ref,git-nested=one');
-    show(RepoCrumb, { context: context() });
+  it('names what a detached HEAD is at, by a commit’s sign', async () => {
+    const repo = await project('ref,git-detached');
+    show(BranchButton, { context: context() });
     await settle();
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
+    const button = $('[data-git-branch="button"]');
+    expect(words(button)).toBe(repo.head?.label);
+    expect(button.getAttribute('aria-label')).toBe(`HEAD at ${repo.head?.label}`);
+    expect(button.querySelector('svg.lucide-git-commit-horizontal')).not.toBeNull();
+  });
+
+  it('beside a chat opens the branch menu under it, its own: Recent, the field, a pick checks it out', async () => {
+    const repo = await project();
+    await repo.needRefs();
+    show(BranchButton, { context: context() });
+    await settle();
+    await click('[data-git-branch="button"]');
+    await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).not.toBeNull());
+    expect($('[data-git-branch="button"]').getAttribute('aria-expanded')).toBe('true');
+    expect(gitUi.branches).toBeNull();
+    const values = () => all('[data-git-branches] [data-pick-row]').map((r) => r.dataset.value);
+    await vi.waitFor(() => expect(values()[0]).toBe('local main'));
+    expect(document.querySelector('[data-git-branches] input')).not.toBeNull();
+    expect(document.querySelector('[data-git-branches] [data-git-branch-more]')).not.toBeNull();
+    // Its own click closes it.
+    await click('[data-git-branch="button"]');
+    await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).toBeNull());
+    // ↓ opens it as well.
+    $('[data-git-branch="button"]').focus();
+    await press('ArrowDown');
+    await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).not.toBeNull());
+    await vi.waitFor(() => expect(values()).toContain('local task/usage-ring'));
+    await click(
+      all('[data-git-branches] [data-pick-row]').find(
+        (r) => r.dataset.value === 'local task/usage-ring',
+      ) as HTMLElement,
+    );
+    await vi.waitFor(() => expect(repo.head?.label).toBe('task/usage-ring'));
+    await vi.waitFor(() => expect(words(branch())).toBe('task/usage-ring'));
+    expect(document.querySelector('[data-git-branches]')).toBeNull();
+  });
+
+  it('inside Git is the tab’s branch menu, Alt+B’s too', async () => {
+    const repo = await project();
+    await inGit();
+    onTestFinished(() => {
+      gitUi.branches = null;
+    });
+    show(BranchButton, { context: context() });
+    await settle();
+    await click('[data-git-branch="button"]');
+    expect(gitUi.branches).toBe(repo.id);
+    expect($('[data-git-branch="button"]').getAttribute('aria-expanded')).toBe('true');
+    // The tab draws it; the window draws none of its own.
+    expect(document.querySelector('[data-git-branches]')).toBeNull();
+    await click('[data-git-branch="button"]');
+    expect(gitUi.branches).toBeNull();
+  });
+});
+
+describe('the repository at the head’s end', () => {
+  /** The menu's rows, each its name, a second line only for what is wrong. */
+  const rows = () => all('[data-overlay="menu"] [role^="menuitem"]');
+  const SEVERAL = ['atlas', 'web', 'docs-site', 'billing-sdk', 'proto', 'infra Sign in to GitLab'];
+
+  it('beside a chat is its words where there is one: nothing to press', async () => {
+    await project();
+    show(ChangesRepo, { context: context() });
+    await settle();
+    expect(repository()?.dataset.gitRepository).toBe('plain');
+    expect(words(repository())).toBe('atlas');
+    expect(repository()?.getAttribute('data-tip')).toBe('Repository: atlas');
+    expect(repository()?.querySelector('svg.lucide-book-bookmark')).not.toBeNull();
+    expect(repository()?.querySelector('svg.lucide-chevron-down')).toBeNull();
+    expect(repository()?.closest('button')).toBeNull();
+    expect(repository()?.querySelector('button')).toBeNull();
+  });
+
+  it('is the one nested repository of a folder that is none', async () => {
+    await project('ref,git-nested=one');
+    show(ChangesRepo, { context: context() });
+    await settle();
+    expect(repository()?.dataset.gitRepository).toBe('plain');
     expect(named()).toBe('core');
   });
 
-  it('names what a detached HEAD is at', async () => {
-    const repo = await project('ref,git-detached');
-    show(RepoCrumb, { context: context() });
-    await settle();
-    expect(crumb()?.getAttribute('data-tip')).toBe(`atlas · at ${repo.head?.label}`);
-  });
-
-  it('is a picker beside a chat where there are several, whose pick moves the Git tab too', async () => {
+  it('is a picker beside a chat where there are several, by names alone, whose pick moves the Git tab too', async () => {
     await project('ref,git-repos');
-    show(RepoCrumb, { context: context() });
+    show(ChangesRepo, { context: context() });
     await settle();
-    const picker = $('[data-git-repo-crumb="picker"]');
-    expect(picker.hasAttribute('data-git-repository')).toBe(true);
-    // The same chip, its chevron after the branch, no slash before it.
-    expect(words(picker)).toBe('atlas main');
-    expect(words(picker.querySelector('[data-git-repo-branch]'))).toBe('main');
+    const picker = $('[data-git-repository="picker"]');
+    expect(picker.tagName).toBe('BUTTON');
+    expect(words(picker)).toBe('atlas');
+    expect(picker.getAttribute('aria-label')).toBe('Repository: atlas');
     expect(picker.querySelector('svg.lucide-chevron-down')).not.toBeNull();
-    expect(document.querySelector('[data-crumb-sep]')).toBeNull();
-    expect(picker.getAttribute('data-tip')).toBe('atlas · on main');
-    // The repository's sign: a worktree's folder is not this.
+    // Its own sign, apart from the branch's; a worktree's folder is not this.
+    expect(picker.querySelector('svg.lucide-book-bookmark')).not.toBeNull();
     expect(picker.querySelector('svg.lucide-folder-git-2')).toBeNull();
+    // Its name gives way where the column is narrow.
+    expect(picker.querySelector('[data-git-repo-name]')?.className).toContain('@max-[360px]/head:hidden');
     await click(picker);
-    // Each its name over its branch, or what is wrong with it.
     expect(rows().map((r) => words(r))).toEqual(SEVERAL);
     expect(rows()[0]?.getAttribute('aria-checked')).toBe('true');
     await click(rows().find((r) => r.textContent?.includes('web')) as HTMLElement);
@@ -158,84 +220,22 @@ describe('the repository in the head', () => {
 
   it('is a picker for a chat in a worktree, the worktree’s folder before its name', async () => {
     await project('ref,git-worktree');
-    show(RepoCrumb, { context: context(inWorktree) });
+    show(ChangesRepo, { context: context(inWorktree) });
     await settle();
-    const picker = $('[data-git-repo-crumb="picker"]');
-    expect(words(picker)).toBe('git-hunks task/git-hunks');
+    const picker = $('[data-git-repository="picker"]');
+    expect(words(picker)).toBe('git-hunks');
+    expect(picker.getAttribute('aria-label')).toBe('Worktree: git-hunks');
     expect(picker.querySelector('svg.lucide-folder-git-2')).not.toBeNull();
+    await click(picker);
+    expect(rows().map((r) => words(r))[0]).toBe('git-hunks');
   });
 
-  it('inside Git follows the tab’s pick', async () => {
+  it('is not there inside Git: the graph’s head has it', async () => {
     await project('ref,git-repos');
     await inGit();
-    show(RepoCrumb, { context: context() });
+    show(ChangesRepo, { context: context() });
     await settle();
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('picker');
-    expect(words(crumb())).toBe('atlas main');
-    git.showInTab(ATLAS, 'web');
-    await vi.waitFor(() => expect(words(crumb())).toBe('web main'));
-  });
-
-  it('inside Git is the same picker: the project’s repositories alone, another one a tab of its own', async () => {
-    const repo = await project('ref,git-repos');
-    // The tab reads the names for its graph, its worktrees among them: the menu lists none.
-    await repo.needRefs();
-    await inGit();
-    // The tab shows the first repository, as GitTab makes it its own once it shows.
-    const first = layout.active.id;
-    layout.patch(first, { repo: repo.view.key, title: '' });
-    onTestFinished(() => {
-      git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? '');
-      layout.forceClose(layout.tabs.filter((t) => t.kind === 'git').map((t) => t.id));
-    });
-    show(RepoCrumb, { context: context() });
-    await settle();
-    await click('[data-git-repo-crumb="picker"]');
-    expect(rows().map((r) => words(r))).toEqual(SEVERAL);
-    expect(rows().every((r) => r.getAttribute('role') === 'menuitemradio')).toBe(true);
-    expect(document.querySelector('[data-overlay="menu"] [role="presentation"]')).toBeNull();
-    await click(rows().find((r) => r.textContent?.includes('billing-sdk')) as HTMLElement);
-    await settle();
-    expect(git.view(ATLAS, 'tab')?.name).toBe('billing-sdk');
-    const sdk = git.project(ATLAS).repos.find((r) => r.name === 'billing-sdk');
-    expect(layout.tabs.filter((t) => t.kind === 'git').map((t) => [t.id, t.repo, t.title])).toEqual([
-      [first, repo.view.key, ''],
-      [gitId(ATLAS, sdk?.key), sdk?.key, 'billing-sdk'],
-    ]);
-    expect(layout.active.repo).toBe(sdk?.key);
-    // The first repository again: its tab comes back.
-    await click('[data-git-repo-crumb="picker"]');
-    await click(rows().find((r) => r.textContent?.includes(repo.view.name)) as HTMLElement);
-    await settle();
-    expect([layout.active.id, git.view(ATLAS, 'tab')?.id]).toEqual([first, repo.view.id]);
-  });
-
-  it('inside Git with one repository is the chip without a chevron, its worktrees not in it', async () => {
-    const repo = await project();
-    await repo.needRefs();
-    await inGit();
-    show(RepoCrumb, { context: context() });
-    await settle();
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('plain');
-    expect(words(crumb())).toBe('atlas main');
-    expect(crumb()?.closest('button')).toBeNull();
-  });
-
-  it('inside Git lists a worktree the tab shows first, checked, the repositories to go back to', async () => {
-    await project('ref,git-worktree');
-    await inGit();
-    git.showInTab(ATLAS, 'wt-git-hunks');
-    onTestFinished(() => git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? ''));
-    show(RepoCrumb, { context: context() });
-    await settle();
-    const picker = $('[data-git-repo-crumb="picker"]');
-    expect(words(picker)).toBe('git-hunks task/git-hunks');
-    await click(picker);
-    expect(rows().map((r) => words(r))).toEqual(['git-hunks task/git-hunks', 'atlas main']);
-    expect(rows()[0]?.getAttribute('aria-checked')).toBe('true');
-    await click(rows()[1] ?? '');
-    await settle();
-    expect(git.view(ATLAS, 'tab')?.name).toBe('atlas');
+    expect(repository()).toBeNull();
   });
 });
 
@@ -308,9 +308,11 @@ describe('the window’s body', () => {
     column();
     await vi.waitFor(() => expect(paths().length).toBeGreaterThan(0));
     expect(
-      document.querySelector('[data-git-panel-top], [data-git-panel-tool], [data-git-branch]'),
+      document.querySelector(
+        '[data-git-pane] :is([data-git-panel-top], [data-git-panel-tool], [data-git-branch])',
+      ),
     ).toBeNull();
-    // One repository control: the crumb.
+    // One repository control, at the head's end; the branch the head's own, apart.
     expect(all('[data-git-repository]')).toHaveLength(1);
     expect($('[data-git-pane]').dataset.gitPane).toBe('panel');
   });
@@ -321,7 +323,7 @@ describe('the window’s body', () => {
     column();
     await vi.waitFor(() => expect(paths().length).toBeGreaterThan(0));
     expect(named()).toBe('core');
-    expect(crumb()?.dataset.gitRepoCrumb).toBe('picker');
+    expect(repository()?.dataset.gitRepository).toBe('picker');
   });
 
   it('inside Git shows the tab’s checkout, also a worktree only the tab shows', async () => {
@@ -336,7 +338,9 @@ describe('the window’s body', () => {
     column();
     await vi.waitFor(() => expect(paths().some((p) => p.endsWith('hunks.rs'))).toBe(true));
     expect($('[data-git-pane]').dataset.gitPane).toBe('tab');
-    expect(named()).toBe('git-hunks');
+    // Its head says the worktree's branch; the graph's head names the worktree.
+    expect(words(branch())).toBe('task/git-hunks');
+    expect(repository()).toBeNull();
   });
 
   it('beside a chat opens a row’s file in its Diff; inside Git the diff takes the graph’s place', async () => {

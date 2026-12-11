@@ -101,6 +101,20 @@ describe('the buttons', () => {
     expect($('[data-panel]').previousElementSibling?.hasAttribute('data-island-gap')).toBe(true);
   });
 
+  it('leave the panel’s name whole: what follows it, and what stands at its end, give way', async () => {
+    layout.openPanel('changes');
+    show(Frame, {});
+    await settle();
+    const head = $('[data-panel] [data-pane-head]');
+    // The head is the container its narrow look asks.
+    expect(head.className).toContain('@container/head');
+    expect(head.querySelector('[data-panel-title]')?.textContent?.trim()).toBe('Changes');
+    expect(head.querySelector('[data-panel-title]')?.classList).toContain('shrink-0');
+    // Its page grows to its end part, which stands before its actions.
+    expect(head.querySelector('[data-crumbs]')?.classList).toContain('grow');
+    expect(PANELS.find((p) => p.id === 'changes')?.end).toBeDefined();
+  });
+
   it('carry the marks of their panels, in their names too', async () => {
     const session = new LiveSession('c1');
     session.parts.activity.liveTasks = [

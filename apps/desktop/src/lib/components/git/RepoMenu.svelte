@@ -17,14 +17,14 @@
 </script>
 
 <script lang="ts">
-  // Choosing a repository: a menu that picks among `repoRows`, each its name over its branch (or what
-  // is wrong with it), the one that shows checked; in Git another repository is another tab. Nothing
-  // else: worktrees are made and shown from Filters, the Worktrees panel and the refs' menus. Opening
-  // it reads the list again for the branches, as their HEAD files say: nothing of their changes is read for it.
+  // Choosing a repository: a menu that picks among `repoRows`, each by its name alone (the branch is
+  // the Changes window's own button), a second line only where something is wrong with it ("Sign in
+  // to GitLab"), the one that shows checked; in Git another repository is another tab. Nothing else:
+  // worktrees are made and shown from Filters, the Worktrees panel and the refs' menus. Opening it
+  // reads the list again, for what is wrong: nothing of their changes is read for it.
   import type { Snippet } from 'svelte';
   import { Menu } from '$lib/components/ui';
-  import { FolderGit2, Git } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { BookBookmark, FolderGit2 } from '$lib/components/ui/icons';
   import { openRepoTab } from '$lib/git/tabs';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -49,13 +49,6 @@
     open = next;
     if (next) void git.relist(projectId);
   }
-
-  /**
-   * The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen
-   * says, else its HEAD and tag files.
-   */
-  const label = (view: RepoView): string =>
-    visibleText(git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '');
 
   /**
    * In Git each repository has a tab of its own: another one opens its tab, or shows it (a worktree
@@ -84,10 +77,10 @@
         {@const wrong = problem(view)}
         <Menu.Pick
           value={view.id}
-          icon={view.kind === 'worktree' ? FolderGit2 : Git}
+          icon={view.kind === 'worktree' ? FolderGit2 : BookBookmark}
           iconSize={16}
-          detail={wrong ?? (label(view) || undefined)}
-          tone={wrong ? 'error' : 'faint'}
+          detail={wrong}
+          tone="error"
         >
           {git.nameOf(projectId, view)}
         </Menu.Pick>
