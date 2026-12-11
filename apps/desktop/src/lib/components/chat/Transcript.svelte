@@ -8,7 +8,7 @@
   import { estimateRow } from '$lib/chat/estimate';
   import type { LineAction } from '$lib/chat/failure';
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
-  import { liveState, movable } from '$lib/chat/live';
+  import { liveState } from '$lib/chat/live';
   import { modelLabel } from '$lib/chat/models';
   import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
@@ -355,10 +355,7 @@
           {@const work = r.work}
           <WorkLine
             {work}
-            {cwd}
             tokens={session.timeline.output.tokens}
-            {session}
-            movable={work.live ? movable(current) : null}
             onToggle={() => {
               list?.keep(r.key);
               view.open.set(work.id, !work.open);

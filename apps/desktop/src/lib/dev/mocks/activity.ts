@@ -82,7 +82,7 @@ export const activity: MockArea = {
     'bg-refusal': 'sends are refused: Claude Code is finishing background work (backgroundWork, with Stop)',
     act: 'W3-01a: m1 has a background agent and the agent it started (both report progress), a background dev server, a pending wakeup and a finished agent',
     'act-turn':
-      'with act: a new turn runs `cargo test` in the foreground when m1 opens (the activity line; Run in background after 2 s)',
+      'with act: a new turn runs `cargo test` in the foreground when m1 opens (the live line; Run in background on its step, opened, after 2 s)',
     'act-perf': 'm1 has 20 background tasks that report progress every 50 ms (the frame budget)',
     wf: 'W3-01c: m1 runs a workflow with planned phases in the background, has a cron and a wakeup scheduled and a checklist with ids',
     'wf-card': 'with wf: a new turn in m1 asks to run a second workflow (the Workflow card); Ultracode is on',
