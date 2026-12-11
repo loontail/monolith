@@ -974,6 +974,24 @@ export const scenes = {
       }),
     ]),
   ),
+  // The images of a chat (flag `images`): the one the user sent over their message, the screenshot a
+  // tool took under its step; and the same once their thumbnails are no longer kept.
+  ...Object.fromEntries(
+    [
+      ['chat-images', 'demo,images,open:m1'],
+      ['chat-images-light', 'demo,images,theme:light,open:m1'],
+      ['chat-images-gone', 'demo,images,images-gone,open:m1'],
+    ].map(([name, flags]) => [
+      name,
+      mock(flags, async (page) => {
+        await pause(page, 900);
+        await scrollChat(page, 1);
+        await openWork(page);
+        await scrollChat(page, 1);
+        await pause(page, 600);
+      }),
+    ]),
+  ),
   'chat-narrow': mock('ref,bare,open:done,panel:changes', async (page, { resize }) => {
     await resize(900, 560);
     await pause(page, 600);
