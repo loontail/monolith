@@ -5,17 +5,15 @@
 // (`rows-states-light`). Each picture is a crop at the scale of the run (`--scale=2` for the look of a
 // row's edge), named `<scene>-<glow>-<place>.png`. On the side bar the tones of a row's padding are
 // read back from the screen: under the pointer one even step from rest (1.12:1 and more), chosen a
-// step more, pressed (a faint veil under the press's shade) a step down from under the pointer, the
-// words 4.5:1 on each.
-// `rows-press` (`-light` in Fog) presses rows, tabs and glass buttons with the mouse and pulls each
-// toward its sides: held, its press under way and never a layer of its own, gone into itself by the
-// scale its size asks for within its own box, the same however it is pulled, no light on it, back past
-// the cancel distance, and nothing written on its transform (lib/pressLight.ts); on Windows turned by
-// a hair at rest and pressed alike (theme.css). `rows-press-frames` (`-light` in Fog) holds the
-// page's clocks and draws a press frame by frame (a side bar row, a tab, a Git tool, the Commit button;
-// the keys on the Git tool and a tab): its colours in the frame it is pressed in, in by its scale in
-// 70 ms, back in 180 ms and never past its size, its press under way till then and never a layer of
-// its own; with less motion its colours alone. `rows-pick` (`-light` in Fog) clicks a chat of the
+// step more, pressed (the press's shade over the hover's veil) a step down from under the pointer,
+// the words 4.5:1 on each.
+// `rows-press` (`-light` in Fog) presses rows, tabs, glass buttons and a commit's file with the
+// mouse: held, each stands where it stood with no scale, turn, transform or layer of its own and no
+// shadow or edge of its own, its colours a step deeper, and the row after it unchanged.
+// `rows-press-frames` (`-light` in Fog) holds the page's clocks and draws a press frame by frame (a
+// side bar row, a tab, a Git tool, the Commit button, a commit's file; Space on the Git tool): its
+// colours in the frame it is pressed in and steady while held, nothing moving, never a flash back to
+// rest as it is pressed or let go. `rows-pick` (`-light` in Fog) clicks a chat of the
 // side bar and a tab and reads the page's frames: what the click chose is chosen whole at once, what
 // was chosen before goes within about 100 ms, and the two never dip together.
 
@@ -270,202 +268,112 @@ const PLACES = {
 };
 
 /**
- * What a press holds and how it is drawn (lib/pressLight.ts), read in the page: `data-held`,
- * `data-held-off` and `data-press-in`, the scale it is drawn at and the one the press asked for
- * (`--press-depth`), its turn, whether it is a layer of its own, whether a light is on it, its box as
- * drawn and as laid out, its colours (its own and its `::before`'s), and what was written on its
- * transform.
+ * How a control is drawn, read in the page: its colours (its own and its `::before`'s), its
+ * shadows, any scale, turn or transform on it, whether it is a layer of its own, and its box. A
+ * press marks nothing on it (no `data-held`, `data-lit`, `data-press-in`).
  */
-const held = (page, selector, nth) =>
+const look = (page, selector, nth = 0) =>
   page
     .locator(selector)
     .nth(nth)
     .evaluate((el) => {
-      // The light: a stop of one of its radial layers (theme.css `--press-lit`) that is not clear.
-      const layers = (image) => {
-        const found = [];
-        let [depth, from] = [0, 0];
-        for (let i = 0; i < image.length; i++) {
-          if (image[i] === '(') depth++;
-          else if (image[i] === ')') depth--;
-          else if (image[i] === ',' && depth === 0) [found[found.length], from] = [image.slice(from, i).trim(), i + 1];
-        }
-        return [...found, image.slice(from).trim()];
-      };
-      const lit = (style) =>
-        layers(style.backgroundImage)
-          .filter((layer) => layer.startsWith('radial-gradient'))
-          .some((layer) =>
-            [...layer.matchAll(/(rgba?|color)\(([^)]*)\)/gu)].some(([, kind, args]) => {
-              const n = args.match(/-?[\d.]+(?:e-?\d+)?/giu)?.map(Number) ?? [];
-              return (kind === 'rgb' ? 1 : (n[3] ?? 1)) > 0.05;
-            }),
-          );
       const [own, before] = [getComputedStyle(el), getComputedStyle(el, '::before')];
-      const paint = (s) => `${s.backgroundColor} ${s.backgroundImage} ${s.boxShadow}`;
-      // How strong the light under the pointer is on it (`--press-glow`, a tab's on its `::before`):
-      // the alpha of `rgba(r, g, b, a)`, `color(srgb r g b / a)`, none when clear.
-      const alpha = (c) => {
-        const slash = /\/\s*([\d.]+)(%?)\s*\)$/u.exec(c);
-        if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
-        const rgba = /^rgba\([^)]*,\s*([\d.]+)\)$/u.exec(c);
-        return rgba ? Number(rgba[1]) : c === '' || c === 'transparent' ? 0 : 1;
-      };
+      const paint = (s) => `${s.backgroundColor} ${s.backgroundImage}`;
       return {
-        held: el.hasAttribute('data-held'),
-        off: el.hasAttribute('data-held-off'),
-        pressIn: el.hasAttribute('data-press-in'),
-        asked: Number(el.style.getPropertyValue('--press-depth') || 1),
-        scale: own.scale === 'none' ? 1 : Number(own.scale.split(' ')[0]),
-        turn: own.rotate,
-        willChange: own.willChange,
-        written: ['transform', 'scale', 'translate', 'rotate'].map((p) => el.style.getPropertyValue(p)).join(''),
-        lit: lit(own) || lit(before),
-        glow: Math.max(
-          ...[own, before].map((s) => alpha(s.getPropertyValue('--press-glow').trim())),
-        ),
         paint: `${paint(own)} | ${paint(before)}`,
+        shadow: `${own.boxShadow} | ${before.boxShadow}`,
+        moved: [own.scale, own.rotate, own.translate, own.transform].filter((v) => v !== 'none').join(' '),
+        layer: own.willChange !== 'auto',
+        marks: ['data-held', 'data-held-off', 'data-lit', 'data-press-in'].filter((a) => el.hasAttribute(a)),
         box: el.getBoundingClientRect().toJSON(),
-        size: [el.offsetWidth, el.offsetHeight],
       };
+    })
+    .catch((e) => {
+      throw new Error(`${selector} is gone (${String(e?.message ?? e).split('\n')[0]})`);
     });
 
-/** How far a plate is turned on Windows, where it always is (theme.css). */
-const TURN = '0.0001deg';
+/** Whether two boxes are the same, to a hundredth of a px. */
+const sameBox = (a, b) => ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a[side] - b[side]) < 0.01);
 
-/** The scale a press asks for on a plate laid out `size` large: its long side 1.5 px in at each end,
- * never more than four hundredths of it (lib/pressLight.ts `scaleOf`). */
-const scaleFor = ([width, height]) => 1 - Math.min(0.04, 3 / Math.max(1, width, height));
-
-/** Whether `box` stands within `rest`, a hundredth of a px either way. */
-const within = (box, rest) =>
-  box.left >= rest.left - 0.01 &&
-  box.right <= rest.right + 0.01 &&
-  box.top >= rest.top - 0.01 &&
-  box.bottom <= rest.bottom + 0.01;
+/** A Git tab with a commit chosen in it, its files listed (the commit's file rows). */
+const COMMIT = 'open:working,tabs:git=atlas,column:changes';
+async function commitFiles(page) {
+  await page.locator('[data-git-rows] [data-git-row]', { hasText: 'Portability audit and plan' }).click();
+  await page.locator('[data-git-column] [data-git-details] [data-git-files] [data-file-row]').nth(2).waitFor();
+  await page.mouse.move(700, 600);
+  await pause(page, 300);
+}
 
 /**
- * Each control pressed and pulled: its flags, what it is (the `nth` of them, from the end when under
- * 0), and which ways it is pulled from its middle: `x` along its row and `y` across it, 30 px and more
- * past its edges. A tab pulled along its strip is dragged instead: `nudge` presses it 2 px in from
- * each end and pulls it 5 px out, short of a drag (TabStrip's 6 px). A tab, a button of a toolbar,
- * the strip's head, rows 2 px apart (the side bar) and flush (Agents).
+ * Each control pressed: its flags, what it is (the `nth` of them, from the end when under 0), and
+ * what to do first. A row of the side bar and of Agents, a tab, the strip's head, a Git tool, a
+ * latched panel button, a file of a commit (and the one after it, `+1`, which the press must leave as
+ * it is).
  */
 const PRESSES = {
-  'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', 0, 'xy'],
-  'agent-row': ['open:working,tabs:git=atlas+chat,panel:agents', '[data-agent-row]', 1, 'xy'],
-  tab: [TABS, '[role="tab"]:not([data-on])', 1, 'y'],
-  'tab-nudged': [TABS, '[role="tab"]:not([data-on])', 1, 'nudge'],
-  'tab-last': [TABS, '[data-tab-docs] [role="tab"]', -1, 'y'],
-  'tab-head': [TABS, '[data-tab-head]', 0, 'xy'],
-  'git-tool': ['open:working,tabs:git=atlas,column:changes', '[data-git-tool]', 1, 'xy'],
-  'panel-on': ['open:working,tabs:git=atlas+chat,panel:agents', '[data-panel-button][aria-pressed="true"]', 0, 'xy'],
+  'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', 0],
+  'agent-row': ['open:working,tabs:git=atlas+chat,panel:agents', '[data-agent-row]', 1],
+  tab: [TABS, '[role="tab"]:not([data-on])', 1],
+  'tab-head': [TABS, '[data-tab-head]', 0],
+  'git-tool': [COMMIT, '[data-git-tool]', 1],
+  'panel-on': ['open:working,tabs:git=atlas+chat,panel:agents', '[data-panel-button][aria-pressed="true"]', 0],
+  'commit-file': [COMMIT, '[data-git-details] [data-git-files] [data-file-row]', 2, commitFiles],
 };
 
 /**
- * A press held and pulled toward each side within the cancel distance: held, its press under way and
- * never a layer of its own, drawn into itself by the scale its size asks for, within its own box, the
- * same however it is pulled (nothing reaches toward the pointer), no light on it; past the cancel
- * distance it goes back to its size; let go, a moment later it is held no more, at its size; on
- * Windows turned by a hair (`TURN`) at rest and pressed alike; nothing is ever written on its
- * transform. Each held one is captured pulled down
- * (`<scene>-<what>.png`) and along its row (`-side`).
+ * A press held: the control stands where it stood, at its size, with no scale, turn, transform or
+ * layer of its own, no mark of a script on it, and no shadow or edge but the one it has under the
+ * pointer (what a press chooses: the chosen plate it keeps once let go); the row after it is as it
+ * was. Let go, it is as under the pointer again. Each is captured held (`<scene>-<what>.png`).
  */
 const press = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
     await resize(1440, 900);
     const failed = [];
-    const inside = (x, y) => [Math.min(1439, Math.max(1, x)), Math.min(899, Math.max(1, y))];
-    const turn = (await page.evaluate(() => document.documentElement.dataset.os)) === 'windows' ? TURN : 'none';
-    for (const [what, [flags, among, at, ways]] of Object.entries(PRESSES)) {
+    for (const [what, [flags, among, at, before]] of Object.entries(PRESSES)) {
       await open(page, flags, light, GLOWS.orchid);
-      const count = await page.locator(among).count();
-      // The one pressed, by itself: a press chooses a tab or a row as it goes down (press-pick.ts),
-      // and what `among` finds changes then.
-      if (count > 0)
-        await page
-          .locator(among)
-          .nth(at < 0 ? count + at : at)
-          .evaluate((el) => el.setAttribute('data-press-target', ''));
-      const [selector, nth] = ['[data-press-target]', 0];
       try {
-        if (count === 0) throw new Error(`no ${among}`);
-        const rest = await held(page, selector, nth);
-        const b = await page.locator(selector).nth(nth).boundingBox();
-        // Where it is pressed, px in from its left, and where it is pulled from there.
-        const holds =
-          ways === 'nudge'
-            ? [
-                [b.width - 2, [[5, 0]]],
-                [2, [[-5, 0]]],
-              ]
-            : [
-                [
-                  b.width / 2,
-                  [
-                    ...(ways.includes('x')
-                      ? [
-                          [b.width / 2 + 36, 0],
-                          [-b.width / 2 - 36, 0],
-                        ]
-                      : []),
-                    [0, b.height / 2 + 30],
-                    [0, -b.height / 2 - 30],
-                  ],
-                ],
-              ];
-        const scale = scaleFor(rest.size);
-        for (const [from, pulls] of holds) {
-          const [cx, cy] = [b.x + from, b.y + b.height / 2];
-          await page.mouse.move(cx, cy);
-          await page.mouse.down();
-          await pause(page, 300);
-          const down = await held(page, selector, nth);
-          if (!down.held) throw new Error('not held when pressed');
-          if (!down.pressIn) throw new Error('its press not under way when pressed');
-          if (down.lit || down.glow > 0) throw new Error('lit when pressed');
-          if (Math.abs(down.asked - scale) > 0.0002 || Math.abs(down.scale - scale) > 0.0002)
-            throw new Error(`drawn at ${down.scale} (asked ${down.asked}), not ${scale.toFixed(4)} for its size`);
-          if (!within(down.box, rest.box)) throw new Error(`past its own box: ${JSON.stringify(down.box)}`);
-          for (const [dx, dy] of pulls) {
-            const [x, y] = inside(cx + dx, cy + dy);
-            await page.mouse.move(x, y, { steps: 4 });
-            await pause(page, 260);
-            const now = await held(page, selector, nth);
-            const at = `pulled to ${Math.round(x - cx)},${Math.round(y - cy)}`;
-            if (now.off || !now.held) throw new Error(`let go ${at}, within the cancel distance`);
-            if (now.lit) throw new Error(`lit ${at}`);
-            const moved = ['left', 'top', 'right', 'bottom'].filter((side) => Math.abs(now.box[side] - down.box[side]) > 0.05);
-            if (moved.length > 0) throw new Error(`its ${moved.join(', ')} moved ${at}`);
-            const shot = dy > 0 ? `${name}-${what}.png` : dx > 0 ? `${name}-${what}-side.png` : null;
-            if (shot)
-              await page.screenshot({
-                path: out(shot),
-                clip: {
-                  x: Math.max(0, b.x - 48),
-                  y: Math.max(0, b.y - 16),
-                  width: b.width + 96,
-                  height: b.height + 48,
-                },
-              });
-          }
-          // Past the cancel distance it goes back; let go there, nothing is pressed.
-          await page.mouse.move(...inside(cx, cy + b.height / 2 + 90), { steps: 4 });
-          await pause(page, 300);
-          const away = await held(page, selector, nth);
-          if (!away.off) throw new Error('not let go past the cancel distance');
-          if (away.scale !== 1) throw new Error(`still drawn at ${away.scale} past the cancel distance`);
-          await page.mouse.up();
-          await pause(page, 500);
-          const after = await held(page, selector, nth);
-          if (after.held || after.pressIn || after.scale !== 1)
-            throw new Error(`still pressed a moment after it was let go: ${JSON.stringify(after)}`);
-          if ([rest, down, away, after].some((f) => f.written !== ''))
-            throw new Error('a transform was written on it');
-          if ([rest, down, away, after].some((f) => f.willChange !== 'auto')) throw new Error('a layer of its own');
-          if ([rest, down, away, after].some((f) => f.turn !== turn))
-            throw new Error(`turned ${[rest, down, away, after].map((f) => f.turn).join(', ')}, not ${turn}`);
+        if (before) await before(page);
+        await page.locator(among).first().waitFor({ timeout: 10_000 });
+        // The one pressed, and the one after it, by themselves: a press chooses a tab or a row as it
+        // goes down (press-pick.ts), and what `among` finds changes then.
+        const next = await page.locator(among).evaluateAll((els, at) => {
+          const n = at < 0 ? els.length + at : at;
+          if (!els[n]) throw new Error(`${els.length} found, none at ${at}`);
+          els[n].setAttribute('data-press-target', '');
+          els[n + 1]?.setAttribute('data-press-next', '');
+          return els[n + 1] !== undefined;
+        }, at);
+        const selector = '[data-press-target]';
+        const b = await page.locator(selector).boundingBox();
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await pause(page, 300);
+        const hover = await look(page, selector);
+        const after = next ? await look(page, '[data-press-next]') : null;
+        await page.mouse.down();
+        await pause(page, 300);
+        const down = await look(page, selector);
+        await page.screenshot({
+          path: out(`${name}-${what}.png`),
+          clip: { x: Math.max(0, b.x - 48), y: Math.max(0, b.y - 16), width: b.width + 96, height: b.height + 48 },
+        });
+        const afterDown = next ? await look(page, '[data-press-next]') : null;
+        await page.mouse.up();
+        await pause(page, 400);
+        // What a click opens may take the row away (an agent opens in its own view).
+        const up = await look(page, selector).catch(() => null);
+        for (const [when, f] of Object.entries({ hover, down, ...(up ? { up } : {}) })) {
+          if (!sameBox(f.box, hover.box)) throw new Error(`${when}: moved ${JSON.stringify(f.box)}`);
+          if (f.moved !== '') throw new Error(`${when}: scaled or turned (${f.moved})`);
+          if (f.layer) throw new Error(`${when}: a layer of its own`);
+          if (f.marks.length > 0) throw new Error(`${when}: marked ${f.marks.join(', ')}`);
         }
+        if (down.paint === hover.paint) throw new Error('its colours do not answer the press');
+        // Its shadow pressed is the one it has under the pointer, or the chosen plate's the press gave it.
+        if (down.shadow !== hover.shadow && down.shadow !== up?.shadow)
+          throw new Error(`a shadow or edge of its own pressed: ${down.shadow}`);
+        if (after && (afterDown.paint !== after.paint || afterDown.shadow !== after.shadow || !sameBox(afterDown.box, after.box)))
+          throw new Error('the row after it changes as it is pressed');
       } catch (e) {
         failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
       }
@@ -563,22 +471,15 @@ const strip = (page, shots, scale, columns = 5) =>
 
 /**
  * What is pressed frame by frame: its flags, the control, what to do first (the Commit button wants a
- * message), and where the pointer presses it, is dragged and lets go, each a share of its width
- * (`x` past 1 is past its edge) and of its height.
+ * message; a commit's files want the commit), and where the pointer presses it and lets go, each a
+ * share of its width and of its height.
  */
 const FRAMES = {
-  'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', null, [0.3, 0.5], [1.15, 0.9], [0.7, 0.5]],
-  tab: [TABS, '[role="tab"]:not([data-on])', null, [0.4, 0.5], [0.4, 1.7], [0.4, 0.45]],
-  'git-tool': [
-    'open:working,tabs:git=atlas,column:changes',
-    '[data-git-tool]',
-    null,
-    [0.4, 0.45],
-    [1.3, 0.8],
-    [0.6, 0.55],
-  ],
+  'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', null, [0.3, 0.5], [0.7, 0.5]],
+  tab: [TABS, '[role="tab"]:not([data-on])', null, [0.4, 0.5], [0.4, 0.45]],
+  'git-tool': [COMMIT, '[data-git-tool]', null, [0.4, 0.45], [0.6, 0.55]],
   commit: [
-    'open:working,tabs:git=atlas,column:changes',
+    COMMIT,
     '[data-git-pane="tab"] [data-git-commit]',
     async (page) => {
       await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
@@ -593,37 +494,42 @@ const FRAMES = {
         .evaluate((el) => el.addEventListener('click', (e) => e.stopImmediatePropagation(), { capture: true }));
     },
     [0.3, 0.5],
-    [0.95, 1.5],
     [0.6, 0.5],
+  ],
+  'commit-file': [
+    COMMIT,
+    '[data-git-details] [data-git-files] [data-file-row] >> nth=2',
+    commitFiles,
+    [0.4, 0.5],
+    [0.5, 0.5],
   ],
 };
 
-/** The frames of a press, each `[name, ms after the step before]`: under the pointer, pressed, held
- * and dragged past its edge, let go. */
+/** The frames of a press, each `[name, ms after the step before]`: away, under the pointer,
+ * pressed, held, let go. */
 const STEPS = {
+  away: 0,
   hover: 200,
   'down 0': 0,
-  'down 35': 35,
-  'down 70': 35,
-  'down 120': 50,
-  drag: 250,
+  'down 16': 16,
+  'down 50': 34,
+  'down 200': 150,
   'up 0': 0,
-  'up 60': 60,
-  'up 120': 60,
-  'up 180': 60,
-  'up 400': 220,
+  'up 16': 16,
+  'up 50': 34,
+  'up 100': 50,
+  'up 400': 300,
 };
 
 /**
- * Each control pressed with the clocks held: under the pointer, pressed (0, 35, 70 and 120 ms),
- * dragged past its edge, let go (0, 60, 120, 180, 400 ms), as one strip `<scene>-<what>.png` (run
- * with `--scale=2` for the look of its words). Its press's colours come in the frame it is pressed in,
- * and the light under the pointer goes out then, to come back as it is let go; it goes into itself in
- * 70 ms, by the scale its size asks for, never past it, within its own box, the same dragged; let go
- * it is back in 180 ms without going past its size, its press under way till then and never a layer
- * of its own. The keys: Space held on the Git tool goes in and comes back as it is
- * let go, Enter on a tab goes in for the least time (`<scene>-<what>-keys.png`). With less motion the
- * colours alone answer.
+ * Each control pressed with the clocks held: away, under the pointer, pressed (0, 16, 50, 200 ms),
+ * let go (0, 16, 50, 100, 400 ms), as one strip `<scene>-<what>.png` (run with `--scale=2` for the
+ * look of its words). Its press's colours come in the frame it is pressed in and stay as they are
+ * while it is held; nothing of it moves, scales, turns or becomes a layer in any frame, and no frame
+ * from the pointer's coming to the end paints it as it stands with no pointer over it: it never
+ * flashes back to rest. Its shadow pressed is the one under the pointer (or, chosen by the press, the
+ * chosen plate's), and stays so once let go. The keys: Space held on the Git tool answers the same
+ * way (`<scene>-<what>-keys.png`).
  */
 const frames = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
@@ -632,16 +538,8 @@ const frames = (name, light) =>
     const ratio = await page.evaluate(() => window.devicePixelRatio);
     // The control pressed, as it is found before the press: what is chosen by it is found otherwise.
     const selector = '[data-frames-here]';
-    const state = () => held(page, selector, 0);
-    /** What should hold of each step of `facts` (`[name, what is wrong or null]`). */
-    const check = (facts, rules) => {
-      for (const [step, rule] of rules) {
-        const wrong = rule(facts[step], facts);
-        if (wrong) throw new Error(`${step}: ${wrong}`);
-      }
-    };
-    const near = (a, b) => Math.abs(a - b) < 0.0015;
-    for (const [what, [flags, find, before, down, drag, up]] of Object.entries(FRAMES)) {
+    const state = () => look(page, selector);
+    for (const [what, [flags, find, before, down, up]] of Object.entries(FRAMES)) {
       try {
         await open(page, flags, light, GLOWS.orchid, true);
         if (before) await before(page);
@@ -653,7 +551,7 @@ const frames = (name, light) =>
         const clip = { x: b.x - pad * 2, y: b.y - pad, width: b.width + pad * 4, height: b.height + pad * 2 };
         const at = ([sx, sy]) => [b.x + b.width * sx, b.y + b.height * sy];
         await page.mouse.move(b.x + b.width / 2, b.y - 60);
-        await pause(page, 200);
+        await pause(page, 300);
         await freeze(page);
         const shots = [];
         const facts = {};
@@ -661,10 +559,9 @@ const frames = (name, light) =>
           await page.evaluate(() => window.__at());
           if (step === 'hover') await page.mouse.move(...at(down), { steps: 3 });
           if (step === 'down 0') await page.mouse.down();
-          if (step === 'drag') await page.mouse.move(...at(drag), { steps: 4 });
           if (step === 'up 0') {
-            await page.mouse.move(...at(up), { steps: 3 });
-            await page.evaluate(() => window.__step(120));
+            await page.mouse.move(...at(up), { steps: 2 });
+            await page.evaluate(() => window.__step(16));
             await page.evaluate(() => window.__at());
             await page.mouse.up();
           }
@@ -672,131 +569,66 @@ const frames = (name, light) =>
           facts[step] = await state();
           shots.push([step, (await page.screenshot({ clip })).toString('base64')]);
         }
-        await writeFile(out(`${name}-${what}.png`), Buffer.from(await strip(page, shots, ratio), 'base64'));
-        const rest = facts.hover;
-        const s = scaleFor(rest.size);
-        check(facts, [
-          ['hover', (f) => (f.held || f.pressIn ? 'pressed before it is' : null)],
-          // The light under the pointer: there before the press, out the frame it is pressed in, back as it is let go.
-          ['hover', (f) => (!(f.glow > 0) ? 'no light under the pointer' : null)],
-          ['down 0', (f) => (f.glow > 0 ? 'its light stays as it is pressed' : null)],
-          ['down 0', (f) => (!f.held || !f.pressIn ? 'not held, or its press not under way' : null)],
-          // Its colours in the frame it is pressed in: as they stand once it is held.
-          ['down 0', (f, all) => (f.paint !== all['down 120'].paint ? 'its colours come over time' : null)],
-          ['down 0', (f) => (f.paint === rest.paint ? 'its colours do not change pressed' : null)],
-          ['down 35', (f) => (!(f.scale < 1 && f.scale > s) ? `not on its way in: ${f.scale}` : null)],
-          ['down 70', (f) => (!near(f.scale, s) ? `not in by 70 ms: ${f.scale} of ${s.toFixed(4)}` : null)],
-          ['down 120', (f) => (!near(f.scale, s) ? `past its scale: ${f.scale}` : null)],
-          ['drag', (f, all) => (f.held && !f.off && near(f.scale, s) && JSON.stringify(f.box) === JSON.stringify(all['down 120'].box) ? null : 'dragged within the cancel distance, it changes')],
-          ['up 0', (f) => (f.held ? 'held as it is let go' : null)],
-          ['up 60', (f) => (!(f.scale > s && f.scale < 1) ? `not on its way back: ${f.scale}` : null)],
-          ['up 180', (f) => (!near(f.scale, 1) ? `not back in 180 ms: ${f.scale}` : null)],
-          ['up 180', (f) => (!f.pressIn ? 'its press over before it is back' : null)],
-          ['up 400', (f) => (f.pressIn ? 'its press still under way' : null)],
-          ['up 400', (f) => (!(f.glow > 0) ? 'its light under the pointer does not come back' : null)],
-        ]);
+        await writeFile(out(`${name}-${what}.png`), Buffer.from(await strip(page, shots, ratio, 6), 'base64'));
+        const rest = facts.away;
         for (const [step, f] of Object.entries(facts)) {
-          if (!within(f.box, rest.box)) throw new Error(`${step}: past its own box`);
-          if (f.scale < s - 0.0005 || f.scale > 1) throw new Error(`${step}: drawn at ${f.scale}, past ${s.toFixed(4)} or 1`);
-          if (f.held && f.lit) throw new Error(`${step}: lit while it is held`);
-          if (f.written !== '') throw new Error(`${step}: a transform was written on it`);
-          if (f.willChange !== 'auto') throw new Error(`${step}: a layer of its own`);
+          if (!sameBox(f.box, rest.box)) throw new Error(`${step}: moved ${JSON.stringify(f.box)}`);
+          if (f.moved !== '') throw new Error(`${step}: scaled or turned (${f.moved})`);
+          if (f.layer) throw new Error(`${step}: a layer of its own`);
+          if (f.marks.length > 0) throw new Error(`${step}: marked ${f.marks.join(', ')}`);
         }
+        const steps = Object.keys(STEPS);
+        for (const step of steps.slice(steps.indexOf('down 0')))
+          if (facts[step].paint === rest.paint) throw new Error(`${step}: back at rest, a flash`);
+        if (facts['down 0'].paint === facts.hover.paint) throw new Error('its colours do not answer the press');
+        for (const step of ['down 16', 'down 50', 'down 200'])
+          if (facts[step].paint !== facts['down 0'].paint) throw new Error(`${step}: its colours move while it is held`);
+        const pressed = facts['down 0'].shadow;
+        if (pressed !== facts.hover.shadow && pressed !== facts['up 400'].shadow)
+          throw new Error(`a shadow or edge of its own pressed: ${pressed}`);
       } catch (e) {
         failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
       }
       await page.mouse.up();
     }
-    // The keys: Space held on the Git tool; Enter on a tab behind, which it puts on screen.
-    for (const [what, flags, find, key, steps] of [
-      [
-        'git-tool',
-        FRAMES['git-tool'][0],
-        FRAMES['git-tool'][1],
-        'Space',
-        [
-          ['down 0', 0],
-          ['down 70', 70],
-          ['down 300', 230],
-          ['up 0', 0],
-          ['up 180', 180],
-          ['up 400', 220],
-        ],
-      ],
-      [
-        'tab',
-        TABS,
-        '[role="tab"]:not([data-on])',
-        'Enter',
-        [
-          ['down 0', 0],
-          ['down 70', 70],
-          ['up 180', 180],
-          ['up 400', 220],
-        ],
-      ],
-    ])
-      try {
-        await open(page, flags, light, GLOWS.orchid, true);
-        const control = page.locator(find).first();
-        await control.evaluate((el) => el.setAttribute('data-frames-here', ''));
-        const b = await control.boundingBox();
-        const clip = { x: b.x - 32, y: b.y - 16, width: b.width + 64, height: b.height + 32 };
-        await control.focus();
-        await page.evaluate(() => document.documentElement.setAttribute('data-keys', ''));
-        await page.mouse.move(b.x + b.width / 2, b.y + 220);
-        await freeze(page);
-        const shots = [];
-        const facts = {};
-        for (const [step, ms] of steps) {
-          await page.evaluate(() => window.__at());
-          if (step === 'down 0') await (key === 'Space' ? page.keyboard.down(key) : page.keyboard.press(key));
-          if (step === 'up 0') await page.keyboard.up(key);
-          await page.evaluate((n) => window.__step(n), ms);
-          facts[step] = await state();
-          shots.push([step, (await page.screenshot({ clip })).toString('base64')]);
-        }
-        await writeFile(out(`${name}-${what}-keys.png`), Buffer.from(await strip(page, shots, ratio), 'base64'));
-        const s = scaleFor(facts['down 0'].size);
-        check(facts, [
-          ['down 0', (f) => (!f.held || !f.pressIn ? `${key} does not press it` : null)],
-          ['down 70', (f) => (!near(f.scale, s) ? `not in by 70 ms: ${f.scale}` : null)],
-          ...(key === 'Space'
-            ? [
-                ['down 300', (f) => (!f.held || !near(f.scale, s) ? 'not held while Space is' : null)],
-                ['up 0', (f) => (f.held ? 'held as Space is let go' : null)],
-              ]
-            : []),
-          ['up 180', (f) => (f.held || !near(f.scale, 1) ? `not back: ${f.scale}` : null)],
-          ['up 400', (f) => (f.pressIn ? 'its press still under way' : null)],
-        ]);
-      } catch (e) {
-        failed.push(`keys, ${what}: ${String(e?.message ?? e).split('\n')[0]}`);
-      } finally {
-        await page.keyboard.up('Space');
-      }
-    // Less motion: its colours, nothing goes in.
+    // The keys: Space held on the Git tool.
     try {
-      const [flags, find] = FRAMES['side-row'];
-      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const [flags, find] = FRAMES['git-tool'];
       await open(page, flags, light, GLOWS.orchid, true);
-      await page.locator(find).first().evaluate((el) => el.setAttribute('data-frames-here', ''));
-      const b = await page.locator(find).first().boundingBox();
-      await page.mouse.move(b.x + 40, b.y + b.height / 2);
-      await pause(page, 150);
-      const rest = await state();
-      await page.mouse.down();
-      await pause(page, 150);
-      const down = await state();
-      await page.mouse.up();
-      await pause(page, 60);
-      if (!down.held || down.pressIn || down.scale !== 1 || down.asked !== 1)
-        throw new Error(`with less motion it goes in: ${JSON.stringify(down)}`);
-      if (down.paint === rest.paint) throw new Error('with less motion its colours do not answer');
+      const control = page.locator(find).first();
+      await control.evaluate((el) => el.setAttribute('data-frames-here', ''));
+      const b = await control.boundingBox();
+      const clip = { x: b.x - 32, y: b.y - 16, width: b.width + 64, height: b.height + 32 };
+      await control.focus();
+      await page.evaluate(() => document.documentElement.setAttribute('data-keys', ''));
+      await page.mouse.move(b.x + b.width / 2, b.y + 220);
+      await freeze(page);
+      const shots = [];
+      const facts = {};
+      for (const [step, ms] of [
+        ['rest', 0],
+        ['down 0', 0],
+        ['down 200', 200],
+        ['up 0', 0],
+        ['up 400', 400],
+      ]) {
+        await page.evaluate(() => window.__at());
+        if (step === 'down 0') await page.keyboard.down('Space');
+        if (step === 'up 0') await page.keyboard.up('Space');
+        await page.evaluate((n) => window.__step(n), ms);
+        facts[step] = await state();
+        shots.push([step, (await page.screenshot({ clip })).toString('base64')]);
+      }
+      await writeFile(out(`${name}-git-tool-keys.png`), Buffer.from(await strip(page, shots, ratio), 'base64'));
+      if (facts['down 0'].paint === facts.rest.paint) throw new Error('Space does not press it');
+      if (facts['down 200'].paint !== facts['down 0'].paint) throw new Error('its colours move while Space is held');
+      for (const [step, f] of Object.entries(facts))
+        if (!sameBox(f.box, facts.rest.box) || f.moved !== '') throw new Error(`${step}: moved or scaled`);
     } catch (e) {
-      failed.push(`less motion: ${String(e?.message ?? e).split('\n')[0]}`);
+      failed.push(`keys, git-tool: ${String(e?.message ?? e).split('\n')[0]}`);
+    } finally {
+      await page.keyboard.up('Space');
     }
-    await page.emulateMedia({ reducedMotion: null });
     await page.mouse.up();
     if (failed.length > 0) throw new Error(failed.join('\n'));
   });
