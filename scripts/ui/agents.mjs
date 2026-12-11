@@ -29,11 +29,16 @@ const LIST = {
     h: 30,
   },
   // A panel's rows reach 8 px from its edges and keep 8 of their own: their marks on the panel's
-  // line, 16 px in, their words 10 past the mark.
+  // line, 16 px in, their words 10 past the mark. One of two lines keeps the scale's 8 too: its
+  // words' 20 and 18 stand in the middle of its 56, 9 over them and 9 under.
   "an agent of two lines": {
     at: `${PANEL} [data-agent-row="ref_trace"]`,
     h: 56,
     pad: "8px",
+  },
+  "the words of an agent of two lines": {
+    at: `${PANEL} [data-agent-row="ref_trace"] [data-item-text]`,
+    h: 38,
   },
   // Its mark on the words of the agent that started it.
   "an agent it started": {
