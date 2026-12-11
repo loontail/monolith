@@ -43,7 +43,9 @@
       ontoggle={() => (opened = opened === host.id ? null : host.id)}
     />
   {/each}
+  <!-- Its plus in the logos' column, its words where the hosts' start. -->
   <AddRow
+    class="[&>:first-child]:w-control-sm"
     label={t('gitProfiles.connectHost')}
     disabled={gitProfiles.gitMissing}
     data-setting-row="git-connect-host"

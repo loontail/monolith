@@ -272,6 +272,36 @@ export const scenes = {
       return off === 0 || `its words ${off} px off the labels'`;
     });
   }),
+  // The words of the integrations, of Connect an integration and of Sign commits start on one
+  // column, past their logo, plus and key, which stand on one column too.
+  "sgp-columns": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await expectThat(p, "the rows' words and marks on one column each", () => {
+      const rows = [
+        ...document.querySelectorAll("[data-host-row]"),
+        document.querySelector('[data-setting-row="git-connect-host"]'),
+        document.querySelector('[data-setting-row="git-profile-signing"]'),
+      ];
+      if (rows.some((r) => !r)) return "a row is missing";
+      const at = (el) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return Math.round(range.getBoundingClientRect().x);
+        }
+        return null;
+      };
+      const mid = (el) => {
+        const box = el.querySelector("svg").parentElement.getBoundingClientRect();
+        return Math.round(box.x + box.width / 2);
+      };
+      const words = new Set(rows.map(at));
+      const marks = new Set(rows.map(mid));
+      return (words.size === 1 && marks.size === 1) || `words at ${[...words]}, marks at ${[...marks]}`;
+    });
+  }),
   "sgp-open-ssh-free": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Work");
