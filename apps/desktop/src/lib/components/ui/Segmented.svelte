@@ -76,7 +76,7 @@
             icons
               ? 'hit-area w-6 justify-center rounded-sm'
               : small
-                ? 'hit-area rounded-full px-2 text-caption leading-line first:pl-2.5 last:pr-2.5'
+                ? 'hit-area rounded-full px-2.5 text-caption leading-line'
                 : cn('px-2.5 text-label leading-name', inRow ? 'hit-area rounded-xs' : 'rounded-sm'),
           )}
         >
