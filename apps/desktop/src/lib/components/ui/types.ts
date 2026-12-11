@@ -837,6 +837,7 @@ export interface DividerProps extends Root {
 }
 
 export interface BrandMarkProps {
+  /** Its height, px: the slab's, top to foot; its width follows. */
   size?: number;
   class?: string;
 }
