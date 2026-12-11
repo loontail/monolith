@@ -100,9 +100,7 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     'src/StepDots.svelte',
     'src/StickyFoot.svelte',
   ],
-  'Kit/Data & identity': [
-    'src/MediaViewer.svelte',
-  ],
+  'Kit/Data & identity': [],
   'App/Shell': [
     '$lib/components/QuitDialog.svelte',
     '$lib/components/QuitReason.svelte',
