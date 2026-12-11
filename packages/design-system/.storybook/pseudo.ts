@@ -1,7 +1,9 @@
-// States a story shows without a pointer or keys on it: hover, pressed (active), the keys' focus.
-// Each rule of the page's stylesheets that names `:hover`, `:active` or `:focus-visible` gets a twin
-// that names a class in its place (`.pseudo-hover`, `.pseudo-active`, `.pseudo-focus-visible`), and
-// a story's `pseudo` parameter puts the class on the elements it names:
+// States a story shows without a pointer or keys on it: hover, pressed (active), the focus (a field
+// draws it whoever put it there), what holds the focus (focus-within), the keys' focus.
+// Each rule of the page's stylesheets that names `:hover`, `:active`, `:focus`, `:focus-within` or
+// `:focus-visible` gets a twin that names a class in its place (`.pseudo-hover`, `.pseudo-active`,
+// `.pseudo-focus`, `.pseudo-focus-within`, `.pseudo-focus-visible`), and a story's `pseudo`
+// parameter puts the class on the elements it names:
 //
 //   parameters: { pseudo: { hover: '[data-slot="button"]', active: ['#save'], 'focus-visible': 'button' } }
 //
@@ -19,19 +21,23 @@
 export const PSEUDO_STATES = {
   hover: 'pseudo-hover',
   active: 'pseudo-active',
+  focus: 'pseudo-focus',
+  'focus-within': 'pseudo-focus-within',
   'focus-visible': 'pseudo-focus-visible',
 } as const;
 export type PseudoState = keyof typeof PSEUDO_STATES;
 /** What a story asks for: per state, the selectors (inside the story) of what is in it. */
 export type PseudoParameter = Partial<Record<PseudoState, string | readonly string[]>>;
 
-const STATE = /:(?:focus-visible|hover|active)(?![\w-])/;
-const UNDER_NOT = /:not\([^()]*:(?:focus-visible|hover|active)/;
+const STATE = /:(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
+const UNDER_NOT = /:not\([^()]*:(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
 
 /** The selector text of a rule, its states as the classes. */
 function twinText(text: string): string {
   return text
     .replace(/:focus-visible(?![\w-])/g, `.${PSEUDO_STATES['focus-visible']}`)
+    .replace(/:focus-within(?![\w-])/g, `.${PSEUDO_STATES['focus-within']}`)
+    .replace(/:focus(?![\w-])/g, `.${PSEUDO_STATES.focus}`)
     .replace(/:hover(?![\w-])/g, `.${PSEUDO_STATES.hover}`)
     .replace(/:active(?![\w-])/g, `.${PSEUDO_STATES.active}`);
 }
