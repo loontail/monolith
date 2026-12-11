@@ -50,8 +50,10 @@
   </span>
   <!-- The action's label stands 18 px beside the words while they keep 10em, else under them in line
        with theirs (a ghost hung by its padding); words break between themselves, a word only where it
-       is longer than the line. -->
-  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4.5">
+       is longer than the line. The ghost gives back 4 px of its own padding over and under its label,
+       so a label under the words stands as far from the card's foot as the words from its top; the
+       gap over it gives them back between the two. -->
+  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4.5 gap-y-1">
     <span
       class="line-clamp-4 min-w-[min(100%,10em)] flex-[1_1_0] wrap-break-word select-text"
       use:fullText
@@ -60,7 +62,7 @@
       {@render children()}
     </span>
     {#if action}
-      <Button variant="ghost" size="sm" busy={action.busy} class="-ml-2.5" onclick={action.onclick}>
+      <Button variant="ghost" size="sm" busy={action.busy} class="-my-1 -ml-2.5" onclick={action.onclick}>
         {action.label}
       </Button>
     {/if}

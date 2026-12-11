@@ -1029,11 +1029,36 @@ export const scenes = {
     await renameChat(page);
     await pause(page, 300);
   }),
-  // Archive at once: New chat of the project, the notice with Undo.
-  'chat-archive': mock('demo,open:m2', async (page) => {
+  // Archive at once: New chat of the project, the notice with Undo under its words, its label as far
+  // from the card's foot as the words' letters from its top (the ghost gives back its padding).
+  'chat-archive': checked('chat-archive', 'demo,open:m2', async (page) => {
     await pause(page, 600);
     await chatMenuItem(page, /^Archive/);
     await pause(page, 900);
+    const { over, under } = await page.locator('[data-overlay="notice"]').evaluate((card) => {
+      const letters = (el) => {
+        const range = document.createRange();
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let top = Infinity;
+        let bottom = -Infinity;
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          if (!node.nodeValue.trim()) continue;
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            top = Math.min(top, r.top);
+            bottom = Math.max(bottom, r.bottom);
+          }
+        }
+        return { top, bottom };
+      };
+      const box = card.getBoundingClientRect();
+      const undo = [...card.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Undo');
+      return {
+        over: letters(card.querySelector('[data-notice-text]')).top - box.top,
+        under: box.bottom - letters(undo).bottom,
+      };
+    });
+    if (Math.abs(over - under) > 1) throw new Error(`Undo stands ${under} px over the foot, the words ${over} under the top`);
   }),
   // While a turn runs it asks first and lists what stops.
   'chat-archive-ask': mock('demo,queued,open:m1', async (page) => {
