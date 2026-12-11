@@ -1,16 +1,15 @@
 /*
- * Monolith's look: imports only. The tokens of both
- * themes, the utilities and base rules, the scroll bars, the text rendered from Markdown, and the
- * leftovers of editors and terminals.
+ * Monolith's look: imports only. The design system's stylesheets (@monolith/design-system: the
+ * tokens of both themes, the utilities and base rules, the scroll bars, the text rendered from
+ * Markdown) and the leftovers of editors and terminals.
  */
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '../../../packages/design-system/src/styles/tokens.css';
-@import '../../../packages/design-system/src/styles/theme.css';
-@import '../../../packages/design-system/src/styles/scrollbars.css';
-@import '../../../packages/design-system/src/styles/prose.css';
+@import '@monolith/design-system/styles.css';
 @import './styles/editor.css';
 
+/* The app's own sources, wherever the stylesheet is built from (Storybook builds it too). */
+@source '.';
 /* Tests name classes that must not exist. */
 @source not './**/*.test.ts';

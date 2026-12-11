@@ -5,9 +5,10 @@ packages:
   # The viewer frames' pages: their own Vite build, served by the app's own handler.
   - 'apps/desktop/src-viewers'
 
-# Only these packages may run install scripts.
-onlyBuiltDependencies:
-  - esbuild
+# Only these packages may run install scripts (pnpm 11 and later read `allowBuilds`; esbuild comes
+# with Storybook's builder).
+allowBuilds:
+  esbuild: true
 
 # pdfjs-dist's optional Node canvas (a native module) is never used: the viewers run in the
 # webview only.
