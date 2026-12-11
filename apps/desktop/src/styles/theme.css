@@ -2625,8 +2625,8 @@
   inherits: false;
   initial-value: transparent;
 }
-/* A plate's sheen (`glass-plate`, tokens.css `--plate-sheen`): gone while it is pressed, latched on
-   or off, fading out and back as its veils do. */
+/* A plate's sheen (`glass-plate`, tokens.css `--plate-sheen`): kept pressed, gone latched on or off,
+   fading out and back as its veils do. */
 @property --sheen {
   syntax: '<color>';
   inherits: false;
