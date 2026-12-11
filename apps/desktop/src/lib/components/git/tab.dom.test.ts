@@ -391,7 +391,9 @@ describe('the commit block', () => {
     expect(short.classList.contains('sticky')).toBe(true);
     await cleanup();
     const cramped = await measured(250, 420);
-    expect(cramped.classList.contains('static')).toBe(true);
+    // In the flow, on no ground of its own: it scrolls with the lists, clear as they are.
+    expect(cramped.classList.contains('sticky')).toBe(false);
+    expect(cramped.classList.contains('surface-own')).toBe(false);
   });
 });
 

@@ -1677,6 +1677,11 @@ export interface PageBodyProps extends Omit<PanelBodyProps, 'sections'> {
 }
 
 export interface StickyFootProps extends Plain {
+  /**
+   * Its pane is too short to keep it: it stands in the flow and scrolls with the rest, on no ground of
+   * its own (under glass the pane's frost painted there would stand out of place, a band).
+   */
+  flow?: boolean;
   children: Snippet;
 }
 
