@@ -426,7 +426,7 @@ export const scenes = {
         group: lastPinned ? gap(lastPinned, chats) : null,
         settings: Math.round(pane.y + pane.height - (settings.y + settings.height)),
       },
-      { band: 8, list: 14, group: 12, settings: 8 },
+      { band: 8, list: 12, group: 12, settings: 8 },
     );
     // The switcher at the pane's head, 8 px in from its top and sides as the rows under it are; its
     // square in its 14 round corner, 6 in from its side as from its top and foot, 4 px before the
