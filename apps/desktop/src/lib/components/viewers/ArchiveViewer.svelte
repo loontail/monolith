@@ -913,6 +913,8 @@
   </span>
 {/snippet}
 
+<!-- A row's chevron stands under the filter's glyph in the head (12 px into the field, the field
+     and the rows 6 into the pane), as the Files panel's under its field's. -->
 {#snippet rowView(row: ArchiveRow, at: number)}
   {@const entry = row.node.entry}
   {@const link = entry && entry.link !== null && entry.link !== undefined}
@@ -921,7 +923,7 @@
     <TreeRow
       id={domId(row)}
       class="absolute inset-x-0"
-      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      style="top: {at * ROW}px; padding-left: {12 + 15 * row.depth}px"
       depth={row.depth}
       kind={entry ? 'file' : 'folder'}
       name={nameValue}
@@ -942,7 +944,7 @@
     <TreeRow
       id={domId(row)}
       class="absolute inset-x-0"
-      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      style="top: {at * ROW}px; padding-left: {12 + 15 * row.depth}px"
       depth={row.depth}
       kind={entry ? 'file' : 'folder'}
       open={row.open}
