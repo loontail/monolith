@@ -203,7 +203,7 @@
         <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
           <Bar inset="panel" title={t('viewer.bar.contents')} />
           <nav
-            class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
+            class="min-h-0 flex-1 overflow-auto px-2 pt-1.5 pb-float-room"
             aria-label={t('viewer.bar.contents')}
             data-document-contents
           >

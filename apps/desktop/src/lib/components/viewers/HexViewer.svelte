@@ -258,9 +258,10 @@
             : t('preview.hex.offset', { offset: hex(selected, width) })}
         />
         {#if selected === null}
-          <p class="px-4 text-label text-faint">{t('preview.hex.pick')}</p>
+          <!-- 12 px under the head's line, 16 in, as its title stands in the head. -->
+          <p class="px-4 pt-3 text-label text-faint">{t('preview.hex.pick')}</p>
         {:else}
-          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 font-mono text-code">
+          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 pt-3 font-mono text-code">
             {#each readings as r (r.label)}
               <dt class="text-faint">{r.label}</dt>
               <dd class="wrap-anywhere text-fg select-text">{r.value}</dd>
