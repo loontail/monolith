@@ -2411,12 +2411,14 @@
     }
   }
 }
-/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) are a
-   plate nearly solid over the frost they are (with `frost`): the card at 96 or 97 %, the little that
-   shows through blurred (`--pop`, `--pop-filter`), a soft light from its top to its foot
-   (`--pop-paint`), its rim and a shadow deeper than a plate's (`--pop-rim`, `--pop-drop`). Through
-   the hole in a live page it is the card, as the frost is; under more contrast or reduced
-   transparency it is the frost, which is the card there and blurs nothing. */
+/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) are frost
+   one sees through (with `frost`): about half of what is under it shows, blurred to its colour and
+   light and folded darker in Dusk (`--pop`, `--pop-filter`), the frame's grain between two layers of
+   the card's tone (`--pop-paint`), its rim and the shadow of what floats (`--pop-rim`, `--pop-drop`).
+   What is set into it is frosted too: a menu's card a plate of the light ringed by the rim, a group
+   of segments a well, a meter's track in the card a well of its own. Through the hole in a live page
+   it is the card, as the frost is; under more contrast or reduced transparency it is the frost,
+   which is the card there and blurs nothing. */
 @utility frost-pop {
   :root[data-glass] &.frost {
     box-shadow: var(--pop-rim), var(--pop-drop);
@@ -2425,6 +2427,16 @@
     background-color: var(--pop);
     background-image: var(--pop-paint);
     backdrop-filter: var(--pop-filter);
+  }
+  :root[data-glass] &.frost [data-menu-card] {
+    background-color: var(--pop-inner);
+    box-shadow: inset 0 0 0 1px var(--rim);
+  }
+  :root[data-glass] &.frost [data-menu-card] [role='meter'] {
+    background-color: var(--pop-track);
+  }
+  :root[data-glass] &.frost [data-menu-segments]:not([data-disabled]) {
+    background-color: var(--pop-well);
   }
   :root[data-glass] &.frost[data-over-page] {
     box-shadow: var(--pop-rim);

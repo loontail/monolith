@@ -30,6 +30,7 @@
         {...props}
         {...rest}
         {...{ 'aria-description': label }}
+        data-menu-card
         class="{LOOK} focus-inset [&[data-highlighted]:is(:hover,:focus-visible)]:veil-hover forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]"
       >
         {@render body()}
@@ -38,7 +39,7 @@
   </DropdownMenu.Item>
 {:else}
   <!-- As Menu.Loading: read out as a row that cannot be chosen, never focused. -->
-  <div {...rest} role="menuitem" aria-disabled="true" data-disabled class={LOOK}>
+  <div {...rest} role="menuitem" aria-disabled="true" data-disabled data-menu-card class={LOOK}>
     {@render body()}
   </div>
 {/if}

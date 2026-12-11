@@ -78,6 +78,15 @@ describe('the account menu of a chat', () => {
       'true',
     ]);
     expect(text($('[data-account-limits-foot]'))).toBe('Used of each limit · updated 4 min ago');
+    // A menu's card, which glass frosts as a plate of its own (theme.css `frost-pop`); on it what is
+    // said quietly is in the secondary tone, never the faintest, which the frost would not hold.
+    expect(card.hasAttribute('data-menu-card')).toBe(true);
+    expect($('[data-overlay="menu"]').classList.contains('frost-pop')).toBe(true);
+    for (const quiet of [resets[1], $('[data-account-limits-foot]')]) {
+      expect(quiet?.classList.contains('text-muted')).toBe(true);
+      expect(quiet?.classList.contains('text-faint')).toBe(false);
+    }
+    expect(card.querySelector('.text-faint')).toBeNull();
     // No other account's figures, and it is no row again; another's word names its window.
     expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);
     expect(row('Claude Personal').querySelector('[data-account-word="low"]')?.textContent?.trim()).toBe(

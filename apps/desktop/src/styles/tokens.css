@@ -297,14 +297,23 @@
   --frost-cover: 70%;
   --frost-filter: blur(28px) saturate(1.7) contrast(0.75) brightness(0.56);
   --frost-specular: rgb(255 255 255 / 6%);
-  /* A menu's and a popover's plate (theme.css `frost-pop`): nearly solid, the card at 96 %, the
-     little that shows through it blurred, so nothing sharp under it ghosts through; lit from its top
-     down to a shade at its foot; a hair of light inside its rim; a shadow deeper than a plate's. */
-  --pop-cover: 96%;
-  --pop-filter: blur(16px) saturate(1.2);
-  --pop-paint: linear-gradient(180deg, rgb(255 255 255 / 6%), transparent 60%, rgb(0 0 0 / 10%));
+  /* A menu's and a popover's plate (theme.css `frost-pop`): frost one sees through. The card's tone
+     under the frame's grain and again over it (`--pop-cover`, `--pop-veil`) lets about half of what
+     is under it through, blurred so hard that only its colour and its light are left (the frame's
+     glow, a lane of the graph), folded to 80 % and no channel of it over 31 %: lit by 0.8 / 0.31
+     into the filter's clamp at 1, then brought down by 0.31. The frame's glow stands under that cap
+     and passes as it is; paper or a bright picture is held at it, so the words on the plate keep
+     7:1 and its quiet words 4.5:1 over anything, on its card too (palette.test.ts "under a popup").
+     Its rim a line of light inside, lit along its top, and a dark hair of shadow round it (a shadow
+     soft by a pixel, not a ring outside its box). Inside it, a plate of its own (a menu's card) a
+     veil of the light, a well (segments) and a meter's track veils of the sheet's tone. */
+  --pop-cover: 20%;
+  --pop-veil: 35%;
+  --pop-filter: blur(32px) saturate(1.8) brightness(2.581) brightness(0.31);
+  --pop-rim: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim), 0 0 1px 1px var(--rim-drop);
   --pop-inner: rgb(255 255 255 / 6%);
-  --pop-drop: 0 28px 56px -16px var(--drop-far), 0 8px 18px -8px var(--rim-drop), 0 1px 2px var(--rim-drop);
+  --pop-well: color-mix(in srgb, var(--ground) 50%, transparent);
+  --pop-track: color-mix(in srgb, var(--ground) 60%, transparent);
   /* A pane's head over what scrolled under it: less blurred than a floating plate, so what passes
      under it shows, and folded a little darker, so its words keep 7:1 over a picture passing under. */
   --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
@@ -542,14 +551,19 @@
   --frost-cover: 80%;
   --frost-filter: blur(28px) saturate(1.6);
   --frost-specular: rgb(255 255 255 / 50%);
-  /* A menu's plate: the card at 97 %, from a third of the way down shaded toward the paper's warm
-     grey at its foot; its shadow warm. */
-  --pop-cover: 97%;
-  --pop-filter: blur(16px) saturate(1.2);
-  --pop-paint: linear-gradient(180deg, transparent 30%, rgb(240 235 230 / 70%));
-  --pop-inner: rgb(255 255 255 / 70%);
-  --pop-drop:
-    0 24px 48px -16px rgb(60 40 20 / 24%), 0 6px 14px -6px var(--rim-drop), 0 1px 2px var(--rim-drop);
+  /* A menu's plate: as much seen through as in Dusk, not folded (it would grey the light under it),
+     but no channel of what shows under 72 %: turned over, held under 28 % as Dusk's cap is, turned
+     back. The light content of Fog passes as it is; a lane or a dark picture is lifted to a pastel
+     of itself, so its words keep 7:1 and the quieter ones, the faintest too, 4.5:1 over anything,
+     the amber of what is reached among them. Its rim inside, lit along its top by white; its plate
+     inside white, its well and its track veils of the frame's tone. */
+  --pop-cover: 20%;
+  --pop-veil: 35%;
+  --pop-filter: blur(32px) saturate(1.8) invert(1) brightness(3.571) brightness(0.28) invert(1);
+  --pop-rim: inset 0 0 0 1px var(--rim), inset 0 2px 0 var(--rim-light);
+  --pop-inner: rgb(255 255 255 / 55%);
+  --pop-well: color-mix(in srgb, var(--frame) 50%, transparent);
+  --pop-track: color-mix(in srgb, var(--frame) 80%, transparent);
   --frost-head-filter: blur(12px) saturate(1.4);
   --scrim-glass: rgb(40 30 20 / 14%);
   /* The frame's drawing: the light a pastel of the project's hue, without one the stone's. */
@@ -705,10 +719,17 @@
   /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
      (`--frost-plate`). */
   --frost: color-mix(in srgb, var(--card) var(--frost-cover), transparent);
-  /* What a menu and a popover are drawn of (theme.css `frost-pop`; its light and its shadow by
-     theme, `--pop-paint`, `--pop-drop`): its plate, and its rim with a hair of light inside it. */
+  /* What a menu and a popover are drawn of (theme.css `frost-pop`; its shares, its filter and its
+     rim by theme): its plate, the frame's grain over it, a veil of the card over that; the shadow
+     of what floats. */
   --pop: color-mix(in srgb, var(--card) var(--pop-cover), transparent);
-  --pop-rim: var(--rim-plate), inset 0 0 0 2px var(--pop-inner);
+  --pop-paint:
+    linear-gradient(
+      color-mix(in srgb, var(--card) var(--pop-veil), transparent),
+      color-mix(in srgb, var(--card) var(--pop-veil), transparent)
+    ),
+    var(--frame-grain);
+  --pop-drop: var(--depth-pop);
   /* A notice that stands on the sheet's tone: its frost of that tone. */
   --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
   --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
