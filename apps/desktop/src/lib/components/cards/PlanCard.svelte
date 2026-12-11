@@ -29,7 +29,17 @@
   import KeyedButton from './KeyedButton.svelte';
   import ReasonInput from './ReasonInput.svelte';
 
-  let { entry, gate, context, before, after }: CardProps = $props();
+  let {
+    entry,
+    gate,
+    context,
+    before,
+    after,
+    excerpt = true,
+  }: CardProps & {
+    /** Its first lines and Open the plan; not under the plan's own document, which shows it whole. */
+    excerpt?: boolean;
+  } = $props();
   const t = i18n.t;
 
   let request = $derived(entry.request);
@@ -132,35 +142,35 @@
   role="group"
   tabindex={-1}
   class="min-h-0"
-  aria-describedby={id}
+  aria-describedby={excerpt ? id : undefined}
   sub={lines.length > 0 ? lineRows : undefined}
   data-decision="plan"
   data-measure="decision"
 >
-  <div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
-    <div
-      class="relative max-h-excerpt overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
-      inert
-    >
-      <Markdown text={plan} />
+  {#if excerpt}<div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
       <div
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
-      ></div>
-    </div>
-    <div class="flex min-h-control-sm items-center gap-icon text-muted group-hover/plan:text-fg">
-      <ClipboardList size={16} class="shrink-0" />
-      <span>{t('card.plan.open')}</span>
-      <ChevronRight size={14} class="shrink-0" />
-    </div>
-    <!-- The whole of it opens the plan; its ring is inside it, where the card's body cannot cut it. -->
-    <Pressable
-      inset
-      class="absolute inset-0 rounded-md"
-      aria-label={t('card.plan.open')}
-      onclick={openPlan}
-      data-plan-open
-    ></Pressable>
-  </div>
+        class="relative max-h-excerpt overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
+        inert
+      >
+        <Markdown text={plan} />
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
+        ></div>
+      </div>
+      <div class="flex min-h-control-sm items-center gap-icon text-muted group-hover/plan:text-fg">
+        <ClipboardList size={16} class="shrink-0" />
+        <span>{t('card.plan.open')}</span>
+        <ChevronRight size={14} class="shrink-0" />
+      </div>
+      <!-- The whole of it opens the plan; its ring is inside it, where the card's body cannot cut it. -->
+      <Pressable
+        inset
+        class="absolute inset-0 rounded-md"
+        aria-label={t('card.plan.open')}
+        onclick={openPlan}
+        data-plan-open
+      ></Pressable>
+    </div>{/if}
 
   {#snippet actions()}
     <KeyedButton

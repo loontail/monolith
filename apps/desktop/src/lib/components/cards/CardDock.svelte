@@ -30,9 +30,11 @@
     entry: CardEntry;
     /** Its tab is the one on screen. */
     visible: boolean;
+    /** It stands under the plan's own document: a plan's card leaves out its first lines. */
+    underPlan?: boolean;
   }
 
-  let { session, entry, visible }: Props = $props();
+  let { session, entry, visible, underPlan = false }: Props = $props();
   const t = i18n.t;
 
   // It settles once it is on screen: when another card comes, when its tab shows again and when the
@@ -184,7 +186,15 @@
     {:else if kind === 'question'}
       <QuestionCard bind:this={card} {entry} {gate} context={project} before={pager} after={timeLeft} />
     {:else if kind === 'plan'}
-      <PlanCard bind:this={card} {entry} {gate} context={project} before={pager} after={timeLeft} />
+      <PlanCard
+        bind:this={card}
+        {entry}
+        {gate}
+        context={project}
+        before={pager}
+        after={timeLeft}
+        excerpt={!underPlan}
+      />
     {:else if kind === 'elicitation'}
       <ElicitationCard bind:this={card} {entry} {gate} context={project} before={pager} after={timeLeft} />
     {:else}

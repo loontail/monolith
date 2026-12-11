@@ -195,10 +195,16 @@ export const scenes = {
     await page.locator('[data-card-reason]').fill('Check the Stop hook too');
     await pause(page);
   }),
+  // The plan as a page, its card under it to answer: the card does not show the plan's first lines
+  // and Open the plan again.
   'plan-document': mock('ref,chat-plan,open:decide', async (page) => {
     await settled(page);
     await page.locator('[data-plan-open]').click();
     await pause(page, 700);
+    const card = page.locator('[data-doc="plan"] [data-decision="plan"]');
+    await card.waitFor();
+    const again = await card.locator('[data-plan-excerpt], [data-plan-open]').count();
+    if (again > 0) throw new Error('the card under the plan shows its first lines again');
   }),
   'plan-document-light': mock('ref,chat-plan,open:decide,theme:light', async (page) => {
     await settled(page);
