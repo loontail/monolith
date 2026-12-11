@@ -52,6 +52,8 @@
   }: MediaViewerProps = $props();
 
   const t = i18n.t;
+  /** Over one area of the app (an island), not the window. */
+  let area = $derived(scope === 'area');
   /** Px a press may move and still be a click. */
   const CLICK_SLOP = 4;
   setModal();
@@ -399,8 +401,10 @@
           >
             <Dialog.Title class="sr-only">{label}</Dialog.Title>
             <!-- What floats over the picture is the floating plate of tools: 34 high, 10 round, its
-                 30 px buttons (and the strip's pictures) 2 px in and 8 round. -->
-            <div class="flex min-w-0 items-center gap-3 p-3" data-media-beside>
+                 30 px buttons (and the strip's pictures) 2 px in and 8 round. Over an island the
+                 plates stand 4 px from its edges, in its corners round with its 14 (10 + 4); over
+                 the window, 12. -->
+            <div class={cn('flex min-w-0 items-center gap-3', area ? 'p-1' : 'p-3')} data-media-beside>
               <div class="flex min-w-0 flex-1" data-media-beside>
                 <p
                   class="flex h-plate min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-card-in shadow-float frost-plate"
@@ -516,7 +520,10 @@
               {/if}
               {#if several}
                 <span
-                  class="absolute top-1/2 left-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
+                  class={cn(
+                    'absolute top-1/2 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate',
+                    area ? 'left-1' : 'left-3',
+                  )}
                 >
                   <IconButton
                     size="md"
@@ -527,7 +534,10 @@
                   />
                 </span>
                 <span
-                  class="absolute top-1/2 right-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
+                  class={cn(
+                    'absolute top-1/2 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate',
+                    area ? 'right-1' : 'right-3',
+                  )}
                 >
                   <IconButton
                     size="md"
@@ -540,7 +550,7 @@
               {/if}
             </div>
             {#if several}
-              <div class="flex min-w-0 justify-center px-3 pb-3" data-media-beside>
+              <div class={cn('flex min-w-0 justify-center', area ? 'px-1 pb-1' : 'px-3 pb-3')} data-media-beside>
                 <div
                   bind:this={strip}
                   class="flex max-w-full gap-0.5 overflow-x-auto rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
