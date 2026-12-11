@@ -32,8 +32,18 @@
     cursor?: boolean;
   }
 
-  let { id, cells, top, lanes, count, onshow, shift = 0, room = Infinity, tones, cursor = false }: Props =
-    $props();
+  let {
+    id,
+    cells,
+    top,
+    lanes,
+    count,
+    onshow,
+    shift = 0,
+    room = Infinity,
+    tones,
+    cursor = false,
+  }: Props = $props();
   const t = i18n.t;
 
   let width = $derived(lanesWidth(lanes));
