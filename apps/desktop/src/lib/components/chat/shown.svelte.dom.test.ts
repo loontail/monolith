@@ -331,7 +331,10 @@ describe('another chat', () => {
       try {
         props.tab = tab(CHAT.decide);
         props.visible = true;
-        await settle();
+        // Not before it was asked `CARD_FIRST_MS` ago: looked at before any time passes, which a
+        // loaded machine's settling would let pass.
+        await Promise.resolve();
+        flushSync();
         expect(all(`[data-chat-view="${CHAT.decide}"]`)).toHaveLength(0);
         await new Promise((done) => setTimeout(done, CARD_FIRST_MS));
         await settle();

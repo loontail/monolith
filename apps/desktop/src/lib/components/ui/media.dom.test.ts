@@ -1,6 +1,7 @@
 // The media viewer: over its area, the one shown of all of them, the keys and the strip that go
 // through them, the zoom, and what closes it.
 
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { overlays } from '$lib/overlays.svelte';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
@@ -115,7 +116,16 @@ describe('the media viewer', () => {
     await loaded();
     const box = (el: HTMLElement) => [el.style.left, el.style.top, el.style.width, el.style.height];
     const drawn = box($('[data-media-image]'));
-    await press('ArrowRight');
+    // Looked at before any time passes: a loaded machine's settling could let the moment pass.
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        code: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    flushSync();
     expect([spinners(), all('[data-media-previous]').length]).toEqual([0, 1]);
     expect(box($('[data-media-previous]'))).toEqual(drawn);
     await loaded(800, 600);
