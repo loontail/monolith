@@ -66,8 +66,9 @@
     {/snippet}
   </Popover.Trigger>
   <Popover.Content width={POP_WIDTH.lg} pad="info" label={name} data-measure="file-popover" data-file-popover>
-    <!-- Its icon and name stand where the actions' under it do. -->
-    <div class={['flex gap-2.5', viewed ? 'pb-3.5' : 'pb-1']}>
+    <!-- Its icon and name stand where the actions' under it do: 4 px in from the panel's 14, as the
+         actions' rows stand 6 px out of it and their icons 10 into them. -->
+    <div class={['flex gap-2.5 px-1', viewed ? 'pb-3.5' : 'pb-1']}>
       <FileTypeIcon {name} size={16} class="mt-0.5" />
       <div class="min-w-0 flex-1">
         <div class="font-semibold wrap-anywhere">{name}</div>
@@ -89,8 +90,8 @@
     {/if}
 
     {#if !unsaved}
-      <!-- 6 px into the panel's 10: 4 round. -->
-      <div class="-mx-2 -mb-2 grid pt-2 [&>*]:rounded-xs" role="group" aria-label={t('file.pop.actions')}>
+      <!-- 8 px into the panel, as a menu's rows: its 14 round less those 8. -->
+      <div class="-mx-1.5 -mb-1.5 grid pt-2 [&>*]:rounded-sm" role="group" aria-label={t('file.pop.actions')}>
         <Popover.Action
           icon={Copy}
           label={t('file.pop.copyPath')}
