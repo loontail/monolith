@@ -786,6 +786,24 @@ export const scenes = {
     await openSettings(page, 'Browser profiles');
     await pause(page, 600);
     const list = page.locator('[data-browser-profiles]');
+    // A profile's row is a setting's, 40 high; Add profile's words start where the names do.
+    const said = await page.evaluate(() => {
+      const row = document.querySelector('[data-profile-row="b2"]');
+      const at = (el) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return Math.round(range.getBoundingClientRect().x);
+        }
+        return null;
+      };
+      const name = at(row.querySelector('[data-cut-text]'));
+      return { height: Math.round(row.getBoundingClientRect().height), off: at(document.querySelector('[data-profile-add]')) - name };
+    });
+    if (said.height !== 40 || said.off !== 0)
+      throw new Error(`a profile's row ${said.height} high, Add profile's words ${said.off} px off its name`);
     await page.locator('[data-profile-row="b2"]').hover();
     await page.locator('[data-profile-menu="b2"]').click();
     await pause(page, 400);

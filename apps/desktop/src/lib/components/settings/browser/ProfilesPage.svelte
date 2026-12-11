@@ -267,7 +267,7 @@
   {@const wrong = failed[profile.id]}
   <div
     class={cn(
-      'group relative flex min-h-row-setting min-w-0 items-center gap-3 px-card py-2.5',
+      'group relative flex min-h-row-setting min-w-0 items-center gap-3 px-card py-1',
       dragged === profile.id && 'bg-hover',
     )}
     aria-busy={going}
@@ -403,7 +403,12 @@
           oncancel={() => void closeForm()}
         />
       {:else}
-        <AddRow label={t('browser.profiles.add')} onclick={() => (editing = NEW)} data-profile-add />
+        <AddRow
+          class="[&>:first-child]:w-6"
+          label={t('browser.profiles.add')}
+          onclick={() => (editing = NEW)}
+          data-profile-add
+        />
       {/if}
     {:else if noDatabase}
       <EmptyState
