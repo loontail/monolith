@@ -1,4 +1,4 @@
-// Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): the Changes head's branch, a chip
+// Scenes of the heads' paths (`Crumbs` and `Crumb`, the design system): the Changes head's branch, a chip
 // after the window's name beside a chat and in Git (no separator), and its repository, beside a chat
 // at its end (a picker where there is a choice, a worktree's, without a chevron where there is one
 // repository), in Git at the start of the graph's head; "Context / Loaded", a file's folders in its tab and in

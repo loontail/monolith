@@ -62,6 +62,7 @@ Desktop cockpit for Windows and macOS (Tauri 2 + Svelte 5, Rust core) that hosts
 ## Layout
 - `crates/`: monolith-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay (the SSH prompt helper), -git, -hosts, -workspace, -preview, -lsp-manager, -browser, -adapter-claude, fake-claude, fake-git-tools, fake-lsp, runtime-tests, scrub-fixtures
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
+- `packages/design-system/`: `@monolith/design-system`, the tokens, styles and every shared component (`src/`), their Storybook (`.storybook/`, `stories/`; `pnpm -C packages/design-system storybook -- --port=<p>`)
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
 - `scripts/`: clean-env, login-profile, dev-doctor, scan-sensitive, check, cross-clippy, check-npm-licenses, prepare-native, fetch-conpty, ui-snapshot (scenes in `scripts/ui/`); shared code in `lib/` (`dev-env.mjs` Appendix B lists, `user-env.mjs`, `dev-paths.mjs`, `dev-process.mjs`, `dev-claude.mjs`, `windows.mjs`)

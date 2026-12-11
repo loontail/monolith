@@ -23,11 +23,11 @@ use crate::settings::{SettingKey, TEXT_SIZES, THEMES, chosen};
 use crate::store::StoreHandle;
 use crate::window::MAIN_LABEL;
 
-/// Where the page keeps the look it applied last (`LOOK_KEY` in src/lib/theme.svelte.ts).
+/// Where the page keeps the look it applied last (`LOOK_KEY` in the design system's theme.svelte.ts).
 const LOOK_KEY: &str = "monolith.look";
 
-/// The grounds of Dusk, the dark theme, and of Fog, the light one: their frame (src/styles/tokens.css
-/// `--frame`), the tone around the sheet, which the page shows at the window's edges too.
+/// The grounds of Dusk, the dark theme, and of Fog, the light one: their frame (the design system's
+/// tokens.css `--frame`), the tone around the sheet, which the page shows at the window's edges too.
 const DUSK: Color = Color(0x2c, 0x2a, 0x27, 0xff);
 const FOG: Color = Color(0xe3, 0xdf, 0xda, 0xff);
 
@@ -158,6 +158,14 @@ mod tests {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../src").join(file)).unwrap()
     }
 
+    /// A file of the design system's sources (packages/design-system/src).
+    fn kit(file: &str) -> String {
+        std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/design-system/src").join(file),
+        )
+        .unwrap()
+    }
+
     #[test]
     fn the_script_carries_the_choice_and_nothing_else() {
         let look = Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
@@ -229,7 +237,7 @@ mod tests {
     /// The page reads its look from what the script put on the root element, so both spell it alike.
     #[test]
     fn fonts_grounds_and_defaults_are_the_ones_of_the_ui() {
-        let theme = ui("lib/theme.svelte.ts");
+        let theme = kit("base/theme.svelte.ts");
         let block = |from: &str| theme.split(from).nth(1).unwrap().split("};").next().unwrap().to_string();
         let families = block("const FAMILIES: Readonly<Record<CodeFont, string>> = {");
         let lines: Vec<&str> = families.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
@@ -248,7 +256,7 @@ mod tests {
             assert!(theme.contains(default), "{default}");
         }
 
-        let tokens = ui("styles/tokens.css");
+        let tokens = kit("styles/tokens.css");
         let ground = |selector: &str| {
             let rule = tokens.split(selector).nth(1).unwrap();
             let value = rule.split("--frame: #").nth(1).unwrap();

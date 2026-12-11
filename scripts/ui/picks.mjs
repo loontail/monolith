@@ -1,5 +1,5 @@
 // Scenes of what chooses on the press and of what the pointer shows without moving anything
-// (components/ui/press-pick.ts). With the mouse's button still down, a chat's tile, a tab, a commit of
+// (the design system's press-pick.ts). With the mouse's button still down, a chat's tile, a tab, a commit of
 // the graph and a ref are already chosen, and Git's Filters and the tab strip's +
 // have their lists open (`picks-press`), a page of Settings is chosen with the focus on it
 // (`picks-press-settings`), and a file of the Files tree is selected, opened in its tab only once the
