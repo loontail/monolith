@@ -746,8 +746,8 @@ export const scenes = {
     await pause(page, 500);
   }),
   // The project is not picked here (the side bar's switcher switches it): where in it the chat starts
-  // is the first plate under the card, "Starts in: main", and its list over the card: its folder and
-  // New worktree, no projects. The page's head is a chat's: the account alone, no project.
+  // is the first plate under the card, "Starts in: main", and its list over that plate, as every
+  // plate's: its folder and New worktree, no projects. The page's head is a chat's: the account alone, no project.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {
     same(
       "a project plate",
@@ -785,7 +785,6 @@ export const scenes = {
       besidePlate({
         menu: await box('[data-overlay="popover"]'),
         plate: await box(`${IN_NEW} [data-chip="start"]`),
-        card: await box(`${IN_NEW} [data-composer-root]`),
       }),
       "over",
     );

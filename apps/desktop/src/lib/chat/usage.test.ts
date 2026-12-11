@@ -278,7 +278,6 @@ describe('the time and tokens of a finished turn', () => {
           failed: 0,
           denied: 0,
         },
-        cwd: null,
         onToggle: () => {},
       },
     }).body;

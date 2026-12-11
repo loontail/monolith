@@ -426,13 +426,13 @@ export const scenes = {
     },
   ),
 
-  // The live line while things run: a foreground `cargo test` and "Run in background".
+  // The live line while things run: Working, its clock and tokens over a foreground `cargo test`.
   "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
     pause(page, 5600),
   ),
-  // The same at the window's smallest: the command shows whole in the column the sheet gives it;
-  // where it does not fit it gives way with its ellipsis against its words, and what is cut off
-  // stays unseen under the shimmer.
+  // The same at the window's smallest: its words show whole in the column the sheet gives them;
+  // where they do not fit they give way with an ellipsis, and what is cut off stays unseen under
+  // the shimmer.
   "chat-live-line-narrow": checked(
     "chat-live-line-narrow",
     "demo,act,act-turn,open:m1,narrow",
