@@ -314,7 +314,7 @@ describe('the switcher', () => {
     layout.forget();
   });
 
-  it('renames the project in place: F2, a double click on its name, Rename of its menus', async () => {
+  it('renames the project in place: F2, Rename of its menus; never a double click', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('a', 'p1', {}, 2)];
     const renamed = vi.spyOn(projects, 'rename').mockResolvedValue(null);
@@ -354,8 +354,8 @@ describe('the switcher', () => {
     await settle();
     expect(field()).toBeNull();
     expect(document.activeElement).toBe(head());
-    // A double click on the name: its first press opened the list, the second leaves it so, and the
-    // double click closes it and renames. Esc keeps the name.
+    // A double click on the name renames nothing: its first press opened the list, the second
+    // leaves it so.
     await click(head());
     expect(document.querySelector('[data-project-switch]')).not.toBeNull();
     $('[data-project-name]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
@@ -363,12 +363,9 @@ describe('the switcher', () => {
     expect(document.querySelector('[data-project-switch]')).not.toBeNull();
     $('[data-project-name]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
-    expect([field()?.value, document.querySelector('[data-project-switch]')]).toEqual(['atlas', null]);
-    await settle();
-    expect(document.activeElement).toBe(field());
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
     await press('Escape');
     await settle();
-    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
     // Rename of the switcher's own menu.
     rightClick(head());
     await settle();
@@ -480,7 +477,7 @@ describe('a tile’s menu', () => {
     await press('Escape');
   });
 
-  it('renames a chat in place on its tile: F2, a double click and Rename', async () => {
+  it('renames a chat in place on its tile: F2 and Rename; never a double click', async () => {
     app.sessions = [chat('a', 'p1', { title: 'Alpha' }, 2), chat('b', 'p1', { title: 'Beta' }, 1)];
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     show(SideBar, {});
@@ -508,7 +505,7 @@ describe('a tile’s menu', () => {
     await settle();
     expect(document.querySelector('[data-chat-actions]')).toBeNull();
     // A double click of the mouse: its first press opens the chat, the second press and the clicks
-    // open nothing more, the double click renames; Esc keeps the old title.
+    // open nothing more, and the double click renames nothing.
     const opened = vi.spyOn(ui, 'openChat');
     const a = $('[data-chat-row="a"]');
     for (const detail of [1, 2]) {
@@ -523,8 +520,6 @@ describe('a tile’s menu', () => {
     expect(layout.chatId).toBe('a');
     expect(opened.mock.calls.map(([id]) => id)).toEqual(['a', 'a']);
     opened.mockRestore();
-    expect(field()?.value).toBe('Alpha');
-    await press('Escape');
     expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
     await settle();
     expect(document.querySelector('[data-chat-actions]')).toBeNull();

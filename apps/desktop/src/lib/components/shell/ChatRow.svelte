@@ -9,7 +9,7 @@
   // is there) and the letter of its account stand over the line's end, the account over the status,
   // and the title fades out under them where it reaches them: nothing in the line moves or is cut
   // again (a screen reader reads the account at rest too). The list's right click opens the same
-  // menu. A double click on the tile, F2 or Rename of its menu rename the chat in place: the title
+  // menu. F2 or Rename of its menu rename the chat in place: the title
   // itself takes the caret (ChatTitleField), and the tile is no button while it does. The mouse opens
   // the chat as its button goes down (`press-pick.ts`; a touch and the keys on the click), to write
   // in, as Search does: its composer, or the card in its place, takes the keys. An archived chat's
@@ -320,7 +320,6 @@
           tabindex={stop ? 0 : -1}
           class={cn(box, 'row-press', selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover')}
           {...pressPick(open)}
-          ondblclick={rename}
           {onkeydown}
           data-side-row={row.id}
           data-chat-row={id}

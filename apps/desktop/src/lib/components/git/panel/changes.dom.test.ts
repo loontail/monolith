@@ -13,6 +13,7 @@ import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
 import type { PanelChat } from '$lib/git/projects.svelte';
+import { gitId } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
 import { $, all, cleanup, click, settle, show } from '../../ui/dom';
@@ -175,12 +176,18 @@ describe('the repository in the head', () => {
     await vi.waitFor(() => expect(words(crumb())).toBe('web main'));
   });
 
-  it('inside Git is the same picker: the project’s repositories alone, its pick the tab’s', async () => {
+  it('inside Git is the same picker: the project’s repositories alone, another one a tab of its own', async () => {
     const repo = await project('ref,git-repos');
     // The tab reads the names for its graph, its worktrees among them: the menu lists none.
     await repo.needRefs();
     await inGit();
-    onTestFinished(() => git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? ''));
+    // The tab shows the first repository, as GitTab makes it its own once it shows.
+    const first = layout.active.id;
+    layout.patch(first, { repo: repo.view.key, title: '' });
+    onTestFinished(() => {
+      git.pick(ATLAS, git.project(ATLAS).repos[0]?.id ?? '');
+      layout.forceClose(layout.tabs.filter((t) => t.kind === 'git').map((t) => t.id));
+    });
     show(RepoCrumb, { context: context() });
     await settle();
     await click('[data-git-repo-crumb="picker"]');
@@ -190,6 +197,17 @@ describe('the repository in the head', () => {
     await click(rows().find((r) => r.textContent?.includes('billing-sdk')) as HTMLElement);
     await settle();
     expect(git.view(ATLAS, 'tab')?.name).toBe('billing-sdk');
+    const sdk = git.project(ATLAS).repos.find((r) => r.name === 'billing-sdk');
+    expect(layout.tabs.filter((t) => t.kind === 'git').map((t) => [t.id, t.repo, t.title])).toEqual([
+      [first, repo.view.key, ''],
+      [gitId(ATLAS, sdk?.key), sdk?.key, 'billing-sdk'],
+    ]);
+    expect(layout.active.repo).toBe(sdk?.key);
+    // The first repository again: its tab comes back.
+    await click('[data-git-repo-crumb="picker"]');
+    await click(rows().find((r) => r.textContent?.includes(repo.view.name)) as HTMLElement);
+    await settle();
+    expect([layout.active.id, git.view(ATLAS, 'tab')?.id]).toEqual([first, repo.view.id]);
   });
 
   it('inside Git with one repository is the chip without a chevron, its worktrees not in it', async () => {

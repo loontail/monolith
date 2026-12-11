@@ -1,16 +1,18 @@
 <script lang="ts">
   // The tab strip: the project's set on screen, in the frame row, the tab on screen a plate on the
   // frame (Tab). First its head, the chat on screen or the project's New chat, which never scrolls,
-  // right after the side bar's toggle, open or folded; then, no line between them and as
-  // far from it as any two tabs are from each other, the project's documents (files, Git, pages,
-  // plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond it fading.
-  // Their row keeps that gap inside its scroll box at its start, room for a plate's ring, and 8 px at
-  // its end, so the ring and shadow of a plate at an end are never cut, a fade starts beyond them, and
-  // what follows stands in one place whichever tab is on screen. Where the frame row is short of room
-  // the strip gives way first, down to its least width (the head's 120 px on screen, else 88 and the
-  // document on screen at 112, "+N", the +): no tab on screen is left with a letter or two of its
-  // name. No tab is wider than what it shows (Tab), on screen as behind another.
-  // "+N" says how many are out of view and lists all documents; the + menu comes last. The mouse goes
+  // right after the side bar's toggle, open or folded; then, no line between them, the project's
+  // documents (files, Git, pages, plans) and Inbox while it shows, each with its whole name (Tab),
+  // which scroll sideways where they do not fit: the wheel and a swipe move them, the app's scroll bar
+  // shows under them as they move or under the pointer at their foot, an edge with tabs beyond it
+  // fades. Everything in the row stands one gap apart (`GAP_PX`): the toggle and the head, two tabs,
+  // the last one and "+N", "+N" and the +. The documents' row keeps that gap inside its scroll box at
+  // both its ends, room for a plate's ring and shadow, so a fade starts beyond them and what follows
+  // stands in one place whichever tab is on screen. Where the frame row is short of room the strip
+  // gives way first, down to its least width (the head's 120 px on screen, else 88 and the document
+  // on screen at 112, "+N", the +). No tab is wider than what it shows (Tab), on screen as behind
+  // another. "+N" says how many are out of view and lists all documents, the one on screen checked;
+  // the + menu comes last. The mouse goes
   // to a tab as its button goes down (`press-pick.ts`; a touch and the keys on the click), a drag past
   // a few px moves a document, a middle click closes it, a right click opens its menu; one tab stop,
   // the arrows move along the whole strip. The document on screen keeps its width and stays in view
@@ -105,32 +107,29 @@
   /** The narrowest `fit` makes the document on screen, px; one narrower by itself stays so. */
   const MIN_SHOWN_PX = 112;
   /**
-   * The room after a plate (Tab) for its ring and shadow, which the documents' row keeps inside its
-   * end, and around one the strip brings into view, px.
+   * The one gap of the title row (`gap-1.5`, `pl-1.5`, `pr-1.5`, `mr-1.5`, `ml-1.5`, TitleBar's), as
+   * far as a plate stands from the row's top and foot: between two tabs, the head and the first
+   * document, the last one and "+N", "+N" and the +. The documents' row keeps it inside its ends,
+   * room for a plate's ring and shadow, and around one the strip brings into view, px.
    */
-  const PLATE_ROOM_PX = 8;
-  /**
-   * The documents' row's room at its start: the gap between two tabs (its `gap-1.5`), so the head and
-   * the first document stand as far apart as any two tabs; a plate's ring fits in it, px.
-   */
-  const START_PX = 6;
+  const GAP_PX = 6;
+  const START_PX = GAP_PX;
+  const PLATE_ROOM_PX = GAP_PX;
   /** The +'s width (PlusMenu), px. */
-  const PLUS_PX = 26;
-  /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
-  const MORE_GAP_PX = 8;
+  const PLUS_PX = 30;
 
   /** "+N"'s width, while it shows (the room after it aside). */
   let moreWidth = $state(0);
   /**
    * The strip's least width: the head's (what it keeps on screen or behind a document on screen, Tab;
    * a shorter head leaves the documents that much more), the documents' row's (its two ends, with a
-   * document on screen between them), "+N" and the + (8 px after the head where no documents follow
+   * document on screen between them), "+N" and the + (a gap after the head where no documents follow
    * it). The frame row gives up its strip first, down to this (`shrink-[1000]`).
    */
   let least = $derived(
     (docOnScreen ? KEEPS.headBehind : KEEPS.head) +
       (docs.length === 0 ? PLATE_ROOM_PX : START_PX + PLATE_ROOM_PX + (docOnScreen ? MIN_SHOWN_PX : 0)) +
-      (hidden > 0 ? moreWidth + MORE_GAP_PX : 0) +
+      (hidden > 0 ? moreWidth + GAP_PX : 0) +
       PLUS_PX,
   );
 
@@ -183,6 +182,9 @@
       PLATE_ROOM_PX +
       (tab.nextElementSibling ? FADE_PX : 0);
     list.style.removeProperty('--tab-fit');
+    // The room it takes whole beside its fades: the head behind it gives way for it first.
+    const room = Math.max(MIN_SHOWN_PX, tab.offsetWidth) + beside;
+    if (room !== shownRoom) shownRoom = room;
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
       const most = Math.max(MIN_SHOWN_PX, Math.floor(list.clientWidth - beside));
       if (tab.offsetWidth <= most) return;
@@ -193,6 +195,11 @@
 
   /** The wheel or the keys took the documents away from the one on screen. */
   let away = false;
+  /**
+   * The documents' row's room for the document on screen whole beside its fades (`fit`), px: the
+   * head behind it gives way down to what it keeps before that one is cut (`--docs-least`, Tab).
+   */
+  let shownRoom = $state(START_PX + MIN_SHOWN_PX + PLATE_ROOM_PX);
 
   // The active tab stays in view, also when the strip gets narrower or the tab wider; what is beyond
   // the edges follows. Another tab's width (a page's new title) moves only that: the documents stay
@@ -264,11 +271,13 @@
     untrack(() => reveal(id));
   });
 
-  /** The documents have no scroll bar: the wheel and a sideways swipe move them. */
+  /** A sideways swipe moves the documents as it moves any row; the wheel moves them sideways too. */
   function onwheel(event: WheelEvent): void {
     if (!list) return;
     away = true;
-    list.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    list.scrollLeft += event.deltaY;
   }
 
   /**
@@ -281,6 +290,17 @@
       { label: t('shell.tab.files'), tabs: docs.filter((tab) => !pages(tab) && tab.kind !== 'inbox') },
       { label: t('shell.tab.pages'), tabs: docs.filter(pages) },
     ].filter((group) => group.tabs.length > 0);
+  });
+
+  /** "+N"'s menu is open. */
+  let moreOpen = $state(false);
+  // It opens with the tab on screen in view among its rows, which scroll.
+  $effect(() => {
+    if (!moreOpen) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector('[data-tab-more] [aria-checked="true"]')?.scrollIntoView({ block: 'nearest' }),
+    );
+    return () => cancelAnimationFrame(frame);
   });
 
   /** The folder a file of the list is in, beside its name. */
@@ -441,6 +461,7 @@
           tabindex="-1"
           aria-label={noTabs ? undefined : t('shell.tab.list')}
           class="flex min-w-0 items-stretch"
+          style:--docs-least="{docs.length > 0 && docOnScreen ? shownRoom : 0}px"
           oncontextmenucapture={oncontextmenu}
           {onclick}
           {onauxclick}
@@ -458,24 +479,24 @@
           <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
           {#if docs.length > 0}
             <!-- The head, then what the project has open, as far from it as two tabs are from each
-                 other: the row's own room at its start, which holds a plate's ring; 8 px at its end,
-                 whichever tab is on screen, so "+N" and the + never move as one comes on screen. -->
+                 other: the row's own room at its start, which holds a plate's ring, and as much at its
+                 end, whichever tab is on screen, so "+N" and the + never move as one comes on screen. -->
             <div
               bind:this={list}
               role="none"
               class={cn(
-                // The width of the document on screen, unless `fit` narrows it.
-                'flex shrink-[4] items-stretch gap-1.5 overflow-hidden pr-2 pl-1.5 [--tab-fit:200px]',
-                // Four times as readily as the head on screen (a factor under 1 would leave the head
-                // alone short of the room); a head behind a document on screen gives way twice as
-                // readily as they do. A document on screen keeps the room of its least width between
-                // the row's ends (its `min-width`). Behind the head they scroll away, the row down to
-                // its ends.
+                // Sideways only; the app draws its scroll bar (scrollbars.ts). The width of the document
+                // on screen its own, up to a tab's most, unless `fit` narrows it.
+                'flex shrink-[1000] items-stretch gap-1.5 overflow-x-auto overflow-y-hidden pr-1.5 pl-1.5 [--tab-fit:240px]',
+                // Before the head, which keeps its name while the documents scroll; it gives way only
+                // once their row is at its least (`--docs-least`, Tab). A document on screen keeps
+                // the room of its least width between the row's ends (its `min-width`). Behind the
+                // head they scroll away, the row down to its ends.
                 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 // The fade at its end ends where the row's room there starts, which nothing beyond
                 // shows in: "+N" stands as clear of the tabs as the + stands of it.
-                beyond.right && 'mask-r-from-[calc(100%-32px)] mask-r-to-[calc(100%-8px)]',
+                beyond.right && 'mask-r-from-[calc(100%-30px)] mask-r-to-[calc(100%-6px)]',
               )}
               style:min-width={docOnScreen ? `${START_PX + MIN_SHOWN_PX + PLATE_ROOM_PX}px` : undefined}
               onscroll={edges}
@@ -519,10 +540,10 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  <!-- "+N" and the + menu stand in the middle of the row, as the tabs do. -->
+  <!-- "+N" and the + menu stand in the middle of the row, as the tabs do, a gap apart. -->
   {#if hidden > 0}
-    <div class="mr-2 flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
-      <Menu.Root kind="action">
+    <div class="mr-1.5 flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
+      <Menu.Root kind="action" bind:open={moreOpen}>
         <Menu.Trigger>
           {#snippet child({ props })}
             <ChipButton
@@ -534,37 +555,57 @@
             />
           {/snippet}
         </Menu.Trigger>
-        <Menu.Content align="end" width={POP_WIDTH.md} label={t('shell.tab.all')}>
-          {#each groups as group (group.label)}
-            <Menu.Label>{group.label}</Menu.Label>
-            <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
-              {#each group.tabs as tab (tab.id)}
-                {@const file = TABS[tab.kind].file?.(tab) ?? null}
-                {@const where = folder(tab)}
-                <Menu.Pick
-                  value={tab.id}
-                  icon={TABS[tab.kind].icon(tab)}
-                  iconSize={16}
-                  file={file !== null ? { name: file } : undefined}
-                  unsaved={files.isDirty(tab.id)}
-                >
-                  <!-- The name stays whole; its folder takes the room left, cut at its start. -->
-                  <span class="flex min-w-0 gap-1">
-                    <CutText text={tabTitle(tab)} tip />
-                    {#if where}<span class="flex min-w-0 flex-1">
-                        <CutText text={where} at="start" tip class="text-muted" />
-                      </span>{/if}
-                  </span>
-                </Menu.Pick>
+        <!-- Every document by what it is, under a line between the groups, the one on screen
+             checked; only the rows scroll, and Close saved tabs stays under them. A row is the
+             file's icon, its name and its folder right after it in the second line's words; short of
+             room the folder gives way first, cut at its start, the name cut at its end. -->
+        <Menu.Content
+          align="end"
+          width={POP_WIDTH.lg}
+          label={t('shell.tab.all')}
+          class="flex flex-col overflow-y-hidden"
+        >
+          <Menu.Scroll>
+            <div class="contents" data-tab-more>
+              {#each groups as group, i (group.label)}
+                {#if i > 0}<Menu.Divider />{/if}
+                <Menu.Label>{group.label}</Menu.Label>
+                <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
+                  {#each group.tabs as tab (tab.id)}
+                    {@const file = TABS[tab.kind].file?.(tab) ?? null}
+                    {@const where = folder(tab)}
+                    <Menu.Pick
+                      value={tab.id}
+                      icon={TABS[tab.kind].icon(tab)}
+                      iconSize={16}
+                      file={file !== null ? { name: file } : undefined}
+                      unsaved={files.isDirty(tab.id)}
+                    >
+                      <span class="flex min-w-0 items-baseline gap-2" data-tab-more-row>
+                        <CutText text={tabTitle(tab)} tip />
+                        {#if where}<CutText
+                            text={where}
+                            at="start"
+                            align="start"
+                            tip
+                            class="shrink-[4] text-label leading-second text-muted"
+                            data-tab-more-folder
+                          />{/if}
+                      </span>
+                    </Menu.Pick>
+                  {/each}
+                </Menu.Picks>
               {/each}
-            </Menu.Picks>
-          {/each}
+            </div>
+          </Menu.Scroll>
           <Menu.Divider />
           <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
         </Menu.Content>
       </Menu.Root>
     </div>
   {/if}
-  <!-- Clear of the head's plate where no documents follow it. -->
-  <div class={['flex h-8 shrink-0 items-center self-center', docs.length === 0 && 'ml-2']}><PlusMenu /></div>
+  <!-- A gap from the head's plate where no documents follow it. -->
+  <div class={['flex h-8 shrink-0 items-center self-center', docs.length === 0 && 'ml-1.5']}>
+    <PlusMenu />
+  </div>
 </div>
