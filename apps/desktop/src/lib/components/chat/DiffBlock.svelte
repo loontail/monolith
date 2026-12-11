@@ -9,6 +9,7 @@
   import { relativePath } from '$lib/chat/tools';
   import { refine } from '$lib/diff/refine';
   import { againstHead, hasDiff } from '$lib/git/diff/changed';
+  import { loadSyntax } from '$lib/git/diff/load';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '@monolith/design-system/utils';
   import VisibleText from '../cards/VisibleText.svelte';
@@ -130,6 +131,7 @@
     <DiffRows
       {rows}
       {path}
+      syntax={loadSyntax}
       label={t('work.changesOf', { path })}
       gutter={hunks ? 'both' : 'none'}
       cap={cap ?? undefined}

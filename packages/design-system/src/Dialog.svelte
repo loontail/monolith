@@ -18,7 +18,7 @@
   import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from './base/gate.svelte';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { moveMs } from './base/motion';
   import { overlay, overlays } from './base/overlays.svelte';
   import { cn } from './base/utils';
@@ -53,7 +53,7 @@
     ...rest
   }: DialogProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** Its corners, px: a dialog's 14; over the page (Search) the command bar's 16, its rows' 10 6 px in. */
   const RADIUS = 14;
   const RADIUS_TOP = 16;

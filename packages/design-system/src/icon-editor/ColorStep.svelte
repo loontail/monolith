@@ -3,7 +3,7 @@
   // chosen, in the order of their hues; the chosen one ringed and ticked, those the others of its
   // kind have marked with a dot (their names in its tooltip). Arrows move in the grid of six.
   import { colorName } from '../base/glyphNames';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { kitText, type KitKey } from '../words';
   import { IDENTITY_COLORS, type MarkLook } from '../base/identity';
   import { cn } from '../base/utils';
   import { Check } from '../icons';
@@ -28,7 +28,7 @@
     onpick: (color: string) => void;
   } = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const COLUMNS = 6;
   let chosen = $derived(look.color?.toLowerCase() ?? null);
   let grid = $state<HTMLElement | null>(null);
@@ -61,7 +61,7 @@
   {#if used.length > 0}
     <span class="inline-flex items-center gap-1.5 text-caption">
       <i class="inline-block size-1.5 rounded-full bg-faint" aria-hidden="true"></i>
-      {t(`mark.editor.used.${kind}` as MessageKey)}
+      {t(`mark.editor.used.${kind}` as KitKey)}
     </span>
   {/if}
 </div>

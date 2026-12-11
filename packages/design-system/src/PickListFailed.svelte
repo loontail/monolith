@@ -3,14 +3,14 @@
   // other rows have theirs. A list box holds options only: the reason is one that cannot be chosen
   // (no key or pointer stops on it), and the row that reads again is described by it, so the keys
   // hear why.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { RotateCw } from './icons';
   import PickListItem from './PickListItem.svelte';
   import type { PickFailedProps } from './types';
 
   let { value = 'ui.tryAgain', text, onretry }: PickFailedProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const id = $props.id();
 </script>
 

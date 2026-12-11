@@ -16,6 +16,7 @@
   import { editPath } from '$lib/chat/edits';
   import { modelName } from '$lib/chat/models';
   import { callView, type Step } from '$lib/chat/steps';
+  import { loadSyntax } from '$lib/git/diff/load';
   import { baseName, hostOf, outputText, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
@@ -170,6 +171,7 @@
         <DiffRows
           rows={diffShown}
           path={file}
+          syntax={loadSyntax}
           label={t('work.changesOf', { path: file ?? '' })}
           gutter={hunked ? 'both' : 'none'}
         >

@@ -2,7 +2,7 @@
   // What the menu says when it has nothing to pick. The keys reach it, so that it is read out; there
   // is nothing to press.
   import { DropdownMenu } from 'bits-ui';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from '../words';
   import { cn } from '../base/utils';
   import type { MenuEmptyProps } from '../types';
   import { menuRow } from './look';
@@ -10,7 +10,7 @@
 
   let { text }: MenuEmptyProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   menuOf('Empty');
 </script>
 

@@ -4,7 +4,7 @@
   // panel's padding, as round and as high as one of them, and its chevron and name stand where the
   // rows' icons and words do: the chevron centred in a 16 px place, the name 10 after it; pressed, it
   // is shaded at once, as a row is.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { ChevronLeft } from './icons';
   import CutText from './CutText.svelte';
   import { rowPressed } from './menu/look';
@@ -13,7 +13,7 @@
 
   let { title, onback, right }: PopoverHeadProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
 </script>
 
 <div class="mb-1 flex h-row shrink-0 items-center">

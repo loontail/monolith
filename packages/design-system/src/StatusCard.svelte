@@ -3,7 +3,7 @@
   // spinner while it runs), a line, quieter words with a figure at their end, a bar, small buttons
   // under the words, and a mark at its corner that closes it or stops what runs. Who shows it places
   // it and decides how long it stays; among the notices it has their look (`notice`).
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import IconButton from './IconButton.svelte';
   import { X } from './icons';
@@ -30,7 +30,7 @@
     ...rest
   }: StatusCardProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const id = $props.id();
 
   let percent = $derived(

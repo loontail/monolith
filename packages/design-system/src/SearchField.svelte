@@ -5,7 +5,7 @@
   // it, from edge to edge). The clear button stands there while there is something to clear and it
   // may be, as far from the end as from the top; `FieldToggle`s after it, 2 apart, the last as far
   // from the end as from the top.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import { Search, X } from './icons';
   import IconButton from './IconButton.svelte';
@@ -96,7 +96,7 @@
     {#if value !== '' && !rest.disabled && !rest.readonly}
       <!-- 4 from the toggles after it, so its 24 px target and theirs do not meet. -->
       <IconButton
-        label={i18n.t('ui.clear')}
+        label={kitText.t('ui.clear')}
         keys={clearKeys}
         icon={X}
         size="xs"

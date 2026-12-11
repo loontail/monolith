@@ -1,8 +1,8 @@
 <script lang="ts" module>
-  import type { MessageKey } from '$lib/i18n/index.svelte';
+  import type { KitKey } from './words';
   import type { MarkState } from './types';
 
-  const NAMES: Readonly<Record<Exclude<MarkState, 'none'>, MessageKey>> = {
+  const NAMES: Readonly<Record<Exclude<MarkState, 'none'>, KitKey>> = {
     working: 'ui.mark.working',
     needsYou: 'ui.mark.needsYou',
     result: 'ui.mark.result',
@@ -29,7 +29,7 @@
   };
 
   /** What a mark is called; an empty one has no name. */
-  export function markName(state: MarkState): MessageKey | null {
+  export function markName(state: MarkState): KitKey | null {
     return state === 'none' ? null : NAMES[state];
   }
 </script>
@@ -38,7 +38,7 @@
   // What a chat, an agent or a tool is doing: a spinner works, amber needs
   // the user, green is a new result or done, red failed, a ring is known but idle. Never by colour
   // alone: it has a name, a tooltip and a place.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import Spinner from './Spinner.svelte';
   import { named } from './tip';
@@ -50,7 +50,7 @@
 </script>
 
 <span
-  {...named(key === null ? undefined : (label ?? i18n.t(key)))}
+  {...named(key === null ? undefined : (label ?? kitText.t(key)))}
   {...rest}
   class={cn('inline-grid shrink-0 place-items-center', size === 'md' && 'size-4', className)}
   data-mark={state}

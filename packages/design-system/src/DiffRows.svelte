@@ -3,24 +3,22 @@
   // windowed by Git's `DiffView`, which draws the same rows. Long lines scroll sideways, with their
   // tints. Rows come in pieces, so a diff of some hundred rows never takes a whole frame. The rows of a
   // file the editor has a grammar for are code in the editor's colours, as Git's diff draws them (each
-  // side of the rows read as one text, $lib/git/diff/syntax); any other text is plain. Its rows' words
+  // side of the rows read as one text, by the colours `syntax` loads); any other text is plain. Its rows' words
   // stand 14 px from the edge of the card they are in, its border's pixel in (`--diff-side`).
   import { tick, untrack } from 'svelte';
   import { LineWords } from './base/diffWords';
-  import { loadSyntax, type Syntax } from '$lib/git/diff/load';
-  import type { Line } from '$lib/git/diff/rows';
-  import type { DiffColours } from '$lib/git/diff/syntax';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import DiffRow from './DiffRow.svelte';
   import Pressable from './Pressable.svelte';
   import { scrollStop } from './scroll';
-  import type { DiffRowsProps } from './types';
+  import type { DiffPainter, DiffRowsProps, DiffSyntax, DiffSyntaxLine } from './types';
 
   let {
     rows,
     label,
     path = null,
+    syntax,
     gutter = 'both',
     cap,
     text,
@@ -30,7 +28,7 @@
     ...rest
   }: DiffRowsProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** Rows per frame. */
   const PIECE = 40;
 
@@ -44,11 +42,11 @@
   // ---- Syntax ----
 
   /** The module of the colours, once it is loaded; only rows of a file ask for it. */
-  let kit = $state.raw<Syntax | null>(null);
+  let kit = $state.raw<DiffSyntax | null>(null);
   $effect(() => {
-    if (!path || kit) return;
+    if (!path || !syntax || kit) return;
     let gone = false;
-    void loadSyntax().then(
+    void syntax().then(
       (k) => {
         if (!gone) kit = k;
       },
@@ -61,7 +59,7 @@
     };
   });
   /** The rows as the lines of a diff, each at its row's place; none where a row is not a line. */
-  let byRow = $derived<readonly (Line | undefined)[]>(
+  let byRow = $derived<readonly (DiffSyntaxLine | undefined)[]>(
     path
       ? rows.map((row, at) =>
           row.kind === 'context' || row.kind === 'add' || row.kind === 'del'
@@ -75,7 +73,7 @@
   /** The editor's grammar of the file: its rows are code, the unchanged ones not quiet. */
   let grammar = $derived(kit && path && lines.length > 0 ? kit.grammarOf(path, lines) : null);
   /** The colours of the rows; null while there are none. */
-  let colours = $state.raw<DiffColours | null>(null);
+  let colours = $state.raw<DiffPainter | null>(null);
   /** Counts the sides that were coloured: the rows drawn take their runs again. */
   let painted = $state(0);
   $effect(() => {

@@ -3,7 +3,7 @@
   // outside its buttons do nothing. A "yes" counts once it was on screen for `settleMs` and is a
   // single click of the user (`gate.takes(event)`), a "no" at once. One strip is one question: the
   // next one is another strip (`{#key}`), so its "yes" settles again.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { untrack } from 'svelte';
   import { Gate } from './base/gate.svelte';
   import Checkbox from './Checkbox.svelte';
@@ -19,7 +19,7 @@
     ...rest
   }: QuestionStripProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const gate = new Gate(untrack(() => settleMs));
 
   $effect(() => {

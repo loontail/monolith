@@ -10,7 +10,7 @@
   // In the months and the years the arrows move, Enter picks, Esc goes back to the days.
   import { tick } from 'svelte';
   import { dayOf, daysIn, monthOf, monthsAfter, monthsBetween } from './base/days';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import { dayByKey, placeOf, weekdays, weeksOf, WEEK_STARTS } from './calendar';
   import IconButton from './IconButton.svelte';
@@ -35,7 +35,7 @@
     onpreview,
     class: className,
   }: CalendarProps = $props();
-  const t = i18n.t;
+  const t = kitText.t;
 
   const monthTitle = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
   const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });

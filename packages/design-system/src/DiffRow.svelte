@@ -51,7 +51,7 @@
   // strong tint. A picked line has its number cell filled.
   // What was added and removed is also said in words.
   import { stretchesOf } from './base/diffWords';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import Pressable from './Pressable.svelte';
   import type { DiffRowProps } from './types';
 
@@ -67,7 +67,7 @@
     onunfold,
   }: DiffRowProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
 </script>
 
 {#snippet words(value: string)}{#if text}{@render text(value)}{:else}{value}{/if}{/snippet}

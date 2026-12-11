@@ -5,7 +5,7 @@
   // also after Enter or Space (`flashTip`); a screen reader hears it once. A value shown in its place
   // is words underlined under the pointer, or a quiet chip that is a plate then (`chip`). Menu rows that copy are no
   // buttons: `copyText` ($lib/workspace/external) says it with a notice.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import Button from './Button.svelte';
   import IconButton from './IconButton.svelte';
@@ -30,7 +30,7 @@
     ...rest
   }: CopyButtonProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** How long the check and "Copied" stay; a refusal, which says more, twice that. */
   const SHOWN_MS = 1500;
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   // What the list says while it has no rows and none are on their way. Beside a row that adds, the
   // list is a list box, which holds options only: the words are one that cannot be chosen.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import { rowBox } from './menu/look';
   import { pickOf } from './pick.svelte';
@@ -10,7 +10,7 @@
   let { text, shown }: PickEmptyProps = $props();
 
   const { control } = pickOf();
-  const t = i18n.t;
+  const t = kitText.t;
 </script>
 
 {#if shown ?? (control.count === 0 && !control.loading)}

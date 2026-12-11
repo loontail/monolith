@@ -13,7 +13,7 @@
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { SvelteSet } from 'svelte/reactivity';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { overlay, overlays } from './base/overlays.svelte';
   import { cn } from './base/utils';
   import { setModal } from './around';
@@ -51,7 +51,7 @@
     actions,
   }: MediaViewerProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** Over one area of the app (an island), not the window. */
   let area = $derived(scope === 'area');
   /** Px a press may move and still be a click. */

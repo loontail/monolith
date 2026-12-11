@@ -1,7 +1,7 @@
 <script lang="ts">
   // One line of fact inside a column ("Limit reached until 21:00"). Where its buttons leave the words
   // no room they go to a line of their own.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import Button from './Button.svelte';
   import IconButton from './IconButton.svelte';
@@ -21,7 +21,7 @@
     ...rest
   }: NoticeProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
 </script>
 
 <div

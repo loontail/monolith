@@ -1,7 +1,7 @@
 <script lang="ts">
   // The outcome of something that has no place of its own ("Archived …", with Undo). An error stays
   // until it is closed; who shows it decides how long the others stay.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { overlay } from './base/overlays.svelte';
   import { cn } from './base/utils';
   import Button from './Button.svelte';
@@ -22,7 +22,7 @@
     ...rest
   }: NoticeCardProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   // Over the page, as a menu: its cross stands 4 px into its 10 (under forced colours past the border's
   // pixel).
   const RADIUS = 10;

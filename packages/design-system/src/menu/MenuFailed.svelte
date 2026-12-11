@@ -3,7 +3,7 @@
   // holds menu items only: the reason is one that cannot be chosen (as `Menu.Loading` is), and the
   // row that reads again is described by it, so the keys hear why.
   import { DropdownMenu } from 'bits-ui';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from '../words';
   import CutText from '../CutText.svelte';
   import type { MenuFailedProps } from '../types';
   import MenuRowFrame from './MenuRowFrame.svelte';
@@ -11,7 +11,7 @@
 
   let { text, onretry }: MenuFailedProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   menuOf('Failed');
   const id = $props.id();
 </script>

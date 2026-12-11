@@ -11,7 +11,7 @@
   // that room does not tell. A screen reader hears "Loading" all the same. It comes after `LATE_MS`
   // (`after`: where what showed gave way to it, at once) and fades in; for a user who prefers less
   // motion it comes then without the fade.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import CutText from './CutText.svelte';
   import Spinner from './Spinner.svelte';
@@ -25,7 +25,7 @@
     class: className,
     ...rest
   }: LoadingStateProps = $props();
-  const t = i18n.t;
+  const t = kitText.t;
 
   let row = $derived(scale === 'row');
 </script>

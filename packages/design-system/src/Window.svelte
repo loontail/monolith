@@ -11,7 +11,7 @@
   // an island 8 px in (a pane of the frame's frost, opaque to the engine), 14 round, so the two
   // corners are one curve apart and the pages keep the sharpest text.
   import { Dialog, mergeProps } from 'bits-ui';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { overlay, overlays } from './base/overlays.svelte';
   import { cn } from './base/utils';
   import { setModal } from './around';
@@ -35,7 +35,7 @@
     ...rest
   }: WindowProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** Its corners, px: its page's island's 14 and the 8 px it stands in. */
   const RADIUS = 22;
   setModal();

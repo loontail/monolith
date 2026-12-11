@@ -1,6 +1,6 @@
 // The colours of diffs (./syntax.ts) are a chunk of their own, with the editor's languages: it loads
 // once, on the first diff of code, for Git's DiffView and for the rows of a change in a chat
-// (components/ui/DiffRows.svelte).
+// (`DiffRows` of @monolith/design-system, which takes `loadSyntax` as its `syntax`).
 
 /** The module of the colours. */
 export type Syntax = typeof import('./syntax');

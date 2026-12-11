@@ -17,7 +17,7 @@
     type EmojiTone,
   } from '../base/emoji';
   import { emojiGroupName, glyphGroupName, glyphName, toneName } from '../base/glyphNames';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from '../words';
   import { GLYPH_GROUPS, MARK_GLYPHS, type MarkGlyph, type MarkLook, type MarkSign } from '../base/identity';
   import { cn } from '../base/utils';
   import Field from '../Field.svelte';
@@ -62,7 +62,7 @@
     onpick: (sign: MarkSign) => void;
   } = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   /** The height the grid has, px: what the column leaves it. */
   let gridHeight = $state(268);
 
@@ -366,7 +366,7 @@
       bind:value={query}
       placeholder={tab === 'glyphs'
         ? t('mark.editor.searchGlyphs', { count: glyphCount })
-        : t('mark.editor.searchEmoji', { count: emojiCount.toLocaleString(i18n.locale) })}
+        : t('mark.editor.searchEmoji', { count: emojiCount.toLocaleString(kitText.locale) })}
       aria-label={t('mark.editor.searchLabel')}
       class="min-w-0 flex-1"
       oninput={() => grid?.top()}

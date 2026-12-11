@@ -16,7 +16,7 @@ import type {
 } from 'svelte/elements';
 import type { Span } from './base/diffWords';
 import type { Gate, UserEvent } from './base/gate.svelte';
-import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import type { Params } from './words';
 import type { ColumnWidths } from './columns.svelte';
 import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
@@ -780,8 +780,11 @@ export interface KeysProps extends Root {
 }
 
 export interface KeysTextProps {
-  /** A message whose placeholders of keys are `keys`' names: "Saved only with {save}." */
-  message: MessageKey;
+  /**
+   * A message as written, translated without values so its placeholders stay, whose placeholders of
+   * keys are `keys`' names: "Saved only with {save}."
+   */
+  message: string;
   /** Its other placeholders. */
   params?: Params;
   /** The caps of each placeholder of keys; an empty list (an action without a chord) draws none. */
@@ -2040,14 +2043,48 @@ export interface DiffRowProps {
   onunfold?: () => void;
 }
 
+/** One line of a diff as its colours read it (Git's lines are these). */
+export interface DiffSyntaxLine {
+  /** Its place among all lines. */
+  readonly at: number;
+  readonly kind: 'context' | 'add' | 'del';
+  readonly old: number | null;
+  readonly new: number | null;
+  readonly text: string;
+  /** The file ends here without a line break. */
+  readonly noNewline: boolean;
+  /** The run of changed lines it is one of; -1 for an unchanged line. */
+  readonly block: number;
+}
+
+/** The colours of a file's lines, each side read as one text, given as they come. */
+export interface DiffPainter {
+  readonly path: string;
+  /** Reads the lines with `parser` until `job` stops; `ready` after each side it coloured. */
+  parse(parser: unknown, job: { stopped: boolean }, ready: () => void): Promise<unknown>;
+  /** A line's runs, where it is coloured. */
+  runs(line: DiffSyntaxLine): readonly DiffRun[] | null;
+}
+
+/** The module of the editor's colours for diffs, which the app loads at its first diff of code. */
+export interface DiffSyntax {
+  /** The grammar of a file; null: it has none. */
+  grammarOf(path: string, lines: readonly DiffSyntaxLine[]): unknown;
+  /** A grammar's parser, its chunk loaded; null where it does not load. */
+  parserOf(grammar: unknown): Promise<unknown>;
+  DiffColours: new (path: string, lines: readonly DiffSyntaxLine[]) => DiffPainter;
+}
+
 export interface DiffRowsProps extends Plain {
   rows: readonly DiffLine[];
   label: string;
   /**
-   * The file the rows are of: where the editor has a grammar for it, they are code in its colours.
+   * The file the rows are of: where `syntax` has a grammar for it, they are code in its colours.
    * Without one they are plain.
    */
   path?: string | null;
+  /** Loads the colours of code (the app's editor grammars); without it the rows are plain. */
+  syntax?: () => Promise<DiffSyntax>;
   gutter?: 'both' | 'none';
   /** So many rows, then "Show all". */
   cap?: number;

@@ -4,7 +4,7 @@
   // switch), keys, or the way to a next step. An `iconAttention` row's mark is the calm amber; a
   // `danger` row's mark is its red.
   import type { Snippet } from 'svelte';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from '../words';
   import { cn } from '../base/utils';
   import { Check, ChevronRight, FileTypeIcon } from '../icons';
   import Keys from '../Keys.svelte';
@@ -117,7 +117,7 @@
 {/if}
 {#if busy && leading}<Spinner />{/if}
 {#if unsaved}
-  <span class="mx-1 size-2 shrink-0 rounded-full bg-current" role="img" aria-label={i18n.t('ui.unsaved')}
+  <span class="mx-1 size-2 shrink-0 rounded-full bg-current" role="img" aria-label={kitText.t('ui.unsaved')}
   ></span>
 {/if}
 {#if mark && mark !== 'none'}<StateMark state={mark} label={markLabel} />{/if}

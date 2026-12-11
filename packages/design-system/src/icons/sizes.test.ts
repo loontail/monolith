@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ICON_SIZES } from './sizes';
 
+/** The app's components and the kit's. */
 const LIB = fileURLToPath(new URL('../../../../apps/desktop/src/lib/', import.meta.url));
+const KIT = fileURLToPath(new URL('../', import.meta.url));
 const INDEX = readFileSync(fileURLToPath(new URL('./index.ts', import.meta.url)), 'utf8');
 const REGISTRY = new Set([...INDEX.matchAll(/export \{ default as (\w+) \}/gu)].map((m) => m[1] as string));
 const SCALE = new Set<number>(ICON_SIZES);
@@ -23,7 +25,7 @@ function components(dir: string): string[] {
 /** The names a component draws icons by: imported from the registry, or bound to one of those. */
 export function iconNames(source: string): Set<string> {
   const names = new Set(['Icon']);
-  const from = /import\s*\{([^}]*)\}\s*from\s*'(?:\$lib\/components\/ui\/icons|\.{1,2}\/(?:ui\/)?icons)'/gu;
+  const from = /import\s*\{([^}]*)\}\s*from\s*'(?:@monolith\/design-system\/icons|\.{1,2}\/icons)'/gu;
   for (const m of source.matchAll(from))
     for (const part of (m[1] as string).split(',')) {
       const [name, alias] = part.trim().split(/\s+as\s+/u);
@@ -62,7 +64,7 @@ describe('the sizes of icons', () => {
 
   it('are read where a component writes them', () => {
     const source = [
-      "<script>import { Check, File as Doc } from '.';",
+      "<script>import { Check, File as Doc } from '@monolith/design-system/icons';",
       'let Mark = $derived(on ? Check : Doc);',
       'const ICON = { sm: 14, md: 18 } as const;</script>',
       '<Check size={15} /><Doc class="x" size={on ? 12 : 13} /><Mark size={16} />',
@@ -74,10 +76,12 @@ describe('the sizes of icons', () => {
   });
 
   it('are of the scale in every component', () => {
-    const off = components(LIB).flatMap((path) =>
-      sizesOf(readFileSync(path, 'utf8'))
-        .filter(({ size }) => !SCALE.has(size))
-        .map(({ at, size }) => `${relative(LIB, path).replaceAll('\\', '/')}:${at}: ${size}`),
+    const off = [LIB, KIT].flatMap((dir) =>
+      components(dir).flatMap((path) =>
+        sizesOf(readFileSync(path, 'utf8'))
+          .filter(({ size }) => !SCALE.has(size))
+          .map(({ at, size }) => `${relative(dir, path).replaceAll('\\', '/')}:${at}: ${size}`),
+      ),
     );
     expect(off).toEqual([]);
   });

@@ -144,7 +144,7 @@
     role={strip.tone === null ? 'status' : 'alert'}
     data-file-strip={strip.id}
   >
-    {#if strip}<KeysText message={strip.text} {params} keys={{ save: keymap.caps('save') }} />{/if}
+    {#if strip}<KeysText message={t(strip.text)} {params} keys={{ save: keymap.caps('save') }} />{/if}
     {#snippet actions()}
       {#each all as action, i (action)}
         <Button

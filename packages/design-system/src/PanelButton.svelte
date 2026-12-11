@@ -2,7 +2,7 @@
   // One of the buttons that open the panels on the right. Its mark belongs
   // to the panel's content: something works there, or wants the user. Under glass a ghost: a plate
   // under the pointer, the chosen plate while its panel is open, as the tab on screen.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import Pressable from './Pressable.svelte';
   import StateMark, { markName } from './StateMark.svelte';
@@ -12,7 +12,7 @@
   let { label, icon: Icon, on, mark = null, class: className, ...rest }: PanelButtonProps = $props();
 
   let key = $derived(mark === null ? null : markName(mark));
-  let name = $derived(key === null ? label : `${label}, ${i18n.t(key)}`);
+  let name = $derived(key === null ? label : `${label}, ${kitText.t(key)}`);
 </script>
 
 <Pressable

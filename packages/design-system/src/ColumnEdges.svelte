@@ -9,13 +9,13 @@
   // these are the pointer's only. Under forced colours, where a table's rules drawn as its ground
   // are not, each column but the last draws its rule here. The columns are named as ColumnHeads
   // takes them; a head's class is not drawn here.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import ResizeHandle from './ResizeHandle.svelte';
   import type { ColumnEdgesProps } from './types';
 
   let { columns, heads, keys = true, class: className, ...rest }: ColumnEdgesProps = $props();
-  const t = i18n.t;
+  const t = kitText.t;
 
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
   /** The columns the table shows. */

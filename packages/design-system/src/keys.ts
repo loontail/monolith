@@ -1,7 +1,7 @@
 // The words of a message that names keys ("Saved only with {save}."): its parts, each words or the
 // caps of a key's placeholder. Pure; `KeysText` draws them.
 
-import { format, type Params } from '$lib/i18n/index.svelte';
+import { format, type Params } from './words';
 
 export type KeyPart = { readonly text: string } | { readonly keys: readonly string[] };
 

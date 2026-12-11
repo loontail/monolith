@@ -39,7 +39,7 @@
   // or in its cloud's place, the share done shaded in its words' colour with a 2 px line along its foot
   // and the figure in its tail (× there under the pointer where it can be stopped: `oncancel`); a ring
   // of its colour once it went well; a red rim and an alert mark once it failed.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import CutText from './CutText.svelte';
   import { Check, CircleAlert, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag, X } from './icons';
@@ -60,7 +60,7 @@
     class: className,
     ...rest
   }: RefPillProps = $props();
-  const t = i18n.t;
+  const t = kitText.t;
 
   /** By its kind's colours, its line's, or grey. */
   let tone = $derived(lane === undefined ? 'kind' : lane === 'off' ? 'off' : 'lane');

@@ -31,7 +31,7 @@
   // What stands where there is nothing to show: the title says what is the
   // case, the text why, and a button does the one thing. Empty and failed share it; what is on its
   // way is LoadingState's.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import Button from './Button.svelte';
   import CopyButton from './CopyButton.svelte';
@@ -53,7 +53,7 @@
     ...rest
   }: StateViewProps & { of: 'empty' | 'error' } = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const id = $props.id();
 
   let s = $derived(look({ scale }));

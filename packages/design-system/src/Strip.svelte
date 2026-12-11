@@ -1,7 +1,7 @@
 <script lang="ts">
   // A line of fact under a header, over its content, with what can be done about it. Where it is
   // narrow the buttons go to a line of their own, so the words keep theirs.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import IconButton from './IconButton.svelte';
   import { X } from './icons';
@@ -21,7 +21,7 @@
     ...rest
   }: StripProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   const id = $props.id();
 </script>
 

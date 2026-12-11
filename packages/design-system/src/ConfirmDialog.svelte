@@ -2,7 +2,7 @@
   // One question with two answers: what it asks in the title, why under it, what goes in a card. The
   // focus starts on Cancel where the action loses something or has to settle, else on the action,
   // which Enter then presses. The answer that loses something is red on a soft red ground.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import Button from './Button.svelte';
   import CutText from './CutText.svelte';
   import Dialog from './Dialog.svelte';
@@ -21,7 +21,7 @@
     ...rest
   }: ConfirmDialogProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
   let safe = $derived(confirm.danger === true || (settleMs ?? 0) > 0);
 </script>
 

@@ -137,7 +137,7 @@ describe('the attachment', () => {
 });
 
 describe('the primitives', () => {
-  const ui = join(import.meta.dirname, 'components', 'ui');
+  const ui = join(import.meta.dirname, '..');
   /** What only tests use. */
   const LEFT = ['fixtures'];
   const files = readdirSync(ui)

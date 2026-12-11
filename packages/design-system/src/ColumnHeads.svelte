@@ -8,14 +8,14 @@
   // the right edge of every column but the last, from the one line to the other (the table carries
   // them on down its rows); the edge's line lies on its rule, a step stronger under the pointer and
   // while dragged. Without a head row: ColumnEdges.
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import CutText from './CutText.svelte';
   import ResizeHandle from './ResizeHandle.svelte';
   import type { ColumnHeadsProps } from './types';
 
   let { columns, heads, cell, ruled = false, class: className, ...rest }: ColumnHeadsProps = $props();
-  const t = i18n.t;
+  const t = kitText.t;
 
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
   /** The heads of the columns the table shows. */

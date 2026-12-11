@@ -20,7 +20,7 @@
   // something is dragged over the tree, the folder it would drop into is ringed, what is inside that
   // folder tinted, and what is dragged dimmed.
   import { visibleText } from './base/visibleText';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from './words';
   import { cn } from './base/utils';
   import CutText from './CutText.svelte';
   import { ChevronRight, FileTypeIcon } from './icons';
@@ -53,7 +53,7 @@
     ...rest
   }: TreeRowProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
 
   let folder = $derived(kind === 'folder');
   let Icon = $derived(icon);

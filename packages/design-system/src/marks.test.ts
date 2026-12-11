@@ -507,14 +507,14 @@ describe('text and lines', () => {
 
   it('words that name keys draw them as caps, in the colour of the words', () => {
     const html = show(KeysText, {
-      message: 'settings.keys.needsModifier',
+      message: 'Needs {ctrl} or {alt}',
       keys: { ctrl: ['Ctrl'], alt: ['Alt'] },
     });
     expect(html.match(/<kbd/g)).toHaveLength(2);
     expect(html).toContain('data-keys-tone="inherit"');
     expect(text(html)).toBe('Needs Ctrl or Alt');
     // A message without keys is its words.
-    expect(text(show(KeysText, { message: 'settings.keys.reserved', keys: {} }))).toBe(
+    expect(text(show(KeysText, { message: 'Windows keeps this one', keys: {} }))).toBe(
       'Windows keeps this one',
     );
   });

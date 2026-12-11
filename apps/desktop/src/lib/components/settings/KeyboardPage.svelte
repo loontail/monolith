@@ -183,7 +183,7 @@
     <CardList label={t(group.label)} density="settings" data-settings-group={group.id}>
       {#each BINDABLE_ACTIONS.filter((action) => action.group === group.id) as action (action.id)}
         {@const said = detail(action.id)}
-        {#snippet why()}{#if said.why}<KeysText message={said.why} keys={MODIFIERS} />{/if}{/snippet}
+        {#snippet why()}{#if said.why}<KeysText message={t(said.why)} keys={MODIFIERS} />{/if}{/snippet}
         <SettingRow
           label={t(action.label)}
           detail={said.why ? why : said.text}

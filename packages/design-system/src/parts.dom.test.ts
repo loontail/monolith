@@ -289,19 +289,7 @@ describe('a diff', () => {
       { kind: 'add', old: null, new: 2, text: '    if cols > 0 { return; }' },
       { kind: 'context', old: 3, new: 3, text: '}' },
     ];
-    /** The words drawn in a role. */
-    const role = (name: string) => all(`.syn-${name}`).map((el) => el.textContent?.trim());
-
-    it('is in the editor’s colours, every line of it, its unchanged ones in the text’s colour', async () => {
-      show(Parts, { part: 'diff', log, rows: code, path: 'src/session.rs' });
-      await vi.waitFor(() => expect(role('function')).toEqual(['resize']), { timeout: 5000 });
-      expect(role('type')).toEqual(['u16']);
-      expect(role('method')).toEqual(['resize']);
-      expect(role('property')).toEqual(['pty']);
-      expect(role('control')).toEqual(['if', 'return']);
-      expect(all('[data-diff="context"]').every((row) => row.classList.contains('text-fg'))).toBe(true);
-    });
-
+    // In the editor's colours with the app's grammars: lib/git/diff/rows.dom.test.ts in the app.
     it('is plain without a file, or of one the editor has no grammar for', async () => {
       show(Parts, { part: 'diff', log, rows: code });
       await wait(300);

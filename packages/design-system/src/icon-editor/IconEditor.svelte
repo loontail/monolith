@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { emojiTitle, type EmojiTable } from '../base/emoji';
   import { colorName, glyphName } from '../base/glyphNames';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { kitText } from '../words';
   import { glyphOf, identityMark, PLAIN_SIGN, sameLook, type MarkLook } from '../base/identity';
   import { cn } from '../base/utils';
   import Button from '../Button.svelte';
@@ -32,7 +32,7 @@
     ondraft,
   }: IconEditorProps = $props();
 
-  const t = i18n.t;
+  const t = kitText.t;
 
   let draft = $state<MarkLook>(untrack(() => ({ ...value })));
   let step = $state<'sign' | 'color'>('sign');
