@@ -4,10 +4,10 @@
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has no
 // chats beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
-// cuts out stands pinned at the edge; Solo is the Branch row of Find's Filters; the graph's island
-// has its head of tools in its flow, which a file in the graph's place takes the room of, Find a popup
-// over its rows that moves none of them; the toolbar's
-// Find keeps its name while Find filters; the rows Find does not keep lose their colour; under Only
+// cuts out stands pinned at the edge; Solo is the Branch chip of Find; the graph's island has its
+// head of tools in its flow, which a file in the graph's place takes the room of, and Find is that
+// head's row while it is open, the tools out of it and nothing over the rows; the toolbar's Find
+// keeps its name and its icon alone; the rows Find does not keep lose their colour; under Only
 // matches the uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
@@ -1053,16 +1053,12 @@ describe('Solo of a branch', () => {
     await settle();
     const rows = () => all('[data-git-rows] [data-git-row]');
     const order = rows().map((r) => r.dataset.gitRow);
+    show(GitToolbar, { projectId: ATLAS, repo });
     repo.focus = soloOf(null, 'local task/git-hunks', false);
     await settle();
-    // Find shows it: its Filters are latched and say which, as their Branch row does.
+    // Find shows it in the head: its Branch chip says which.
     expect(repo.find.shown).toBe(true);
-    const filters = $('[data-find-filters-button]');
-    expect([filters.getAttribute('aria-pressed'), filters.getAttribute('aria-label')]).toEqual([
-      'true',
-      'Filters: task/git-hunks',
-    ]);
-    await click('[data-find-filters-button]');
+    expect(all('[data-git-tools-away]')).toHaveLength(1);
     expect($('button[data-find-chip="branch"]').hasAttribute('data-find-set')).toBe(true);
     expect($('button[data-find-chip="branch"]').getAttribute('aria-label')).toBe('Branch: task/git-hunks');
     // Nothing moved; the branch's own commits look as ever, main's tip and the changes are grey.
@@ -1084,7 +1080,7 @@ describe('Solo of a branch', () => {
     $('[data-find-next]').click();
     await settle();
     expect(repo.selection).toEqual({ kind: 'commit', id: id('Commit box keeps') });
-    // Its row's × ends it.
+    // Its chip's × ends it.
     $('[data-find-chip-clear="branch"]').click();
     await settle();
     expect(repo.focus).toBeNull();
@@ -1143,32 +1139,36 @@ describe("the graph's island", () => {
     expect($('[data-git-middle]').firstElementChild).toBe($('[data-git-toolbar]'));
   });
 
-  it('opens Find in a popup of its own over the rows, the tools and the rows where they were', async () => {
+  it('opens Find as the head’s row, the tools out of it until Esc, nothing over the rows', async () => {
     const shown = await opened();
     onTestFinished(() => shown.find.close());
     const tools = () => all('[data-git-toolbar] [data-git-tool]');
-    const before = tools();
-    const head = $('[data-git-toolbar]').nextElementSibling;
+    const before = tools().map((b) => b.dataset.gitTool);
+    const head = $('[data-git-toolbar]');
+    const under = head.nextElementSibling;
     shown.find.open();
     await settle();
-    const plate = $('[role="search"][data-find-window]');
-    // Over the rows, first in their box (Tab goes from the head to it, then to the rows), the
-    // lifted plate 4 px under the heads' line and 6 px in from the right, round at its four
-    // corners: nothing in the flow under the head. Not measured here, it has no room over the rows.
-    expect(plate.parentElement).toBe($('[data-git-rows-box]'));
-    expect(plate.nextElementSibling?.contains($('[data-git-rows]'))).toBe(true);
-    expect(plate.className).toContain('absolute top-1 right-1.5');
-    expect(plate.className).toMatch(/\brounded-pop\b.*\bfrost-lifted\b/u);
+    // The same head, in the same place and flow, its row Find's: one field from edge to edge over
+    // the tools, which are out of sight where they were; nothing under it moved, nothing over the rows.
+    const bar = $('[role="search"][data-find-bar]');
+    expect(bar.closest('[data-git-toolbar]')).toBe(head);
+    expect($('[data-git-middle]').firstElementChild).toBe(head);
+    expect(head.nextElementSibling).toBe(under);
+    expect($('[data-git-tools-away]').className).toContain('invisible');
+    expect(all('[data-git-rows-box] [role="search"]')).toHaveLength(0);
     expect($('[data-git-rows] > div > div:last-child').style.top).toBe('0px');
-    expect($('[data-git-toolbar]').nextElementSibling).toBe(head);
-    expect(tools()).toEqual(before);
-    expect($('[data-git-tool="find"]').getAttribute('aria-pressed')).toBe('true');
-    // Its field has the focus; Esc closes it and gives the focus back to the rows.
+    // Its field has the focus; Esc closes the list under it first, then Find: the tools are back
+    // and the focus is the rows'.
     await vi.waitFor(() => expect(document.activeElement?.hasAttribute('data-find-text')).toBe(true));
-    plate.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await settle();
-    expect(document.querySelector('[data-find-window]')).toBeNull();
+    expect(all('[data-find-list="hint"]')).toHaveLength(1);
+    await press('Escape');
+    expect(all('[data-find-list]')).toHaveLength(0);
+    expect(shown.find.shown).toBe(true);
+    await press('Escape');
+    expect(document.querySelector('[data-find-bar]')).toBeNull();
     expect(shown.find.shown).toBe(false);
+    expect(tools().map((b) => b.dataset.gitTool)).toEqual(before);
+    expect(all('[data-git-tools-away]')).toHaveLength(0);
     expect(document.activeElement).toBe($('[data-git-rows]'));
   });
 
@@ -1178,7 +1178,7 @@ describe("the graph's island", () => {
     const field = () => document.activeElement?.hasAttribute('data-find-text') === true;
     await click('[data-git-tool="find"]');
     await vi.waitFor(() => expect(field()).toBe(true));
-    // A row clicked, the window stays; Ctrl+F from the rows goes to its field again.
+    // A row clicked, Find stays; Ctrl+F from the rows goes to its field again.
     const rows = $('[data-git-rows]');
     await click(all('[data-git-rows] [data-git-row]')[2] ?? rows);
     rows.focus();
@@ -1186,32 +1186,38 @@ describe("the graph's island", () => {
     expect(shown.find.shown).toBe(true);
     await press('f', { code: 'KeyF', ctrlKey: true });
     await vi.waitFor(() => expect(field()).toBe(true));
+    // The list under the field, then Find.
     await press('Escape');
-    expect(document.querySelector('[data-find-window]')).toBeNull();
+    await press('Escape');
+    expect(document.querySelector('[data-find-bar]')).toBeNull();
     expect(document.activeElement).toBe(rows);
   });
 });
 
 describe("the toolbar's Find", () => {
-  it('keeps its name and its icon alone while Find filters, pressed, no count over it', async () => {
+  it('is its icon alone, no count over it, and opens Find in the head', async () => {
     await repo.needRefs();
     const find = repo.find;
     onTestFinished(() => find.close());
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
     const tool = () => $('[data-git-tool="find"]');
-    const icon = () => tool().querySelector('svg')?.getAttribute('class');
-    const before = icon();
     expect(tool().getAttribute('aria-label')).toBe('Find');
-    find.byAuthor('Kim', 'k.kim@work.example');
-    find.set({ when: { kind: 'today' } });
-    await settle();
-    expect(tool().getAttribute('aria-label')).toBe('Find');
-    expect(icon()).toBe(before);
-    expect(tool().getAttribute('aria-pressed')).toBe('true');
+    expect(tool().getAttribute('aria-pressed')).toBeNull();
     expect([tool().textContent?.trim(), tool().querySelectorAll(':scope > :not(svg)').length]).toEqual([
       '',
       0,
+    ]);
+    await click(tool());
+    expect(find.shown).toBe(true);
+    expect(all('[data-git-tools-away]')).toHaveLength(1);
+    // Filters set elsewhere stand in it as chips.
+    find.byAuthor('Kim', 'k.kim@work.example');
+    find.set({ when: { kind: 'today' } });
+    await settle();
+    expect(all('button[data-find-chip][data-find-set]').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Author: Kim',
+      'Date: Today',
     ]);
   });
 });
@@ -1328,6 +1334,7 @@ describe("Find's steps", () => {
     onTestFinished(stop);
     const find = repo.find;
     onTestFinished(() => find.close());
+    show(GitToolbar, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const refs = repo.refs;
@@ -1392,23 +1399,6 @@ describe('where Find takes the graph', () => {
   }
   /** The id of the row whose message says `text`. */
   const idOf = (text: string) => repo.graph.commits.find((c) => c.subject.startsWith(text))?.id;
-  /**
-   * Find's window `high` px high: the whole rows it covers with its 4 px over it and the least 8
-   * under it.
-   */
-  function windowOf(high: number): number {
-    const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-      configurable: true,
-      get(this: HTMLElement) {
-        return this.matches('[data-find-window]') ? high : (offset?.get?.call(this) ?? 0);
-      },
-    });
-    onTestFinished(() => {
-      if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
-    });
-    return Math.ceil((4 + high + 8) / 32) * 32;
-  }
   async function search(author: string, email: string) {
     const refs = repo.refs;
     if (!refs) throw new Error('no refs');
@@ -1458,16 +1448,15 @@ describe('where Find takes the graph', () => {
     repo.find.follow([]);
   });
 
-  it('floats over the rows and changes nothing of the table as it comes and goes', async () => {
-    windowOf(32);
+  it('changes nothing of the table as it comes and goes: it is the head’s row, not over the rows', async () => {
     const box = await graphOf(10);
     const rowOf = (id: string | undefined) =>
       all('[data-git-rows] [data-git-row]').findIndex((r) => r.dataset.gitRow === id);
     const list = () => $('[data-git-rows] > div');
     const rows = () => $('[data-git-rows] > div > div:last-child');
     const height = list().style.height;
-    // The fifth commit chosen, then the newest, under it: no room over the rows, no scroll, the list
-    // as tall as before (the user: Find is a popup and does not change the table).
+    // The fifth commit chosen, then the newest: no room over the rows, no scroll, the list as tall as
+    // before.
     for (const id of [repo.graph.commits[4]?.id, repo.graph.commits[0]?.id]) {
       repo.select({ kind: 'commit', id: id ?? '' });
       await settle();
@@ -1479,62 +1468,11 @@ describe('where Find takes the graph', () => {
         height,
         true,
       ]);
-      expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+      expect(all('[data-git-graph] [role="search"]')).toHaveLength(0);
       repo.find.close();
       await settle();
       expect([box.scrollTop, rows().style.top, list().style.height]).toEqual([0, '0px', height]);
     }
-    // The wheel over the window scrolls the rows under it; with Ctrl it does not (the zoom).
-    repo.find.open();
-    await settle();
-    const plate = $('[data-find-window]');
-    const zoom = new WheelEvent('wheel', { deltaY: 40, bubbles: true });
-    // happy-dom's wheel takes no keys.
-    Object.defineProperty(zoom, 'ctrlKey', { value: true });
-    plate.dispatchEvent(zoom);
-    expect(box.scrollTop).toBe(0);
-    plate.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }));
-    expect(box.scrollTop).toBe(40);
-  });
-
-  it('brings a row it keeps to the first whole row under its window, but the first rows', async () => {
-    const cover = windowOf(32);
-    expect(cover).toBe(2 * 32);
-    // Six rows on screen from the fourth: Kim's newest, the fifth row, stands under the window.
-    const box = await graphOf(6, 3 * 32);
-    repo.find.open(false);
-    await settle();
-    expect(box.scrollTop).toBe(3 * 32);
-    await search('Kim', 'k.kim@work.example');
-    expect(repo.selection).toEqual({ kind: 'commit', id: idOf('Stage by hunk') });
-    // The list scrolls by whole rows: the fifth row is the first under the window's two.
-    expect(box.scrollTop).toBe(2 * 32);
-    // The next one Find keeps is in view under it: nothing moves.
-    repo.find.step(1);
-    await settle();
-    expect([repo.selection, box.scrollTop]).toEqual([
-      { kind: 'commit', id: idOf('Commit box keeps') },
-      2 * 32,
-    ]);
-    // At the top, Sam's newest, the second row, stays under the window: the list has no room above
-    // its first row to bring it down into.
-    repo.find.close();
-    await settle();
-    box.scrollTop = 0;
-    box.dispatchEvent(new Event('scroll'));
-    await settle();
-    await search('Sam', 'sam@home.example');
-    expect([repo.selection, box.scrollTop]).toEqual([{ kind: 'commit', id: idOf('Clamp terminal') }, 0]);
-    // Where the rows stood off a whole row, a step settles them on the nearest one that keeps it.
-    box.scrollTop = 32 + 10;
-    box.dispatchEvent(new Event('scroll'));
-    await settle();
-    repo.find.step(1);
-    await settle();
-    expect(box.scrollTop % 32).toBe(0);
-    // Closed as the tab closes it: the next search is read anew.
-    repo.find.close();
-    repo.find.follow([]);
   });
 
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {
