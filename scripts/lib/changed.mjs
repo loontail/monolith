@@ -14,8 +14,8 @@
 //   lint               the changed files of apps/desktop and of packages/design-system, each with
 //                      its own lint; all of one when what its lint reads changed (configs, rules,
 //                      the design system's stylesheets)
-//   svelte-check       the app when its sources or the design system's changed (svelte-check
-//                      --incremental), the design system when its own did, the viewers when theirs did
+//   svelte-check       the app when its sources or the design system's changed, the design
+//                      system when its own did, the viewers when theirs did
 //   js-test            vitest related to the changed files, per project (the app's tests follow the
 //                      design system's files they import); all of a project's tests when its config
 //                      or the dependencies changed
