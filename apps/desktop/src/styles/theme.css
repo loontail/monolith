@@ -2405,16 +2405,21 @@
 }
 /* Under glass that ground is the pane's frost, the rows fading into it by a mask: the frost covers the
    dock's whole box, whose place on the window it takes (lib/frost.ts), the mask clear above the fade's
-   36 px (66 with the rail). */
+   36 px (66 with the rail). The place is the dock's own: the dock turns it into a position, which it
+   paints nothing with, and the ground takes that position by a plain `inherit`, which every engine
+   hands to a pseudo-element. `--frost-x` is registered as not inherited: an `inherit` of it on the
+   pseudo-element that an engine drops leaves it at 0, the ground standing the drawing at the
+   window's corner, a lighter band of the frame's light over the island (seen on macOS). */
+:root[data-glass] [data-dock-float] > [data-dock] {
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+}
 :root[data-glass] [data-dock-float] > [data-dock]::before {
   top: 0;
   height: auto;
-  --frost-x: inherit;
-  --frost-y: inherit;
   background-color: var(--frame);
   background-image: var(--pane-paint);
   background-origin: border-box;
-  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-position: inherit;
   background-size: var(--pane-size);
   background-repeat: var(--pane-repeat);
   background-blend-mode: var(--pane-blend);
