@@ -1048,7 +1048,7 @@ export const scenes = {
     same('no other project', await page.locator('[data-pick-row][data-value="billing-api"]').count(), 0);
     same('from the + menu', [await kinds(), await activeTab(page)], [['chat', 'git'], 'git:atlas']);
   }),
-  // In Git each repository is a tab of its own: another one picked in the column's head opens its
+  // In Git each repository is a tab of its own: another one picked at the graph's head's start opens its
   // tab, named by it, and the first one stays with its own; going back to it shows its repository.
   'tabs-git-repos': checked(
     'tabs-git-repos',
@@ -1061,13 +1061,13 @@ export const scenes = {
           .locator('[data-tab-docs] [role="tab"][data-tab-kind="git"]')
           .evaluateAll((all) => all.map((el) => el.querySelector('[data-tab-name]')?.textContent?.trim()));
         const on = await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"] [data-tab-name]').innerText();
-        const crumb = await page.locator('[data-git-repo-crumb="picker"] [data-cut-text]').first().innerText();
+        const crumb = await page.locator('[data-git-toolbar]:visible [data-git-repo-name]').first().innerText();
         return { tabs, on: on.trim(), crumb: crumb.trim() };
       };
       same('one tab', await named(), { tabs: ['atlas'], on: 'atlas', crumb: 'atlas' });
       const pick = async (name) => {
-        await page.locator('[data-git-repo-crumb="picker"]').click();
-        await page.locator('[role="menu"]').getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+        await page.locator('[data-git-toolbar]:visible [data-git-repository="picker"]').click();
+        await page.locator('[role="menu"]').getByRole('menuitemradio', { name: new RegExp(`^${name}(\\s|$)`, 'u') }).click();
         await pause(page, 700);
       };
       await pick('web');

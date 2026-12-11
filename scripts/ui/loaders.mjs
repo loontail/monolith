@@ -271,7 +271,7 @@ export const scenes = {
       const commits = await page
         .locator("[data-git-graph]")
         .getAttribute("data-git-commits");
-      await page.locator("[data-git-repository]").click();
+      await page.locator("[data-git-toolbar]:visible [data-git-repository]").click();
       await pause(page, 300);
       await page
         .locator('[role="menuitemradio"][aria-checked="false"]')

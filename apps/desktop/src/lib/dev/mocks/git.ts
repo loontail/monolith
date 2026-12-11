@@ -640,6 +640,20 @@ function others(now: number): Repo[] {
 
 // ---- The states ----
 
+/** Names as long as a company's: two repositories', and the branch billing-sdk is on. */
+function longNames(repos: Repo[]): void {
+  const branch = '10313-sitemap-index-alerts';
+  for (const repo of repos) {
+    if (repo.view.id === 'docs') repo.view = { ...repo.view, name: 'hermes-infrastructure-archived' };
+    if (repo.view.id !== 'billing') continue;
+    repo.view = { ...repo.view, name: 'tenants-service-api' };
+    repo.content.locals = repo.content.locals.map((b) =>
+      b.name === 'fix/rounding' ? { ...b, name: branch } : b,
+    );
+    repo.content.branch = branch;
+  }
+}
+
 function staged(repo: Repo): void {
   repo.content.files = repo.content.files.map((f) => ({ ...f, group: 'staged', untracked: false }));
 }
@@ -978,6 +992,7 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    if (on('git-long-names')) longNames(this.repos);
     if (on('git-nested') || on('git-nested=one')) {
       // The atlas' history and changes in a subfolder; with several, the others beside it, and no
       // submodule: there is no repository around them.
@@ -2513,6 +2528,8 @@ class MockGit {
 export const git: MockArea = {
   flags: {
     'git-repos': 'six repositories in the first project of the picture',
+    'git-long-names':
+      'with git-repos: billing-sdk is tenants-service-api on 10313-sitemap-index-alerts, docs-site hermes-infrastructure-archived',
     'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
     'git-nested': 'the folder is no repository and holds five in its subfolders',

@@ -145,10 +145,15 @@ function same(what, is, should) {
 /** The words of the first element at `selector`, its spaces as one. */
 const words = async (page, selector) =>
   (await page.locator(selector).first().textContent())?.replace(/\s+/gu, ' ').trim();
+/**
+ * The repository's picker: at the start of the graph's head in Git, at the Changes head's end beside a
+ * chat.
+ */
+const REPO = ':is([data-git-toolbar]:visible, aside[data-panel="changes"]) [data-git-repository="picker"]';
 /** Picks a repository of the menu by its name; the pointer leaves the refs it closed over. */
 const pick = async (page, name) => {
-  await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
-  await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+  await page.locator(REPO).first().click();
+  await page.getByRole('menuitemradio', { name: new RegExp(`^${name}(\\s|$)`, 'u') }).click();
   // The picture has no pointer: it leaves the selector for the graph's empty foot.
   await page.mouse.move(900, 760);
   await pause(page, 500);
@@ -350,7 +355,7 @@ export const scenes = {
   ...ref('chr', {
     flags: 'git-repos',
     run: drafted('panel', async (page) => {
-      await page.locator('[data-git-repo-crumb="picker"]').click();
+      await page.locator(REPO).first().click();
       await page.locator('[role="menu"]').waitFor();
       // The pointer leaves the button, as in the picture.
       await page.mouse.move(700, 600);
@@ -358,8 +363,9 @@ export const scenes = {
     }),
     sizes: {
       'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 14, pad: '8px' },
-      // Each its name over its branch, or over what is wrong with it.
-      'a row': { at: '[role="menuitemradio"]', w: 324, h: 48, radius: 6 },
+      // Each its name alone; the last, infra, over what is wrong with it.
+      'a row': { at: '[role="menuitemradio"]:not(:last-child)', w: 324, h: 30, radius: 6 },
+      'a row with a problem': { at: '[role="menuitemradio"]:last-child', w: 324, h: 48, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
@@ -367,7 +373,7 @@ export const scenes = {
   ...ref('gits', {
     flags: 'git-repos',
     run: drafted('tab', async (page) => {
-      await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
+      await page.locator(REPO).first().click();
       await page.locator('[role="menu"]').waitFor();
       // The picture has no pointer: it leaves the chip, whose plate stays while its menu is open.
       await page.mouse.move(900, 760);
@@ -481,7 +487,7 @@ export const scenes = {
     await page.locator('aside[data-panel="changes"] [data-git-pane="panel"]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
     same('its button', await page.locator('[data-panel-button="changes"]').count(), 1);
-    same('the repository', (await page.locator('[data-git-repo-crumb="picker"] [data-cut-text]').first().innerText()).trim(), 'core');
+    same('the repository', (await page.locator(`${REPO} [data-git-repo-name]`).first().innerText()).trim(), 'core');
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
@@ -1591,7 +1597,7 @@ export const scenes = {
     await page.locator('[data-panel-button="changes"]').click();
     await page.locator('aside[data-panel="changes"][data-panel-floating]').waitFor();
     await pause(page, 400);
-    same('the repository in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
+    same('the branch in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-branch]').count(), 1);
     same('Push carries no count', await marks(page, 'push'), ['', 0]);
     const head = await page.locator('[data-git-toolbar]').boundingBox();
     const first = await page.locator('[data-git-toolbar] [data-git-tools]').first().boundingBox();
@@ -1604,8 +1610,9 @@ export const scenes = {
     await press(page, 'Escape');
     await pause(page, 300);
   }),
-  // Narrow, with a repository to choose as well: the picker is the column's head's, what makes and
-  // the history fold into the head's ⋯ where it is shortest, and nothing runs past the head's end.
+  // Narrow, with a repository to choose as well: the picker starts the graph's head, what makes and
+  // the history (and where it is shortest the sync tools too) fold into the head's ⋯, and nothing
+  // runs past the head's end.
   ...Object.fromEntries(
     [
       ['git-narrow-repos', 'narrow'],
@@ -1621,8 +1628,8 @@ export const scenes = {
         await page.locator('[data-panel-button="changes"]').click();
         await pause(page, 400);
         const head = page.locator('[data-git-toolbar]');
-        same('no picker in the head', await head.locator('[data-git-repository]').count(), 0);
-        same('the picker in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 1);
+        same('the picker in the head', await head.locator('[data-git-repository="picker"]').count(), 1);
+        same('none in the column’s head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 0);
         const room = await head.evaluate((bar) => {
           const last = bar.querySelector('[role="toolbar"] > :last-child')?.getBoundingClientRect();
           return last ? Math.round(bar.getBoundingClientRect().right - last.right) : null;
@@ -1940,12 +1947,12 @@ export const scenes = {
     const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
-  // Where Branch was: the repository, each of the project's its name over its branch; just a list,
-  // no marks of what is to commit, push or pull.
+  // The repository at the start of the graph's head: each of the project's by its name alone; just a
+  // list, no marks of what is to commit, push or pull.
   'git-repos-menu': tab('git-repos', async (page) => {
-    await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
+    await page.locator(REPO).first().click();
     const menu = page.locator('[role="menu"]');
-    await menu.getByRole('menuitemradio', { name: /^atlas main/u }).waitFor();
+    await menu.getByRole('menuitemradio', { name: /^atlas$/u }).waitFor();
     await pause(page, 300);
     same('state marks', await menu.locator('[data-mark]').count(), 0);
     const repeated = await menu.locator('[role="menuitemradio"]').evaluateAll((rows) =>
@@ -1970,7 +1977,7 @@ export const scenes = {
     await pause(page, 600);
   }),
   'git-partial': tab('git-repos,git-partial', async (page) => {
-    await page.locator('aside[data-panel="changes"] [data-git-repository]').click();
+    await page.locator(REPO).first().click();
     await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
     await pause(page, 300);
   }),
@@ -2930,7 +2937,7 @@ export const scenes = {
       const repository = page.locator('[data-panel="changes"] [data-git-repository]');
       await repository.waitFor();
       await pause(page, 600);
-      same('the checkout', (await repository.locator('[data-cut-text]').first().textContent())?.trim(), 'git-hunks');
+      same('the checkout', (await repository.locator('[data-git-repo-name]').first().textContent())?.trim(), 'git-hunks');
     },
   ),
   'git-dialog-remove-worktree': refsTab('', async (page) => {
