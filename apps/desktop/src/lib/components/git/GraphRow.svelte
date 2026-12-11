@@ -28,6 +28,8 @@
   import { cn } from '$lib/utils';
   import GraphCell from './GraphCell.svelte';
   import GraphRefs from './GraphRefs.svelte';
+  import { graphLive } from './liveContext';
+  import LiveFailure from './LiveFailure.svelte';
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'onclick'> {
     id: string;
@@ -115,6 +117,28 @@
               face: repo ? avatars.of(repo, author.email) : null,
             },
   );
+  // What runs on its node, failed there or went well (`repo.live`, by the graph's context).
+  const ofGraph = graphLive();
+  let live = $derived.by(() => {
+    const repo = ofGraph?.().repo;
+    if (!repo) return null;
+    const newest = commit?.stash ? repo.refs?.stashes[0]?.oid === commit.stash.oid : false;
+    return repo.live.node(commit?.id ?? null, newest);
+  });
+  /** This row's place among those that show an operation. */
+  const place = {};
+  let liveOp = $derived(live === null ? null : live.state === 'running' ? live.run.op : live.op);
+  $effect(() => {
+    const repo = ofGraph?.().repo;
+    if (repo && liveOp) return repo.live.show(liveOp, place);
+  });
+  /** Of several nodes a failure is on (commits picked together), the first holds its rim and popup. */
+  let holds = $derived(
+    live !== null && liveOp !== null && (ofGraph?.().repo.live.holds(liveOp, place) ?? false),
+  );
+  /** The node a failure's popup hangs from. */
+  let nodeAt = $state<HTMLElement | null>(null);
+
   /** Its message's words: the disabled ones off what Find keeps, else a merge's and a stash's muted. */
   let words = $derived(off ? 'text-disabled' : commit && (commit.stash || merge) ? 'text-muted' : undefined);
   /** Who wrote it, a merge too, as the tooltip of their name says them. */
@@ -172,8 +196,14 @@
       named={tips.length > 0}
       {off}
       {tones}
+      live={live?.state === 'failed' && !holds ? null : live?.state}
+      bind:liveAt={nodeAt}
     />
   </span>
+  {#if live?.state === 'failed' && holds && ofGraph}
+    {@const { repo: shown, projectId } = ofGraph()}
+    <LiveFailure {projectId} repo={shown} op={live.op} failure={live.failure} anchor={nodeAt} />
+  {/if}
   {#if commit}
     {#if marks && marks.length > 0}
       <!-- The words Find found stand out in it. -->

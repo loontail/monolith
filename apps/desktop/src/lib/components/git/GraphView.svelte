@@ -80,6 +80,7 @@
   import GraphGap from './GraphGap.svelte';
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
+  import { setGraphLive } from './liveContext';
   import RefMenu from './RefMenu.svelte';
   import TipMenu from './TipMenu.svelte';
   import WorkMenu from './WorkMenu.svelte';
@@ -95,6 +96,8 @@
   } = $props();
   const t = i18n.t;
   const uid = $props.id();
+  // Its pills and nodes show what runs on them.
+  setGraphLive(() => ({ projectId, repo }));
   const OVER = 8;
   /** A row brought into view the least way stands this far in from the edge it came in at, px. */
   const NEAR = 8;

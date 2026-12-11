@@ -253,6 +253,8 @@ const addRemote = async (page) => {
 };
 
 const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
+/** A failure, told at the pill or the node it failed on, or by the card where it has none on screen. */
+const FAILED = ':is([data-git-card] [data-git-strip="failed"], [data-git-live-failure])';
 const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 /** A scene of the Git tab. */
 const tab = (flags, run = async () => {}) =>
@@ -537,14 +539,19 @@ export const scenes = {
   'git-local-panel': panel('git-local'),
   'git-worktree-panel': panel('git-worktree'),
   'git-unborn-panel': panel('git-unborn'),
+  // A fetch turns the clouds of the pills it reads; the card says nothing of it.
   'git-running': tab('git-running', async (page) => {
     await tool(page, 'fetch').click();
-    await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-ref-live="running"] [data-ref-places] [data-spinner]').first().waitFor({ timeout: 5000 });
     await pause(page, 300);
+    same('no card', await page.locator('[data-git-card]').count(), 0);
   }),
-  // What runs is a card in the graph's corner (9 C): its phase as git prints it, its figure and bar,
-  // and Cancel at its corner. Nothing above the graph moves.
-  'git-push-running': tab('git-running', async (page) => {
+  // What runs where no pill or node of it is on screen (HEAD's pill scrolled away) is a card in the
+  // graph's corner (9 C): its phase as git prints it, its figure and bar, and Cancel at its corner.
+  // Nothing above the graph moves.
+  'git-push-running': tab('git-running,git-history', async (page) => {
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
     const head = () => page.locator('[data-git-rows] [data-git-row]').first().boundingBox();
     const before = await head();
     await tool(page, 'push').click();
@@ -578,22 +585,22 @@ export const scenes = {
     const over = await page.locator('[data-git-card]').boundingBox();
     same('the last row above the card', Boolean(last && over && last.y + last.height <= over.y), true);
   }),
-  // A failure stays with what can be done about it until it is closed.
+  // A failure stays at HEAD's pill, with what can be done about it, until it is closed.
   'git-push-failed': tab('git-error:behind', async (page) => {
     await tool(page, 'push').click();
-    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
-    await card.waitFor({ timeout: 5000 });
+    const popup = page.locator('[data-git-live-failure]');
+    await popup.waitFor({ timeout: 5000 });
     await pause(page, 300);
-    same('it is told', await card.getAttribute('role'), 'alert');
-    same('its line', (await card.innerText()).split('\n')[0], 'Pushing to origin/main failed');
+    same('its line', (await popup.getByRole('alert').innerText()).split('\n')[0], 'Pushing to origin/main failed');
     for (const name of ['Close', 'Pull', 'Show output'])
-      same(name, await card.getByRole('button', { name, exact: true }).count(), 1);
+      same(name, await popup.getByRole('button', { name, exact: true }).count(), 1);
+    same('no card', await page.locator('[data-git-card]').count(), 0);
   }),
-  // A push that took its time and went well says so for a moment.
+  // A push that took its time and went well rings on HEAD's pill.
   'git-push-done': tab('git-slow', async (page) => {
     await tool(page, 'push').click();
-    await page.locator('[data-git-card] [data-git-strip="running"]').waitFor({ timeout: 5000 });
-    await page.locator('[data-git-card] [data-git-strip="done"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-git-names] [data-ref-live="running"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-git-names] [data-ref-live="done"]').waitFor({ timeout: 5000 });
     await pause(page, 200);
   }),
   // The Changes window has no Pull of its own: Pull from the command bar runs, and the window says so
@@ -1981,7 +1988,7 @@ export const scenes = {
   'git-checkout-gone': refsTab('git-worktree-gone', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
     await page.keyboard.press('Enter');
-    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    const card = page.locator(FAILED);
     await card.getByText('whose folder is gone', { exact: false }).waitFor({ timeout: 5000 });
     await card.getByRole('button', { name: 'Forget the worktree' }).waitFor();
     await pause(page, 300);
@@ -1989,7 +1996,7 @@ export const scenes = {
   ...each('git-fail', FAILURES, (code) =>
     tab(`git-error:${code}`, async (page) => {
       await tool(page, 'fetch').click();
-      await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+      await page.locator(FAILED).first().waitFor({ timeout: 5000 });
       await pause(page, 200);
     }),
   ),
@@ -2833,7 +2840,7 @@ export const scenes = {
   'git-prompt-cancelled': tab('git-prompt:host', async (page) => {
     await tool(page, 'fetch').click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await page.locator(FAILED).first().waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
   'git-dialog-publish-hosts': tab('git-local', async (page) => {

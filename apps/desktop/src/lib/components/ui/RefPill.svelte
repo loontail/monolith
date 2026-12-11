@@ -35,10 +35,15 @@
   // (`data-press`: pressed, it is what is pressed, not the row). It takes no focus of its own: the
   // graph's rows are a list's options, and the refs column has its keys. A double click selects none
   // of its text.
+  // What runs on it (`live`) shows on it, taking no room of its own: a spinner where its check stands
+  // or in its cloud's place, the share done shaded in its words' colour with a 2 px line along its foot
+  // and the figure in its tail (× there under the pointer where it can be stopped: `oncancel`); a ring
+  // of its colour once it went well; a red rim and an alert mark once it failed.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
-  import { Check, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag } from './icons';
+  import { Check, CircleAlert, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag, X } from './icons';
+  import Spinner from './Spinner.svelte';
   import { tipProps } from './tip';
   import type { RefPillProps } from './types';
 
@@ -50,6 +55,8 @@
     places,
     tip,
     lane,
+    live,
+    oncancel,
     class: className,
     ...rest
   }: RefPillProps = $props();
@@ -66,8 +73,23 @@
   );
   const WORDS = { local: 'ui.ref.local', worktree: 'ui.ref.worktree', remote: 'ui.ref.remote' } as const;
   let where = $derived(marks.map((place) => t(WORDS[place])).join(', '));
-  /** A mark before the name: the commit's, HEAD's check or the tag's. */
-  let lead = $derived(detached || current || kind === 'tag');
+  let running = $derived(live?.state === 'running' ? live : null);
+  /** The spinner stands in the mark's place before the name, unless it turns in the cloud's. */
+  let spins = $derived(running !== null && running.how !== 'cloud');
+  /** What goes to or comes from its remote turns in its cloud's place, a cloud or not. */
+  let cloudSpins = $derived(running?.how === 'cloud');
+  /** The figure in its tail. */
+  let percent = $derived(running?.percent == null ? null : Math.round(running.percent));
+  let failed = $derived(live?.state === 'failed');
+  let news = $derived(live?.state === 'done' && live.news ? live.news : null);
+  /** Its tail: its places, what turns in its cloud's, the figure, × under the pointer. */
+  let tail = $derived(
+    marks.length > 0 || cloudSpins || percent !== null || news !== null || oncancel != null,
+  );
+  /** Its places stand in the tail, but where the figure takes their place. */
+  let showsPlaces = $derived(percent === null || cloudSpins);
+  /** A mark before the name: the commit's, HEAD's check or the tag's, or what runs or failed. */
+  let lead = $derived(detached || current || kind === 'tag' || spins || failed);
   /** What a mark is in where it is not on the pill's own ground: its kind's muted. */
   let quiet = $derived(tone === 'kind' && !filled ? 'text-muted' : undefined);
 </script>
@@ -83,7 +105,11 @@
   style:--pill-line={lane && lane !== 'off' ? lane.line : undefined}
   data-ref={kind}
   data-tone={tone === 'kind' ? undefined : tone}
+  style:--ref-done={percent === null ? undefined : `${percent}%`}
   data-press={rest.onclick != null ? '' : undefined}
+  data-ref-live={live?.state}
+  data-ref-leaving={running?.how === 'leave' ? '' : undefined}
+  aria-busy={running ? 'true' : undefined}
 >
   <!-- However narrow the pill, the name gives way before the mark before it: the mark keeps its
        room, and what does not fit is cut at the pill's right edge, never drawn over the places. -->
@@ -95,7 +121,11 @@
     )}
     data-ref-name
   >
-    {#if detached}
+    {#if spins}
+      <span class="grid size-3 shrink-0 place-items-center"><Spinner size={9} class="live-spin" /></span>
+    {:else if failed}
+      <span class="shrink-0" role="img" aria-label={t('ui.ref.failed')}><CircleAlert size={12} /></span>
+    {:else if detached}
       <GitCommitHorizontal size={12} class="shrink-0 opacity-85" />
     {:else if current}
       <span class="shrink-0" role="img" aria-label={t('ui.ref.current')}><Check size={12} /></span>
@@ -105,22 +135,66 @@
     <!-- Its whole name is its tooltip while it is cut, where the pill has none of its own. -->
     <CutText text={name} tip={!tip} class="leading-line" />
   </span>
-  {#if marks.length > 0}
+  {#if tail}
+    <!-- Its places (the cloud turning where its remote is read or written), the figure; under the
+         pointer × over them where it can be stopped, so the tail keeps its width. -->
     <span
       class={cn(
-        'flex shrink-0 items-center gap-[3px] pr-[5px]',
+        'flex shrink-0 items-center gap-[3px] pr-[5px] tabular-nums',
         filled ? 'bg-ref-tail pl-[5px]' : cn('-ml-0.5', quiet),
       )}
-      role="img"
-      aria-label={where}
       data-ref-places={marks.join(' ')}
     >
-      {#if places?.local}<Laptop size={12} />{/if}
-      {#if places?.worktree}<FolderGit2 size={12} />{/if}
-      {#if places?.remote}<Cloud size={12} />{/if}
+      <span class="slot grid place-items-center">
+        <span class="flex items-center gap-[3px]">
+          {#if showsPlaces && marks.length > 0}
+            <span class="flex items-center gap-[3px]" role="img" aria-label={where}>
+              {#if places?.local}<Laptop size={12} />{/if}
+              {#if places?.worktree}<FolderGit2 size={12} />{/if}
+              {#if places?.remote && !cloudSpins}<Cloud size={12} />{/if}
+            </span>
+          {/if}
+          {#if cloudSpins}<span class="grid size-3 place-items-center">
+              <Spinner size={9} class="live-spin" />
+            </span>{/if}
+          {#if percent !== null}
+            <span
+              class="figure"
+              role="progressbar"
+              aria-label={running?.label}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              data-ref-percent
+            >
+              {percent}%
+            </span>
+          {/if}
+        </span>
+        {#if oncancel}{@render stop()}{/if}
+      </span>
+      {#if news !== null}<span class="news" data-ref-news>↓{news}</span>{/if}
     </span>
   {/if}
 </span>
+
+{#snippet stop()}
+  <!-- Under the pointer it stands over the figure or the marks; the keys stop it with Esc. -->
+  <button
+    type="button"
+    tabindex="-1"
+    class="stop place-items-center"
+    aria-label={t('ui.cancel')}
+    onclick={(e) => {
+      e.stopPropagation();
+      oncancel?.();
+    }}
+    ondblclick={(e) => e.stopPropagation()}
+    data-ref-stop
+  >
+    <X size={12} />
+  </button>
+{/snippet}
 
 <style>
   .pill {
@@ -189,5 +263,101 @@
   }
   .pill[data-ref='head'][data-tone] {
     font-weight: var(--weight-semibold);
+  }
+  /* ---- What runs on it ---- */
+  .pill[data-ref-live] {
+    position: relative;
+  }
+  .pill :global(.live-spin) {
+    --spinner-head: currentColor;
+    --spinner-track: var(--live-track);
+  }
+  /* The share done: its words' colour over it up to the figure, a firmer line of it along its foot. */
+  .pill[style*='--ref-done']::before,
+  .pill[style*='--ref-done']::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    width: var(--ref-done);
+    background: currentColor;
+    pointer-events: none;
+    transition: width var(--motion-move) linear;
+  }
+  .pill[style*='--ref-done']::before {
+    inset-block: 0;
+    opacity: 0.2;
+  }
+  .pill[style*='--ref-done']::after {
+    bottom: 0;
+    height: 2px;
+    opacity: 0.8;
+  }
+  /* The figure keeps the width of 100 %, so it never moves what is beside it as it grows. */
+  .figure {
+    min-width: 4ch;
+    text-align: end;
+  }
+  /* × and what it stands over share one place: the tail keeps its width. */
+  .slot > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .stop {
+    display: none;
+    color: inherit;
+    cursor: default;
+  }
+  .pill:hover .stop {
+    display: grid;
+  }
+  .pill:hover .slot > :first-child {
+    visibility: hidden;
+  }
+  .pill[data-ref-leaving] {
+    opacity: 0.55;
+  }
+  /* It went well: one ring of its colour spreads from it and goes. */
+  .pill[data-ref-live='done'] {
+    animation: ref-ring var(--motion-ring) var(--ease-exit) 1 both;
+  }
+  @keyframes ref-ring {
+    from {
+      outline: 2px solid var(--pill-line, var(--line-strong));
+      outline-offset: 0;
+    }
+    to {
+      outline: 2px solid transparent;
+      outline-offset: 4px;
+    }
+  }
+  .news {
+    padding-left: 2px;
+    animation: ref-news var(--motion-told) var(--ease-exit) 1 both;
+  }
+  @keyframes ref-news {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  .pill[data-ref-live='failed'] {
+    outline: 1.5px solid var(--error-fill);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pill[data-ref-live='done'],
+    .news {
+      animation: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .pill[style*='--ref-done']::before {
+      background: Highlight;
+    }
+    .pill[data-ref-live='failed'] {
+      outline-color: CanvasText;
+    }
   }
 </style>

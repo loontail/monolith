@@ -741,6 +741,9 @@
   /* The track a spinner's head (and an avatar's ring of work) turns on: the strong line; a ground
      of its own sets its own (`--on-primary-track` on the primary button). */
   --spinner-track: var(--line-strong);
+  /* A spinner's track over what runs where it was started (a Git pill, a graph's node): its own
+     colour, faint; whose colour is `color` there. */
+  --live-track: color-mix(in srgb, currentColor 26%, transparent);
   /* A spinner's track on the primary button. */
   --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
   /* Blame's bars by age among a file's commits, from its newest change to its oldest
@@ -784,7 +787,9 @@
      it hangs, a dialog and the command bar in `--motion-dialog`, most of the way there in the first
      frames (`--ease-enter`); it goes in `--motion-exit`, fading from its first frame
      (`--ease-exit`); the right column and the panel that floats come and go in `--motion-panel`.
-     What moves into its place decelerates (`--ease`). Text in an island is never faded or moved at
+     What moves into its place decelerates (`--ease`). What went well where it ran (a Git pill, a
+     graph's node) spreads one ring that goes in `--motion-ring`; what it brought stays for
+     `--motion-told` (`LIVE_DONE_MS`). Text in an island is never faded or moved at
      rest: its colours change, the frost over it moves. theme.css applies these; lib/motion.ts repeats
      the ones Svelte's transitions and the app's timers need, and less motion ends them all at once. */
   --motion-hover: 100ms;
@@ -794,6 +799,8 @@
   --motion-dialog: 160ms;
   --motion-exit: 90ms;
   --motion-panel: 240ms;
+  --motion-ring: 900ms;
+  --motion-told: 2400ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
   --ease-exit: cubic-bezier(0, 0, 0.2, 1);
