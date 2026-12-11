@@ -272,6 +272,36 @@ export const scenes = {
       return off === 0 || `its words ${off} px off the labels'`;
     });
   }),
+  // The words of the integrations, of Connect an integration and of Sign commits start on one
+  // column, past their logo, plus and key, which stand on one column too.
+  "sgp-columns": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await expectThat(p, "the rows' words and marks on one column each", () => {
+      const rows = [
+        ...document.querySelectorAll("[data-host-row]"),
+        document.querySelector('[data-setting-row="git-connect-host"]'),
+        document.querySelector('[data-setting-row="git-profile-signing"]'),
+      ];
+      if (rows.some((r) => !r)) return "a row is missing";
+      const at = (el) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return Math.round(range.getBoundingClientRect().x);
+        }
+        return null;
+      };
+      const mid = (el) => {
+        const box = el.querySelector("svg").parentElement.getBoundingClientRect();
+        return Math.round(box.x + box.width / 2);
+      };
+      const words = new Set(rows.map(at));
+      const marks = new Set(rows.map(mid));
+      return (words.size === 1 && marks.size === 1) || `words at ${[...words]}, marks at ${[...marks]}`;
+    });
+  }),
   "sgp-open-ssh-free": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Work");
@@ -510,6 +540,16 @@ export const scenes = {
           !document.querySelector('[data-setting-row="git-profile-signing"]')) ||
         "it does not",
     );
+  }),
+  // New SSH key: its dialog, a name to give the key.
+  "sgp-new-key": mock(`${SETTINGS},git-keys-none`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing-none"] button')
+      .click();
+    await p.getByRole("dialog", { name: "New SSH key" }).waitFor();
+    await pause(p, 400);
   }),
   "sgp-keys": mock(SETTINGS, async (p) => {
     await ready(p);
@@ -950,7 +990,12 @@ export const scenes = {
     `${PROJECTS},git-repos,git-project-unreadable`,
     projectReady,
   ),
-  "sproj-looking": mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+  // Its spinner, and its words where there is no repository, stand in a row of a setting's height
+  // and inset: nothing under it moves when the repositories come.
+  "sproj-looking": {
+    ...mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+    sizes: { "the row's spinner": { at: '[data-setting-row="git-profile"]', h: 40, pad: "0px 14px" } },
+  },
   "sproj-failed": mock(`${PROJECTS},git-project-failed`, async (p) => {
     await page(p)
       .locator('[data-setting-row="git-profile"][data-row-state="failed"]')
@@ -967,6 +1012,15 @@ export const scenes = {
       "New worktree waits for a repository",
       () => document.querySelector('[data-settings-group="worktree"]') === null,
     );
+    await expectThat(p, "its words stand in a row of a setting's height, 14 px in", () => {
+      const row = document.querySelector('[data-setting-row="git-profile"]');
+      const box = row?.getBoundingClientRect();
+      const card = row?.closest("[data-card]")?.getBoundingClientRect();
+      return (
+        (box && card && Math.round(box.height) === 40 && getComputedStyle(row).paddingLeft === "14px") ||
+        `${Math.round(box?.height ?? 0)} high, ${row && getComputedStyle(row).paddingLeft} in`
+      );
+    });
     await pause(p, 300);
   }),
   "sproj-menu": mock(PROJECTS, async (p) => {

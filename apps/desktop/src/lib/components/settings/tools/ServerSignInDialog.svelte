@@ -57,7 +57,8 @@
     {:else if flow.phase === 'starting'}
       <p class="flex items-center gap-2 text-muted" role="status"><Spinner />{t('tools.signIn.opening')}</p>
     {:else if flow.phase === 'browser'}
-      <p role="status">{t('tools.signIn.browser')}</p>
+      <!-- It waits for the browser: its spinner says so, as a Git host's sign-in does. -->
+      <p class="flex items-center gap-2" role="status"><Spinner />{t('tools.signIn.browser')}</p>
     {:else if flow.phase === 'ended' || flow.phase === 'done'}
       <p role="status" data-tools-signed-in>{t('tools.signIn.done')}</p>
     {:else if failure !== null}

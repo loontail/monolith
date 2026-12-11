@@ -145,7 +145,8 @@ export const scenes = {
     await take(page, PNPM);
     await page.locator('[data-account-select]').click();
     await page.getByRole('menuitemradio', { name: 'Claude Work' }).click();
-    await page.locator(PNPM).waitFor();
+    // The account before's rules stay, out of reach, until Claude Work's are read.
+    await page.locator(`[data-rules-list]:not([inert]) ${PNPM}`).waitFor();
     await expectState(page, PNPM, 'set');
     // The next time Settings opens it is the open chat's again.
     await page.keyboard.press('Escape');

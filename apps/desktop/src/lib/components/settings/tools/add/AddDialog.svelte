@@ -70,8 +70,11 @@
     data-tools-add-dialog={flow.segment}
   >
     {#if !flow.editing}
+      <!-- Across the dialog, its kinds sharing it: a well that ends past its last kind would end in
+           the air. -->
       <Segmented
         label={t('tools.add.title')}
+        class="flex w-full *:flex-1 *:justify-center"
         value={flow.segment}
         items={segments}
         disabled={flow.running}

@@ -27,6 +27,7 @@
   import { problemKey } from '$lib/tools/store.svelte';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
   import RowState from '../RowState.svelte';
+  import { ROW_STATE } from '../states';
   import SettingsPage from '../SettingsPage.svelte';
   import AddDialog from './add/AddDialog.svelte';
   import PluginOptionsDialog from './PluginOptionsDialog.svelte';
@@ -75,8 +76,6 @@
   const serverProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson');
   let retrying = $state(false);
-  /** What a group says in place of its tools: as high as a tool's row of one line. */
-  const STATE = 'in-data-card:min-h-row-setting in-data-card:px-card';
 
   async function readAccounts(): Promise<void> {
     retrying = true;
@@ -89,7 +88,7 @@
      as every page of Settings waits. -->
 {#snippet waiting()}
   <CardList label={t(GROUP_LABEL[GROUPS[0]])} density="settings" data-tools-reading>
-    <LoadingState scale="row" class={STATE} />
+    <LoadingState scale="row" class={ROW_STATE} />
   </CardList>
 {/snippet}
 
@@ -124,7 +123,7 @@
       <CardList density="settings" data-tools-error>
         <ErrorState
           scale="row"
-          class={STATE}
+          class={ROW_STATE}
           text={t('tools.notRead', { reason: tools.error.message })}
           actions={[{ label: t('ui.tryAgain'), busy: tools.reading, onclick: () => void tools.read() }]}
         />
@@ -164,7 +163,7 @@
                 <ToolRow {row} rows={groups[group]} />
               {/each}
               {#if groups[group].length === 0 && !(group === 'server' && view?.serversCheckedAt === null)}
-                <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
+                <EmptyState scale="row" class={ROW_STATE} text={t(GROUP_EMPTY[group])} />
               {/if}
             </CardList>
           {/each}

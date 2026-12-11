@@ -49,7 +49,10 @@
     <!-- The CLI said it has none to give: asking again would say the same. -->
     {#if limits.loaded && !unreported}
       {#if checking}
-        <span class="grid h-control-sm w-12 place-items-center"><Spinner /></span>
+        <!-- Where Check's words ended, on the card's edge: the slot hangs 12 px past it, as the button's padding does. -->
+        <span class="grid h-control-sm w-12 items-center justify-items-end pr-3" data-limits-checking>
+          <Spinner />
+        </span>
       {:else}
         <Button variant="ghost" size="sm" onclick={check} data-limits-check>
           {failed ? t('ui.tryAgain') : t('limit.check')}

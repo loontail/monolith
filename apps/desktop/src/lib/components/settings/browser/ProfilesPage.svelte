@@ -31,6 +31,7 @@
   import { cn } from '$lib/utils';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
+  import { ROW_STATE } from '../states';
   import ProfileForm from './ProfileForm.svelte';
 
   const t = i18n.t;
@@ -266,7 +267,7 @@
   {@const wrong = failed[profile.id]}
   <div
     class={cn(
-      'group relative flex min-h-row-setting min-w-0 items-center gap-3 px-card py-2.5',
+      'group relative flex min-h-row-setting min-w-0 items-center gap-3 py-1 pr-2 pl-card',
       dragged === profile.id && 'bg-hover',
     )}
     aria-busy={going}
@@ -346,6 +347,7 @@
             {...props}
             label={t('browser.profiles.more', { name: profile.label })}
             icon={Ellipsis}
+            size="row"
             iconSize={16}
             tip={false}
             busy={going}
@@ -402,10 +404,20 @@
           oncancel={() => void closeForm()}
         />
       {:else}
-        <AddRow label={t('browser.profiles.add')} onclick={() => (editing = NEW)} data-profile-add />
+        <AddRow
+          class="[&>:first-child]:w-6"
+          label={t('browser.profiles.add')}
+          onclick={() => (editing = NEW)}
+          data-profile-add
+        />
       {/if}
     {:else if noDatabase}
-      <EmptyState scale="row" text={t('browser.settings.noDatabase')} data-browser-unknown />
+      <EmptyState
+        scale="row"
+        class={ROW_STATE}
+        text={t('browser.settings.noDatabase')}
+        data-browser-unknown
+      />
     {:else if unread}
       <!-- Busy while it asks again: "Try again" stays, and so does the focus. -->
       <RowState
@@ -415,7 +427,7 @@
         onretry={() => void read()}
       />
     {:else}
-      <div data-browser-loading><LoadingState scale="row" /></div>
+      <div data-browser-loading><LoadingState scale="row" class={ROW_STATE} /></div>
     {/if}
   </CardList>
 </SettingsPage>

@@ -12,6 +12,7 @@
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
+  import { ROW_STATE } from '../states';
   import SiteRules from './SiteRules.svelte';
 
   const t = i18n.t;
@@ -91,7 +92,7 @@
 <SettingsPage title={t('settings.nav.browser')}>
   {#if browser.status && !browser.available}
     <CardList density="settings" data-settings-group="browser">
-      <EmptyState scale="row" text={t('browser.error.unsupported')} />
+      <EmptyState scale="row" class={ROW_STATE} text={t('browser.error.unsupported')} />
     </CardList>
   {:else}
     <CardList label={t('browser.settings.search')} density="settings" data-settings-group="search">
