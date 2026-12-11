@@ -511,9 +511,16 @@ export const scenes = {
           checked: all.filter((tab) => tab.querySelector(':scope > svg:last-child')).length,
           right: check ? Math.round(chosen.getBoundingClientRect().right - check.getBoundingClientRect().right) : null,
           ground: chosen && !chosen.matches(':hover') ? getComputedStyle(chosen).backgroundColor : null,
+          // The panel's sides on the row's border, not a pixel inside it.
+          edges: (() => {
+            const row = document.querySelector('[data-master-current]')?.parentElement?.getBoundingClientRect();
+            const box = document.querySelector(at)?.getBoundingClientRect();
+            return row && box ? [Math.round(box.left - row.left), Math.round(box.right - row.right)] : null;
+          })(),
         };
       }, panel);
       const problems = [];
+      if (look.edges?.some((d) => d !== 0)) problems.push(`the panel stands ${look.edges.join(', ')} px off the row's sides`);
       if (look.heights.some((h) => h !== 30)) problems.push(`rows ${look.heights.join(', ')} high, not 30`);
       if (look.checked !== 1 || look.right !== 8)
         problems.push(`${look.checked} rows checked, ${look.right} px from the right`);

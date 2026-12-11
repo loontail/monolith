@@ -95,6 +95,9 @@
   let open = $state(false);
   let list = $state<HTMLElement>();
   let page = $state<HTMLElement>();
+  /** The list as one row, narrow: its border. */
+  let current = $state<HTMLElement>();
+  let currentWidth = $state(0);
   let chosen = $derived(items.find((i) => i.id === selected) ?? items[0]);
   /** The last thing whose page was ready, by its id. */
   const lastReady = new Held(() => {
@@ -217,6 +220,8 @@
   {#if narrow}
     <!-- The page's head: where its title stands on other pages, its end clear of the close button. -->
     <div
+      bind:this={current}
+      bind:offsetWidth={currentWidth}
       class="mt-page-gap mr-[calc(var(--space-page-x)+--spacing(10))] ml-page-x shrink-0 rounded-sm border border-line"
     >
       <Popover.Root bind:open>
@@ -236,7 +241,12 @@
             </MasterRow>
           {/snippet}
         </Popover.Trigger>
-        <Popover.Content width="anchor" {label}>
+        <!-- As wide as the row's border, its edges on the border's. -->
+        <Popover.Content
+          width={currentWidth}
+          over={() => current?.getBoundingClientRect() ?? new DOMRect()}
+          {label}
+        >
           <!-- In the panel's padding too, so the add row's line meets the panel's edges. -->
           <Menu.Scroll>{@render rows(true)}</Menu.Scroll>
         </Popover.Content>
