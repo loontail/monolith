@@ -156,7 +156,8 @@
   onkeydown={onblockkey}
   data-find
 >
-  <div bind:this={field} class="mb-1.5">
+  <!-- 6 px over what follows it; alone, the panel's head keeps as much under it as over it. -->
+  <div bind:this={field} class={asked ? 'mb-1.5' : undefined}>
     <SearchField
       bind:ref
       bind:value={s.query}

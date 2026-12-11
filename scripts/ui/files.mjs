@@ -28,6 +28,8 @@ const FILES = {
     pad: '0px 10px',
   },
   'the field’s glyph': { at: `${PANEL} [data-measure="find-field"] svg`, of: PANEL, x: 16 },
+  // As far over the line under it as under the panel's head: 10 px, 30 the field, 10.
+  'the head of the field': { at: `${PANEL} > [data-pane-head]`, h: 50, pad: '10px 6px' },
 };
 /** The folders the picture shows open. */
 const DRAWN = [

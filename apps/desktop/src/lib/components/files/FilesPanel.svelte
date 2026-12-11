@@ -281,7 +281,7 @@
   {:else if place && find && tree}
     <div
       bind:offsetHeight={band}
-      class="relative z-sticky -mx-1.5 flex shrink-0 flex-col px-1.5 pt-2.5 pb-1"
+      class="relative z-sticky -mx-1.5 flex shrink-0 flex-col px-1.5 py-2.5"
       data-pane-head
       data-over
     >
