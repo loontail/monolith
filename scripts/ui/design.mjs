@@ -468,8 +468,12 @@ const rowLineProblems = (page) =>
       );
       if (rows.length < 2) continue;
       const first = rows[0].getBoundingClientRect();
-      const boxless = getComputedStyle(card).borderTopWidth === '0px';
-      const at = `${card.closest('[data-gallery] > [data-theme]')?.dataset.theme}, ${card.closest('section')?.getAttribute('aria-label') ?? '?'}`;
+      // Under glass every card's edge is a ring inside it, not a border: whether it has a box is
+      // where it stands (theme.css: a panel, Git's column, a section of rows).
+      const boxless =
+        card.closest('[data-panel], [data-git-column], [data-group-section]') !== null &&
+        card.querySelector('textarea[data-bare]') === null;
+      const at = `${card.closest('[data-gallery] > [data-theme]')?.dataset.theme}, ${card.closest('section[aria-label]')?.getAttribute('aria-label') ?? '?'}`;
       for (const row of rows.slice(1)) {
         const box = row.getBoundingClientRect();
         const name = row.textContent.trim().slice(0, 30);
