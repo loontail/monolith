@@ -65,7 +65,9 @@
       <Spinner />
       <span class="text-muted">{t('ctx.signIn.opening')}</span>
     {:else}
-      <CutText text={t('ctx.signIn.browser')} class="flex-1" />
+      <!-- It waits on the browser: the spinner stays, as it does while the browser opens. -->
+      <Spinner />
+      <CutText text={t('ctx.signIn.browser')} class="flex-1 text-muted" />
       <Button
         variant="ghost"
         size="sm"
