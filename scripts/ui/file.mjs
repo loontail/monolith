@@ -517,6 +517,9 @@ export const scenes = {
       .locator('[data-file-strip="large"] [data-strip-do]')
       .evaluateAll((all) => all.map((el) => `${el.dataset.stripDo}:${el.innerText.trim()}`));
     if (actions.join() !== 'reveal:Show in Explorer') throw new Error(`the strip offers ${actions.join()}`);
+    // Read-only, line by line: no lone Edit pill says otherwise.
+    const pills = await page.locator('[data-file-tab] [data-measure="chips"]').count();
+    if (pills !== 0) throw new Error('a text too large to edit has a pill');
     await pause(page, 300);
   }),
   // A text that cannot be read: why, then Try again, then Show in Explorer.
