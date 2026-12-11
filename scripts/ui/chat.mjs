@@ -1024,7 +1024,25 @@ export const scenes = {
     await last.click({ button: 'right' });
     await pause(page, 400);
   }),
-  'fork-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Its divider: the dot before the time as far from the time as from the words before it.
+  'fork-chat': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+    const time = page.locator(`${LOG} [data-divider="branched"] [data-divider-time]`).first();
+    await time.scrollIntoViewIfNeeded();
+    const gaps = await time.evaluate((el) => {
+      const [dot, stamp] = el.children;
+      const before = el.previousElementSibling;
+      if (!dot || !stamp || !before) return null;
+      const range = document.createRange();
+      range.selectNodeContents(dot);
+      const ink = range.getBoundingClientRect();
+      return [
+        Math.round(ink.left - before.getBoundingClientRect().right),
+        Math.round(stamp.getBoundingClientRect().left - ink.right),
+      ];
+    });
+    if (!gaps || gaps[0] !== gaps[1]) throw new Error(`the time's dot stands ${JSON.stringify(gaps)} from its sides`);
+  }),
   // Fork under an earlier answer, shown with the pointer: the new chat's history ends at that answer.
   'fork-answer': mock('demo,open:m1', async (page) => {
     await pause(page, 900);
