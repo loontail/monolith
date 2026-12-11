@@ -475,9 +475,17 @@ export const scenes = {
       document.querySelector('[data-settings-group="limits"] button') === null || 'it has one',
     );
   }),
+  // The spinner stands where Check's words ended, on the card's edge.
   ...accounts('limits-checking', ',acc-limits-none,acc-limits-checking', async (page) => {
     await page.locator('[data-limits-check]').click();
     await pause(page, 400);
+    await expectThat(page, "the spinner at Check's end", () => {
+      const card = document.querySelector('[data-settings-group="limits"] > [data-card]')?.getBoundingClientRect();
+      const spinner = document.querySelector('[data-limits-checking] > *')?.getBoundingClientRect();
+      if (!card || !spinner) return 'no card or no spinner';
+      const off = Math.round(card.right - spinner.right);
+      return off === 0 || `${off} px in from the card's edge`;
+    });
   }),
   'limits-checked': mock('ref,open:working,settings:aiAccounts,acc-limits-none', async (page) => {
     await page.locator('[data-limits-check]').click();
