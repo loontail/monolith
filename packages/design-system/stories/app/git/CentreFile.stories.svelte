@@ -16,8 +16,8 @@
   const opened =
     (source: (repo: RepoState) => DiffSource, mode: CentreMode = 'diff', split = false) =>
     async () => {
-      setSplit(split);
       const repo = await atlas('tab');
+      setSplit(split);
       repo.open(source(repo), mode);
       return { repo };
     };

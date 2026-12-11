@@ -2,7 +2,7 @@
 // and its checkout read as the tab reads it (its state, names and first commits), so a story can show
 // any part of Git on its own. Called from a story's `setup`, once the mocks and the start are in.
 
-import { git, gitDialogs } from '$lib/git';
+import { git, gitDialogs, setFilesTree, setSplit } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { scopeOf } from '$lib/git/solo';
 import { gitUi } from '$lib/git/ui.svelte';
@@ -40,6 +40,15 @@ export async function atlas(where: 'tab' | 'panel' = 'tab', graph = true): Promi
   if (!repo) throw new Error(`atlas shows no checkout in its ${where}`);
   repo.centre = null;
   repo.select({ kind: 'work' });
+  // What the app keeps for the next run (the page's storage, which every story shares) starts as a
+  // first run has it: no message typed, Find closed and keeping all, Unified, the files as a list.
+  repo.draft = '';
+  repo.amend = false;
+  repo.focus = null;
+  repo.find.close();
+  repo.find.hide = false;
+  setSplit(false);
+  setFilesTree(false);
   repo.look('tab');
   // A state that never ends (the history on its way) shows as it stands after a moment.
   await settled(repo.refresh(true), 3000);

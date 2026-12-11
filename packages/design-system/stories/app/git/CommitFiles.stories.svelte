@@ -13,8 +13,8 @@
   const of =
     (pick: (repo: RepoState) => string | null | undefined, tree = false) =>
     async () => {
-      setFilesTree(tree);
       const repo = await atlas('tab');
+      setFilesTree(tree);
       const id = pick(repo) ?? '';
       const view = await repo.needCommit(id);
       return { repo, id, files: view?.files ?? [], truncated: view?.filesTruncated ?? false };
