@@ -291,9 +291,9 @@ export const LAYER_SIZES = {
     'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 324, h: 30, radius: 6 },
   },
   acc: {
-    // 8 + its label 22 + three rows of two lines and one of one, 2 apart + the line's 13 + the row
+    // 8 + its label 28 + three rows of two lines and one of one, 2 apart + the line's 13 + the row
     // that adds + 8.
-    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 261, radius: 14, pad: '8px' },
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 267, radius: 14, pad: '8px' },
     'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 48, radius: 6 },
     // Its marks are 24, as in every menu, and a row of one line is a row's 30 with one.
     'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },

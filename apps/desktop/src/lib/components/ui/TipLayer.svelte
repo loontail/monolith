@@ -277,7 +277,7 @@
     bind:this={box}
     role="tooltip"
     class={[
-      'pointer-events-none fixed z-tip inline-flex w-max max-w-tip items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards py-1 pl-2 text-caption leading-mark break-words text-fg shadow-tip frost',
+      'pointer-events-none fixed z-tip flex w-max max-w-tip items-start gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards py-1 pl-2 text-caption leading-mark break-words text-fg shadow-tip frost',
       // Its last cap in its corner, as far from its end as from its top and foot.
       tip.keys.length > 0 ? 'pr-1' : 'pr-2',
       shown ? !still && 'animate-in fade-in-0' : 'animate-out fade-out-0',
@@ -289,9 +289,13 @@
     data-overlay="tooltip"
     {@attach open ? overlay('tooltip', RADIUS) : undefined}
   >
-    <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
-    {#if tip.note}<span class="shrink-0 text-muted">{tip.note}</span>{/if}
-    <!-- Its caps are as high as its line: it keeps a line's height. -->
+    <!-- The words take what the keys leave and wrap there, never a letter to a line: the note beside
+         the text while both fit on one line, else on lines of its own under it. -->
+    <span class="flex min-w-0 flex-wrap gap-x-2" data-tip-words>
+      <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
+      {#if tip.note}<span class="min-w-0 text-muted">{tip.note}</span>{/if}
+    </span>
+    <!-- Its caps are as high as its line: they keep a line's height, by the words' first. -->
     {#if tip.keys.length > 0}<Keys keys={tip.keys} size="xs" />{/if}
   </div>
 {/if}

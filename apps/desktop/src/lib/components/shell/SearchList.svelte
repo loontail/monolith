@@ -358,7 +358,6 @@
       <!-- With nothing typed, the first of them, with their keys: what to do next. -->
       <PickList.Group
         label={t(empty && scope === 'all' ? 'shell.search.suggested' : 'shell.search.commands')}
-        strong
       >
         {#each shownCommandRows as { item, match } (item.id)}
           <PickList.Item
@@ -377,7 +376,7 @@
       </PickList.Group>
     {/if}
     {#if shownSettings.length > 0}
-      <PickList.Group label={t('shell.search.settings')} strong>
+      <PickList.Group label={t('shell.search.settings')}>
         {#each shownSettings as { item, match } (`${item.section}/${item.row ?? ''}`)}
           <PickList.Item
             value={`setting:${item.section}/${item.row ?? ''}`}
@@ -400,7 +399,7 @@
 </PickList.Root>
 
 {#snippet chatGroup()}
-  <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
+  <PickList.Group label={t('shell.search.chats')} right={messages.slow ? turning : undefined}>
     {#if !app.chatsRead}
       {#if app.loading}
         <PickList.Loading />
@@ -455,7 +454,7 @@
 {/snippet}
 
 {#snippet filesRows()}
-  <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>
+  <PickList.Group label={t('shell.search.files')} right={looking ? turning : undefined}>
     {#if unread !== null}
       <PickList.Failed
         value="retry:files"

@@ -2,7 +2,7 @@
 // panel, its rows, the row at the end that adds something, the words over a group, the line between
 // groups. A menu that opens from a button and the menu of a right click look the same.
 
-import { ROW, ROW_GAP as ROW_GAP_SIZE, ROW_LABEL } from '$lib/sizes';
+import { ROW, ROW_GAP as ROW_GAP_SIZE } from '$lib/sizes';
 import { tv } from '../tv';
 
 /**
@@ -39,8 +39,11 @@ export const ROW_GAP_PX = ROW_GAP_SIZE;
  * line's 6 px over and under it (`menuLine`'s `my-1.5`).
  */
 export const ADD_PX = 6 + 1 + 6 + ROW_PX;
-/** The words over a group (`menuLabel`) of one line, at every size of the words. */
-export const LABEL_PX = ROW_LABEL;
+/**
+ * The words over a group (`menuLabel`) of one line, at every size of the words: 6 over its line of
+ * 18, 4 under it.
+ */
+export const LABEL_PX = 6 + 18 + 4;
 
 /** How high `count` rows of one line stand, from the top of the first to the foot of the last. */
 export function rowsPx(count: number): number {
@@ -89,12 +92,14 @@ export const menuRow = tv({
 });
 
 /**
- * The words over a group of rows: "Commit and push as", as the side bar's: 22 high, on its rows'
- * line of words, 4 over the first of them. Its lines are 18 high whatever the size of the words, so
- * a list of a group's rows can end at a row's foot (`LABEL_PX`); words that wrap make it higher.
+ * The words over a group of rows: "Commit and push as", on its rows' line of words. They stand 6
+ * under the top of their box as a row's words do under its top, so at the panel's top they are as
+ * far from its edge as from its side (8 of padding and 10 in), and under a line as far from it as a
+ * row's words; 4 over the first of their rows, nearer to those than to what is above. Its lines are
+ * 18 high whatever the size of the words, so a list of a group's rows can end at a row's foot
+ * (`LABEL_PX`); words that wrap make it higher.
  */
-export const menuLabel =
-  'flex min-h-row-label items-end px-row-x pb-1 text-caption leading-line text-muted wrap-anywhere';
+export const menuLabel = 'flex px-row-x pt-1.5 pb-1 text-caption leading-line text-muted wrap-anywhere';
 
 /**
  * The line between groups, and over the row that adds: through the panel's padding to a pixel from
