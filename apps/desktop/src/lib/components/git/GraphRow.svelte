@@ -287,6 +287,15 @@
   :global(:root[data-glass]) .row[data-join='top bottom'] {
     box-shadow: none;
   }
+  /* The row whose top stands on the column heads' foot (the first, or the first scrolled to): that
+     line is its top edge, so the chosen band draws neither its rule nor its light along its top
+     there again, chosen, under the pointer or pressed; its foot keeps its rule. */
+  .row[data-under-head] {
+    --band-edge: var(--lit-under), inset 0 -1px 0 var(--band-rule);
+  }
+  :global(:root[data-glass]) .row[data-under-head][data-join='bottom'] {
+    box-shadow: var(--lit-under);
+  }
   /* The count of the other names, and a grey pill, keep their edge on the chosen plate. */
   .row[aria-selected='true']
     :global([data-git-refs-cell] > span:first-child :is([data-ref-more], [data-ref][data-tone='off'])) {

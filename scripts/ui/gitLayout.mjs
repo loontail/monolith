@@ -120,6 +120,55 @@ const find = async (pop, text) => {
 };
 
 export const scenes = {
+  // The top row chosen: the column heads' foot is its top edge, no second line under it, at rest,
+  // under the pointer, pressed and with the keys' focus; a row under the pointer above the chosen
+  // one; the first row scrolled to, chosen, the same.
+  ...both('gl-top-row', '', async (page, { shot, resize }) => {
+    const rows = page.locator('[data-git-rows] [data-git-row]');
+    await rows.nth(0).click();
+    await away(page);
+    await pause(page, 300);
+    await topEdge(page, 'chosen');
+    await shot('gl-top-row');
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await topEdge(page, 'chosen under the pointer');
+    await shot('gl-top-row-hover');
+    const box = await rows.nth(0).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await pause(page, 200);
+    await topEdge(page, 'pressed');
+    await page.mouse.up();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 300);
+    await topEdge(page, 'with the keys');
+    await shot('gl-top-row-keys');
+    await rows.nth(1).click();
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await shot('gl-top-row-other');
+    // A low window, so that the rows scroll; the third row chosen, then the rows two down.
+    await resize(1440, 560);
+    await pause(page, 400);
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 300);
+    await rows.nth(0).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+    const third = await page.locator('[data-git-rows] [data-git-row][aria-selected="true"]').getAttribute('data-git-row');
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 64));
+    await pause(page, 400);
+    same('two rows down', await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop), 64);
+    const first = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+    same('the third under the heads', await first.getAttribute('data-git-row'), third);
+    await first.hover();
+    await pause(page, 300);
+    await topEdge(page, 'scrolled to');
+    await shot('gl-top-row-scrolled');
+  }),
   // The head at 1440: every tool an icon, 32 square, 2 apart in a group, a hairline between groups,
   // 8 px of air each side, at the tools' middle; no count, dot or mark on any of them (Push has
   // commits to send, its tooltip says so); Push's tooltip under the pointer; Filters open.
@@ -167,6 +216,7 @@ export const scenes = {
   ...both('gl-filters', '', async (page, { shot }) => {
     const pop = await openFilters(page);
     same('Local’s list', await pop.locator('[data-git-refs-side="local"]').count(), 1);
+    await bodyOfTen(pop);
     same('the + makes a branch', await pop.locator('[data-git-refs-create="local"]').count(), 1);
     await away(page);
     await shot('gl-filters');
@@ -216,7 +266,6 @@ export const scenes = {
     same('origin over its branches', await pop.locator('[data-ref-remote="origin"]').count(), 1);
     await away(page);
     await shot('gl-filters-remote');
-    await bodyOfTen(pop);
   }),
   // Typed: what matches in every group under its heading, bold where it matches; the rail how many
   // match, the groups with none faint; a press on Remote narrows it to its own.
@@ -246,6 +295,7 @@ export const scenes = {
   // Hundreds of tags and branches: the popover as high as with four, its list scrolling.
   ...both('gl-filters-many', 'git-refs-many', async (page, { shot }) => {
     const pop = await openFilters(page);
+    await bodyOfTen(pop);
     await away(page);
     await shot('gl-filters-many');
     const box = await pop.boundingBox();
@@ -295,7 +345,6 @@ export const scenes = {
       'billing-sdk fix/rounding',
       'proto v2.3.1',
       'infra Sign in to GitLab',
-    await bodyOfTen(pop);
     ]);
     await away(page);
     await shot('gl-repo-open');
