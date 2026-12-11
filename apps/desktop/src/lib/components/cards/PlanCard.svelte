@@ -167,7 +167,7 @@
       label={t('card.plan.approve')}
       variant={guard.denyFirst ? 'quiet' : 'primary'}
       keys={guard.denyFirst ? undefined : caps}
-      disabled={!gate.armed || (sending && pressed !== 'approve')}
+      disabled={gate.shut || (sending && pressed !== 'approve')}
       busy={pressed === 'approve'}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) void approve();
@@ -208,7 +208,7 @@
       <Button
         variant="outline"
         class="ml-auto"
-        disabled={!gate.armed || (sending && pressed !== 'keep')}
+        disabled={gate.shut || (sending && pressed !== 'keep')}
         busy={pressed === 'keep'}
         onclick={(e: MouseEvent) => {
           if (gate.takes(e)) refuse();

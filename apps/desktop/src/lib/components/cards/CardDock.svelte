@@ -37,16 +37,20 @@
 
   // It settles once it is on screen: when another card comes, when its tab shows again and when the
   // window comes back, not when this card's state changes (sending, failed). A card in a tab that is
-  // not on screen, or in a window that is not in front, takes nothing.
+  // not on screen, or in a window that is not in front, takes nothing. A card that comes back into
+  // view settles without fading its buttons out and in again: they only take nothing meanwhile.
   const gate = new Gate(SETTLE_MS);
   let requestId = $derived(entry.request.id);
+  /** The card the gate last settled for. */
+  let settled: string | null = null;
   $effect(() => {
-    void requestId;
+    const id = requestId;
     if (!visible) {
       untrack(() => gate.hide());
       return;
     }
-    untrack(() => gate.show());
+    untrack(() => gate.show(settled === id));
+    settled = id;
     return () => gate.hide();
   });
 
@@ -54,11 +58,11 @@
   // again (the window takes the focus on that click's press, before the click). Hidden (minimized),
   // it takes nothing.
   function onfocus(): void {
-    if (visible) gate.show();
+    if (visible) gate.show(true);
   }
   function onvisibilitychange(): void {
     if (document.visibilityState === 'hidden') gate.hide();
-    else if (visible) gate.show();
+    else if (visible) gate.show(true);
   }
 
   let kind = $derived(decisionKind(entry.request));

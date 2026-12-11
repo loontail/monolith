@@ -128,7 +128,7 @@
         label={t(url ? 'card.elicitation.open' : 'card.elicitation.submit')}
         variant="primary"
         keys={caps}
-        disabled={!gate.armed || (sending && pressed !== 'submit')}
+        disabled={gate.shut || (sending && pressed !== 'submit')}
         busy={pressed === 'submit'}
         onclick={(ev: MouseEvent) => {
           if (gate.takes(ev)) void send();
@@ -140,7 +140,7 @@
     {#if decline}
       <Button
         variant="ghost"
-        disabled={!gate.armed || (sending && pressed !== 'decline')}
+        disabled={gate.shut || (sending && pressed !== 'decline')}
         busy={pressed === 'decline'}
         onclick={(ev: MouseEvent) => {
           if (gate.takes(ev)) refuse();

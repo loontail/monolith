@@ -48,6 +48,20 @@ describe('a gate', () => {
     expect(gate.takes({ isTrusted: true, detail: 2 })).toBe(false);
   });
 
+  it('settles again over a button that only came back into view without looking off', () => {
+    const { gate, pass } = timed(500);
+    gate.show();
+    expect([gate.shut, gate.quiet]).toEqual([true, false]);
+    pass(500);
+    gate.show(true);
+    pass(100);
+    expect([gate.armed, gate.shut, gate.takes(CLICK)]).toEqual([false, false, false]);
+    pass(400);
+    expect([gate.armed, gate.shut, gate.quiet, gate.takes(CLICK)]).toEqual([true, false, false, true]);
+    gate.hide();
+    expect([gate.shut, gate.quiet]).toEqual([true, false]);
+  });
+
   it('starts again when what it guards changes', () => {
     const { gate, pass } = timed(500);
     gate.show();
