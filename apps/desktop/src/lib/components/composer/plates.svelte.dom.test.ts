@@ -7,8 +7,9 @@
 // switch repeats it. Under the effort,
 // Ultracode's switch leaves the level as it is and the plate names it while it is on; picked on where
 // it cannot be on, it says so and a click takes the pick back. The earlier versions of a model stand
-// behind "More models", open at once where one of them is picked. The model's and the permission mode's
-// menus hang from their plates, not from the composer: over the plate, their left at the plate's.
+// behind "More models", open at once where one of them is picked. Every plate's list (where New chat
+// starts, the model, the permission mode) hangs from its plate the same way, not from the composer:
+// over the plate, its left at the plate's.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $ as one, all, cleanup, click, focused, press, settle, show } from '$lib/components/ui/dom';
@@ -16,6 +17,7 @@ import { i18n } from '$lib/i18n/index.svelte';
 import type { Effort, ModelInfo } from '$lib/runtime/types';
 import ModelMenu from './ModelMenu.svelte';
 import PermissionMenu from './PermissionMenu.svelte';
+import StartMenu from './StartMenu.svelte';
 
 const t = i18n.t;
 
@@ -493,9 +495,23 @@ describe('where the plates open their menus', () => {
     document.querySelector<HTMLElement>('[data-bits-floating-content-wrapper]')?.style.transform;
 
   it('at the plate, over it, its left at the plate’s; not at the composer', async () => {
+    const nothing = () => {};
     for (const [chip, open] of [
       ['model', () => mount()],
-      ['mode', () => show(PermissionMenu, { mode: 'default', model: null, onpick: () => {} })],
+      ['mode', () => show(PermissionMenu, { mode: 'default', model: null, onpick: nothing })],
+      [
+        'start',
+        () =>
+          show(StartMenu, {
+            project: { name: 'atlas', path: 'D:\\code\\atlas' },
+            worktrees: [],
+            worktree: null,
+            head: 'main',
+            onworktree: nothing,
+            onnewworktree: nothing,
+            onretryworktrees: nothing,
+          }),
+      ],
     ] as const) {
       document.body.setAttribute('data-composer-root', '');
       open();
