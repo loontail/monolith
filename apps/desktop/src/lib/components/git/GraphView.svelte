@@ -1007,6 +1007,7 @@
                       shift={graphX}
                       room={columns.width('graph')}
                       tones={tones?.at(row)}
+                      cursor={onRow && at === row}
                     />
                   {:else if cell && (row < lead || commit)}
                     <GraphRow
