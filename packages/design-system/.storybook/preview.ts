@@ -19,7 +19,11 @@ const frame: Decorator = (_story, context) => {
   putLook(context.globals as LookGlobals);
   return {
     Component: Frame,
-    props: { frame: context.parameters.frame ?? 'island', pseudo: context.parameters.pseudo },
+    props: {
+      frame: context.parameters.frame ?? 'island',
+      pseudo: context.parameters.pseudo,
+      tips: context.parameters.tips ?? true,
+    },
   };
 };
 

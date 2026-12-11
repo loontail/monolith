@@ -5,7 +5,7 @@
   //   frame   on the frame itself, as the side bar, the title row and the tabs
   //   bare    nothing round it: the story draws its whole page (Foundations, a whole window)
   // `pseudo` forces states on what it names, as `data-force` does on an element (./pseudo.ts).
-  // Tooltips work inside, as in the window.
+  // Tooltips work inside, as in the window; `tips: false` leaves them to the story (TooltipProvider's own).
   import type { Snippet } from 'svelte';
   import TooltipProvider from '../src/TooltipProvider.svelte';
   import { forceStates, type PseudoParameter } from './pseudo';
@@ -13,8 +13,14 @@
   let {
     frame = 'island',
     pseudo,
+    tips = true,
     children,
-  }: { frame?: 'island' | 'frame' | 'bare'; pseudo?: PseudoParameter; children: Snippet } = $props();
+  }: {
+    frame?: 'island' | 'frame' | 'bare';
+    pseudo?: PseudoParameter;
+    tips?: boolean;
+    children: Snippet;
+  } = $props();
 
   let root = $state<HTMLElement>();
 
@@ -30,7 +36,7 @@
   });
 </script>
 
-<TooltipProvider>
+{#snippet page()}
   {#if frame === 'bare'}
     <div class="min-h-screen surface-ground text-fg" data-story bind:this={root}>
       {@render children()}
@@ -50,4 +56,10 @@
       {/if}
     </div>
   {/if}
-</TooltipProvider>
+{/snippet}
+
+{#if tips}
+  <TooltipProvider>{@render page()}</TooltipProvider>
+{:else}
+  {@render page()}
+{/if}
