@@ -2,6 +2,7 @@
 // bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
 // the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
+import { offCorners } from '../lib/corners.mjs';
 import {
   checked,
   mock,
@@ -1989,7 +1990,11 @@ export const scenes = {
   // Nothing yet: no account, no project, no chat.
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
   // Every problem the core can name: the strip over the content, the rest in Settings › About.
-  problems: mock('demo,problems', (page) => pause(page, 600)),
+  // Each band's close stands as far from the band's top as from its end, round with the island's corner.
+  problems: checked('problems', 'demo,problems', async (page) => {
+    await pause(page, 600);
+    same('the corners of the problems', await offCorners(page, '[data-problems]'), []);
+  }),
   'problems-about': mock('demo,problems,settings:about', (page) => pause(page, 900)),
 
   // 60 projects with 2,000 chats (acceptance: the side bar and a tab switch under 50 ms).
