@@ -14,12 +14,12 @@ import {
   LogOut,
   Moon,
   Plug,
-  Plus,
   Replace,
   ScrollText,
   Shield,
   SideBar,
   Sliders,
+  SquarePen,
   Sun,
   SunMoon,
   TriangleAlert,
@@ -69,7 +69,8 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'new-chat',
     label: 'shell.key.newChat',
-    icon: Plus,
+    // The side bar's New chat row's sign.
+    icon: SquarePen,
     action: 'newChat',
     run: () => ui.newChat(),
   },
