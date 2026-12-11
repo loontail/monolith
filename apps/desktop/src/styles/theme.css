@@ -377,9 +377,11 @@
   }
 }
 
-/* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
+/* A control under the pointer, or pressed, unless it is off or cannot be used for now. What opens a
+   menu or a popover is never drawn pressed: it opens at the press, and the page under what opened
+   takes no pointer, so a pressed look would come for a frame or two and go before the open one. */
 @custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
-@custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
+@custom-variant down (&:active:not(:disabled, [aria-disabled='true'], [aria-haspopup]));
 /* The keys moved the focus last, not the pointer or a script (lib/keys/modality.ts). */
 @custom-variant keys (:root[data-keys] &);
 /* The glass is drawn (lib/glass.ts): always, but under forced colours. A primitive's size under it,
@@ -713,7 +715,7 @@
    neighbours never change with it. What a press chooses is chosen as it goes down, and a row chosen
    or latched open stays as it is: the press never draws over the chosen plate. Not one that is off,
    nor while a button in it (or what is pressed without a role, a tab's close mark) is the one
-   pressed, nor while it is dragged. */
+   pressed, nor while it is dragged, nor one that opens a list (`down`). */
 @utility row-press {
   /* Its veils' layers at rest too, clear, so a veil fades in and out. */
   :root[data-glass] & {
@@ -726,6 +728,7 @@
       [aria-disabled='true'],
       [data-why],
       [data-dragging],
+      [aria-haspopup],
       .row-chosen,
       .band-chosen,
       .row-latched[aria-expanded='true'],
@@ -2039,7 +2042,7 @@
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
     }
-    &:active:not(:disabled, [aria-disabled='true']) {
+    &:active:not(:disabled, [aria-disabled='true'], [aria-haspopup]) {
       --veil: var(--pressed);
       background-color: var(--plate);
       background-image:
@@ -2645,7 +2648,8 @@
    gives it, never back past rest. A plate keeps the hover's veil under it; a ghost its plate and in
    Fog its faint shade; a red one its red ground. What the pointer lights with a veil over a ground of
    its own (a chip on or off, a latched ghost, a solid mark) takes the press's veil in the hover's
-   place (`--pressed`); the main button a veil of its own (`--primary-pressed`). Nothing moves,
+   place (`--pressed`); the main button a veil of its own (`--primary-pressed`); what opens a menu
+   or a popover none (`down`). Nothing moves,
    nothing lifts or sinks, nothing is lit: no light, no scale, no shadow of its own. Unlayered, so no
    utility a button carries lays another press under it. */
 :root[data-glass]
@@ -2653,6 +2657,7 @@
     :disabled,
     [aria-disabled='true'],
     [data-why],
+    [aria-haspopup],
     .glass-toggled
   ) {
   --veil-under: var(--hover);
@@ -2662,25 +2667,32 @@
   :is(.glass-ghost:not([aria-pressed='true']), .glass-danger, .glass-ghost-danger):active:not(
     :disabled,
     [aria-disabled='true'],
-    [data-why]
+    [data-why],
+    [aria-haspopup]
   ) {
   --veil: var(--press-veil);
 }
 :root[data-glass]
-  .glass-ghost:not([aria-pressed='true']):active:not(:disabled, [aria-disabled='true'], [data-why]) {
+  .glass-ghost:not([aria-pressed='true']):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why],
+    [aria-haspopup]
+  ) {
   --veil-under: var(--hover-shade);
 }
 :root[data-glass]
   :is(.glass-chip, .glass-solid, .glass-ghost[aria-pressed='true']):active:not(
     :disabled,
     [aria-disabled='true'],
-    [data-why]
+    [data-why],
+    [aria-haspopup]
   ) {
   --veil: var(--pressed);
 }
 /* The main button keeps its gloss pressed: the press's utility (`veil-pressed-primary`) lays the
    veils of a plate, which have none, so the ink's layers are said again here. */
-:root[data-glass] .glass-ink:active:not(:disabled, [aria-disabled='true'], [data-why]) {
+:root[data-glass] .glass-ink:active:not(:disabled, [aria-disabled='true'], [data-why], [aria-haspopup]) {
   --veil: var(--primary-pressed);
   background-image:
     linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
