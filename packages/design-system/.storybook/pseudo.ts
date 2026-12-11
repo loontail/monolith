@@ -29,17 +29,19 @@ export type PseudoState = keyof typeof PSEUDO_STATES;
 /** What a story asks for: per state, the selectors (inside the story) of what is in it. */
 export type PseudoParameter = Partial<Record<PseudoState, string | readonly string[]>>;
 
-const STATE = /:(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
-const UNDER_NOT = /:not\([^()]*:(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
+// A state is a colon that is no escaped part of a class's name: an arbitrary variant's class names
+// its own (`.\[\&\[data-highlighted\]\:is\(\:hover\)\]\:bg-hover`), and its twin must keep that name.
+const STATE = /(?<!\):(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
+const UNDER_NOT = /(?<!\):not\([^()]*(?<!\):(?:focus-visible|focus-within|focus|hover|active)(?![\w-])/;
 
 /** The selector text of a rule, its states as the classes. */
 function twinText(text: string): string {
   return text
-    .replace(/:focus-visible(?![\w-])/g, `.${PSEUDO_STATES['focus-visible']}`)
-    .replace(/:focus-within(?![\w-])/g, `.${PSEUDO_STATES['focus-within']}`)
-    .replace(/:focus(?![\w-])/g, `.${PSEUDO_STATES.focus}`)
-    .replace(/:hover(?![\w-])/g, `.${PSEUDO_STATES.hover}`)
-    .replace(/:active(?![\w-])/g, `.${PSEUDO_STATES.active}`);
+    .replace(/(?<!\):focus-visible(?![\w-])/g, `.${PSEUDO_STATES['focus-visible']}`)
+    .replace(/(?<!\):focus-within(?![\w-])/g, `.${PSEUDO_STATES['focus-within']}`)
+    .replace(/(?<!\):focus(?![\w-])/g, `.${PSEUDO_STATES.focus}`)
+    .replace(/(?<!\):hover(?![\w-])/g, `.${PSEUDO_STATES.hover}`)
+    .replace(/(?<!\):active(?![\w-])/g, `.${PSEUDO_STATES.active}`);
 }
 
 /** Sheets already twinned, with how many rules they had then. */
