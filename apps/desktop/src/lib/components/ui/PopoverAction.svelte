@@ -42,7 +42,8 @@
 {#if clear}
   {@const { label: clearLabel, onclick, ...marks } = clear}
   <!-- The row's ground is the frame's: under the pointer or the keys anywhere on it, the × too, and
-       while its own popover is open. -->
+       while its own popover is open. The keys' ring is its words' part's, the × being a stop of its
+       own. -->
   <div
     class={cn(
       menuRow(),
@@ -53,7 +54,7 @@
       {...rest}
       pressed={on}
       class={cn(
-        'flex min-w-0 flex-1 items-center gap-icon self-stretch rounded-sm py-0.5 ps-row-x text-left focus-visible:outline-none forced-colors:focus-visible:outline',
+        'flex min-w-0 flex-1 items-center gap-icon self-stretch rounded-sm py-0.5 ps-row-x text-left focus-inset',
         set && 'pe-1.5',
         rowPressed.button,
       )}

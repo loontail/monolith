@@ -25,7 +25,7 @@
     picked: `relative -ml-[var(--diff-side,var(--space-glyph))] w-[calc(var(--diff-gutter,--spacing(6))+var(--diff-side,var(--space-glyph)))] ${CELL} bg-selected text-fg`,
   };
   const FOLD =
-    'focus-inset flex h-7 items-center border-y border-line px-[var(--diff-side,var(--space-glyph))] text-label text-faint';
+    'focus-inset flex h-7 items-center border-y border-line px-[var(--diff-side,var(--space-glyph))] text-label leading-font text-faint';
   /**
    * The words that changed: on the strong tint, in the text's colour (the syntax colours read on the
    * line's tint, not on the strong one).
@@ -80,7 +80,7 @@
   <div class="border-y border-line">
     <Pressable
       inset
-      class="sticky left-0 flex h-control-sm w-full max-w-[100cqw] items-center px-[var(--diff-side,var(--space-glyph))] text-left text-label text-faint over:bg-hover over:text-fg"
+      class="sticky left-0 flex h-control-sm w-full max-w-[100cqw] items-center px-[var(--diff-side,var(--space-glyph))] text-left text-label leading-font text-faint over:bg-hover over:text-fg"
       onclick={onunfold}
     >
       {row.text ?? t('ui.showMore')}
@@ -90,7 +90,7 @@
   <div class={FOLD}>{row.text}</div>
 {:else if row.kind === 'note'}
   <div
-    class="focus-inset flex h-7 items-center px-[var(--diff-side,var(--space-glyph))] text-label text-muted"
+    class="focus-inset flex h-7 items-center px-[var(--diff-side,var(--space-glyph))] text-label leading-font text-muted"
   >
     {row.text}
   </div>

@@ -7,18 +7,19 @@
   // from the edge under glass, a pixel further under forced colours. A running one keeps its width:
   // its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
-    // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
-    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
+    // A label that can be too long is a `truncate` span on the font's own box: cut, its descenders stay
+    // whole, and its capitals stand centred as the words of a button with no span do.
+    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-font',
     variants: {
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
-        lg: 'h-control-lg gap-2 px-4 text-base leading-none font-medium',
-        md: 'h-control-md gap-1.5 px-3 text-base leading-none font-medium',
-        sm: 'h-control-sm gap-1.5 px-2.5 text-label leading-none font-medium',
-        strip: 'h-control gap-1.5 px-2.5 text-label leading-none font-medium',
+        lg: 'h-control-lg gap-2 px-4 text-base leading-font font-medium',
+        md: 'h-control-md gap-1.5 px-3 text-base leading-font font-medium',
+        sm: 'h-control-sm gap-1.5 px-2.5 text-label leading-font font-medium',
+        strip: 'h-control gap-1.5 px-2.5 text-label leading-font font-medium',
         /** In an island's head of 44, in its corner: 6 from its top and foot (`Bar`). */
-        head: 'h-control-md gap-1.5 px-2.5 text-label leading-none font-medium',
-        chip: 'h-control gap-1.5 px-2 text-base leading-none font-normal',
+        head: 'h-control-md gap-1.5 px-2.5 text-label leading-font font-medium',
+        chip: 'h-control gap-1.5 px-2 text-base leading-font font-normal',
       },
       variant: {
         // Off, a filled look is a ground a step off the card's, its words dim: seen as a button, not

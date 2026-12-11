@@ -19,6 +19,7 @@
     Island,
     ItemRow,
     NavRow,
+    PanelBody,
     PanelButton,
   } from '$lib/components/ui';
   import {
@@ -85,7 +86,7 @@
           <span class="flex-1"></span>
           <Button size="sm">Push</Button>
         </Bar>
-        <div class="grid content-start gap-3 px-3.5">
+        <PanelBody>
           <CardList label="Not staged">
             <ItemRow size="compact" file={{ name: 'session.rs' }} title="session.rs" onclick={nothing} />
             <ItemRow
@@ -96,7 +97,7 @@
               onclick={nothing}
             />
           </CardList>
-        </div>
+        </PanelBody>
       </Island>
     </div>
   </div>

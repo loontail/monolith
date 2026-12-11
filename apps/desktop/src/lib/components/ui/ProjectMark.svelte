@@ -35,7 +35,7 @@
   {...named(label)}
   {...rest}
   class={cn(
-    'project-mark relative inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
+    'project-mark relative inline-grid shrink-0 place-items-center leading-font font-semibold select-none',
     mark ? 'identity-tile' : 'plain',
     face.kind === 'letters' && 'before:content-[attr(data-letters)]',
     className,

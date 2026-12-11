@@ -271,11 +271,11 @@ export const ROW_SIZES = {
   'status-card': { radius: 14, pad: '12px 12px 12px 14px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   // Its words 18 px in, on the composer's.
-  decision: { radius: 14, pad: '18px' },
+  decision: { radius: 14, pad: '14px 18px 18px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '12px 16px 16px' },
   code: { radius: 8 },
-  'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
+  'the code in a block': { at: '[data-measure="code"] pre', pad: '8px 13px' },
   'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },
 };
 
@@ -333,12 +333,12 @@ export const LAYER_SIZES = {
     'a row': { at: '[role="menuitem"]', h: 30, radius: 6, pad: '2px 8px 2px 10px' },
   },
   cont: {
-    dialog: { w: 480, h: 251.9, radius: 14, pad: '18px 20px 20px' },
+    dialog: { w: 480, h: 249.9, radius: 14, pad: '16px 20px 20px' },
     move: { w: 440, h: 64.4, radius: 8, pad: '13px 16px' },
   },
   // Round one of review 4, 6 A: one card for every dialog, its width by kind.
   confirm: {
-    'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14, pad: '18px 20px 20px' },
+    'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14, pad: '16px 20px 20px' },
   },
   'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420 } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 420, h: 852, radius: 14 } },

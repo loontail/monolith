@@ -36,9 +36,13 @@
 </span>
 
 <style>
+  /* Its letters on the font's own line, centred in the cap: a line as high as the cap rounds them
+     half a pixel high. */
   kbd {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 22px;
     height: 20px;
     padding: 0 7px;
@@ -46,7 +50,7 @@
     font-family: inherit;
     font-size: var(--fs-base);
     font-weight: var(--weight-normal);
-    line-height: var(--lh-name);
+    line-height: var(--lh-font);
     text-align: center;
     white-space: nowrap;
     isolation: isolate;
@@ -56,14 +60,12 @@
     height: 18px;
     padding: 0 4px;
     font-size: var(--fs-caption);
-    line-height: var(--lh-line);
   }
   [data-keys='xs'] kbd {
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
     font-size: var(--fs-caption);
-    line-height: var(--lh-mark);
   }
   /* Its ground and the edge under it, of its words' colour: faint, under the words. */
   kbd::before,

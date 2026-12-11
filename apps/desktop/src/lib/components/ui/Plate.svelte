@@ -55,7 +55,7 @@
   {busy}
   {...rest}
   class={cn(
-    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-2 pl-2.5 text-label leading-none whitespace-nowrap text-fg transition-colors select-none over:veil-hover down:veil-pressed aria-expanded:bg-selected forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid glass-plate',
+    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-2 pl-2.5 text-label leading-font whitespace-nowrap text-fg transition-colors select-none over:veil-hover down:veil-pressed aria-expanded:bg-selected forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid glass-plate',
     tone === 'attention' && 'pl-2',
     className,
   )}
@@ -63,7 +63,7 @@
   {#if tone === 'attention'}
     <ShieldOff size={14} class="shrink-0 text-attention" />
   {/if}
-  <span class="min-w-0 truncate leading-normal" {@attach watch((v) => (nameCut = v))}>
+  <span class="min-w-0 truncate leading-font" {@attach watch((v) => (nameCut = v))}>
     {@render children?.()}
   </span>
   {#each details as part, i (i)}
@@ -71,7 +71,7 @@
     <CutText
       text={part}
       bind:cut={() => detailCut[i] ?? false, (v) => (detailCut[i] = v)}
-      class="shrink-[2] leading-normal text-muted group-aria-expanded/plate:text-fg"
+      class="shrink-[2] leading-font text-muted group-aria-expanded/plate:text-fg"
     />
   {/each}
   {#if later}

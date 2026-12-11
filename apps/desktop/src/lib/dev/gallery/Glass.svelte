@@ -558,7 +558,7 @@
        the answer that loses something. -->
   <div class="relative isolate grid bg-scrim p-5 scrim-glass" data-glass-part="scrim">
     <div
-      class="relative flex w-[380px] flex-col gap-[18px] rounded-lg border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
+      class="relative flex w-[380px] flex-col gap-section rounded-lg border border-line surface-card px-dialog pt-dialog-top pb-dialog text-fg shadow-window frost"
       data-glass-part="dialog"
     >
       <div class="grid gap-[3px] pr-6">

@@ -42,7 +42,7 @@
 >
   <span
     class={cn(
-      'grid size-full place-items-center overflow-hidden leading-none font-semibold select-none',
+      'grid size-full place-items-center overflow-hidden leading-font font-semibold select-none',
       square ? 'rounded-xs' : 'rounded-full',
       shown ? 'bg-selected' : 'identity-tile before:content-[attr(data-letters)]',
     )}

@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-none whitespace-nowrap select-none',
+    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-font whitespace-nowrap select-none',
     variants: {
       kind: {
         head: 'bg-ref-head font-semibold text-on-ref',
@@ -133,7 +133,7 @@
       <Tag size={12} class={cn('shrink-0', quiet)} />
     {/if}
     <!-- Its whole name is its tooltip while it is cut, where the pill has none of its own. -->
-    <CutText text={name} tip={!tip} class="leading-line" />
+    <CutText text={name} tip={!tip} class="leading-font" />
   </span>
   {#if tail}
     <!-- Its places (the cloud turning where its remote is read or written), the figure; under the

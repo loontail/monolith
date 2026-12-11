@@ -852,6 +852,10 @@
   --weight-medium: 500;
   --weight-semibold: 600;
   --lh-none: 1;
+  /* The font's own box: a single line of a control's words (a button, a tag, a pill, a mark's
+     letters). Centred in its control, the capitals stand as far from its top as the line from its
+     foot; a line height under the font's box (`--lh-none`) rounds its words a pixel high. */
+  --lh-font: normal;
   --lh-display: 1.1;
   --lh-heading: 1.2;
   --lh-tight: 1.25;
@@ -912,7 +916,9 @@
   --space-card-in: calc(var(--space-card) - 1px);
   --space-panel: 16px;
   --space-dialog: 20px;
-  --space-dialog-top: 18px;
+  /* Over a dialog's title: the capitals of its line (snug, 16 px) stand 20 from the top, as far as
+     its words from the side. */
+  --space-dialog-top: 16px;
   --space-section: 18px;
   --space-stack: 14px;
   --space-page-x: 34px;

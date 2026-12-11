@@ -454,7 +454,7 @@ export default {
       inlinePx: '"{{name}}": a length written into a style: use a class, or a value computed from the sizes.',
       type: '"{{name}}": text takes its size, line height, weight, tracking and family from the tokens (text-*, leading-*, font-*; var(--fs-*), var(--lh-*), var(--weight-*), var(--ls-*), var(--ui-font), var(--code-font)).',
       leading:
-        '"{{name}}": use a named line height (leading-none, -tight, -row, -snug, -note, -normal, -relaxed, -frame, -badge, -mark, -second, -line, -name, -head, -window).',
+        '"{{name}}": use a named line height (leading-none, -font, -tight, -row, -snug, -note, -normal, -relaxed, -frame, -badge, -mark, -second, -line, -name, -head, -window).',
       tracking:
         '"{{name}}": tracking comes with the text sizes (text-subject to text-display), or var(--ls-*).',
       weight: '"{{name}}": three weights: font-normal, font-medium, font-semibold (var(--weight-*)).',

@@ -21,7 +21,7 @@ const PAGE = {
   'its avatar': { at: '[data-detail-head] > span:first-child > * > :first-child', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
-  'link-dialog': { w: 480, radius: 14, pad: '18px 20px 20px' },
+  'link-dialog': { w: 480, radius: 14, pad: '16px 20px 20px' },
   // The name over its field, the field as wide as the dialog's content: 480 less its 20 px padding on
   // each side (under glass the dialog has no border, its rim is inside its box).
   'link-name': { w: 440, h: 32 },
@@ -108,7 +108,7 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 14, pad: '18px 20px 20px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 14, pad: '16px 20px 20px' },
   // Two cards beside each other, the one it continues in drawn stronger.
   'where it continues': { at: '[data-continue-side="to"]', w: 238, radius: 8, pad: '12px 12px 14px' },
   // The arrow between them, in its round frame.
