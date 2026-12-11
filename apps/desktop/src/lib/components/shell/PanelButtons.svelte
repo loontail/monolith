@@ -48,7 +48,8 @@
 {/snippet}
 
 {#if shown.length > 0}
-  <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('shell.panel.buttons')}>
+  <!-- As far apart as everything else in the title row. -->
+  <div class="flex shrink-0 items-center gap-1.5" role="group" aria-label={t('shell.panel.buttons')}>
     {#each shown as panel (panel.id)}{@render button(panel)}{/each}
   </div>
 {/if}

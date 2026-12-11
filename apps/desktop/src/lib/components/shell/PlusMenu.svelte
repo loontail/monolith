@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The + after the last tab, 26 px in the middle of the tabs' box: it opens a file, a project's Git
+  // The + after the last tab, 30 px in the middle of the tabs' box, as the title row's other buttons: it opens a file, a project's Git
   // or an empty browser tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where
   // they lead. Git is the project's in view, never another's: its repository at once, or a step with
   // its repositories where it has several; the projects are listed only while none is in view. Every
@@ -178,7 +178,7 @@
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
+            class="grid size-control shrink-0 place-items-center rounded-md text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
             data-measure="tab-plus"
           >
             <Plus size={16} />

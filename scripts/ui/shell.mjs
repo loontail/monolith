@@ -43,11 +43,11 @@ const SIDE_BAR = {
   'side-switch': { w: 224, h: 40, radius: 6, pad: '0px 8px 0px 6px' },
   'side-row': { w: 224, h: 30, radius: 6 },
 };
-// The window's whole width, the side bar's toggle at its head, open or folded, and the tabs 8 px
-// after it.
+// The window's whole width, the side bar's toggle at its head, open or folded, and the tabs 6 px
+// after it, the gap between everything in the row.
 const TITLE = {
   'title-bar': { w: 1440, h: 44 },
-  'title-left': { w: 49, h: 44 },
+  'title-left': { w: 47, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 8 },
   'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
@@ -57,7 +57,7 @@ const TITLE = {
   tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 32, radius: 8 },
   'tab-head': { h: 32, radius: 8 },
   'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 32, radius: 8 },
-  'tab-plus': { w: 26, h: 26, radius: 6 },
+  'tab-plus': { w: 30, h: 30, radius: 8 },
 };
 /** The row of islands, set into the frame: flush with the side bar, 8 px from the window's other edges. */
 const SHEET = { content: { w: 1176, h: 848 } };
@@ -1095,7 +1095,7 @@ export const scenes = {
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
-    same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 10);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
     same('no wider than its name', (await spare(page, '[data-tab-head]')) < 0.5, true);
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
@@ -1108,14 +1108,15 @@ export const scenes = {
   // with the frame row's room to spare.
   // At the narrowest window the chat on screen leaves the Git tab a sliver: "+1" counts it, and the
   // row's fade ends where its room at the end starts, so nothing of the tab shows against "+1".
-  'tabs-narrow-more': checked('tabs-narrow-more', 'ref,open:done,narrow,tabs:git=atlas+chat', async (page) => {
+  'tabs-narrow-more': checked('tabs-narrow-more', `ref,open:done,narrow,tabs:${MANY}+chat`, async (page) => {
     await pause(page, 900);
-    same('+1', (await page.locator('[data-tab-overflow]').innerText()).trim(), '+1');
+    if (!/^\+\d+$/u.test((await page.locator('[data-tab-overflow]').innerText()).trim()))
+      throw new Error('no "+N"');
     const row = await page.locator('[data-tab-docs]').evaluate((el) => {
       const more = document.querySelector('[data-tab-overflow]')?.getBoundingClientRect();
       return {
         apart: more ? Math.round(more.left - el.getBoundingClientRect().right) >= 0 : false,
-        clear: getComputedStyle(el).maskImage.includes('calc(100% - 8px)'),
+        clear: getComputedStyle(el).maskImage.includes('calc(100% - 6px)'),
       };
     });
     same('the row, its end room clear before "+1"', row, { apart: true, clear: true });
@@ -1126,8 +1127,9 @@ export const scenes = {
     same('the title', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'Map the session runtime');
     same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
   }),
-  // At the narrowest window the head cuts each chat's title at its room's end as it switches between
-  // them: what the last title left (its room, what canvas widths missed) never cuts the next shorter.
+  // At the narrowest window the head keeps each chat's title whole as it switches between them, the
+  // documents scrolling; one that is cut is cut at its room's end: what the last title left (its
+  // room, what canvas widths missed) never cuts the next shorter.
   'tabs-head-cut': checked(
     'tabs-head-cut',
     'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/README.md+browser=localhost:5173+chat,narrow',
@@ -1140,7 +1142,7 @@ export const scenes = {
         const left = await page.locator('[data-tab-head] [data-cut-text]').evaluate((text) => {
           const mark = text.querySelector('.mark');
           const hidden = text.querySelector('.hidden-part')?.firstChild;
-          if (!mark || !hidden) return null;
+          if (!mark || !hidden) return text.hasAttribute('data-cut') ? 'cut, nothing hidden' : 'at its end';
           const range = document.createRange();
           range.setStart(hidden, 0);
           range.setEnd(hidden, 1);
@@ -1172,14 +1174,15 @@ export const scenes = {
         );
       const docs = page.locator('[data-tab-docs] [role="tab"]');
       const count = await docs.count();
-      // No line after the head: the first document stands as far from it as from the next one.
+      // No line after the head: the first document stands as far from it as from the next one, the
+      // title row's one gap.
       const [chat, first, second] = await page
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) => all.slice(0, 3).map((el) => el.getBoundingClientRect()).map((b) => [b.x, b.right]));
       same(
         'the gaps after the head and after the first document',
         [Math.round(first[0] - chat[1]), Math.round(second[0] - first[1])],
-        [2, 2],
+        [6, 6],
       );
       same('no line', await page.locator('[data-tab-strip] .bg-line, [data-tab-divider]').count(), 0);
       for (const head of ['the chat', 'New chat']) {
@@ -1230,11 +1233,11 @@ export const scenes = {
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      // As far as items in a head are apart, where it stood with the side bar.
+      // The title row's one gap, where it stood with the side bar.
       same(
         'right after the toggle, open or folded',
         [Math.round(head.x - (toggle.x + toggle.width)), Math.round(head.x)],
-        [8, open],
+        [6, open],
       );
       // A tab is a row of a list: its tooltip comes once the pointer rested there 750 ms.
       await page.locator('[data-tab-head]').hover();
@@ -1353,16 +1356,16 @@ export const scenes = {
       const git = '[data-tab-kind="git"]';
       same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '6px');
       same('the room of one behind it', await room(git), '6px');
-      same('the room of the chat, which never closes', await room('[data-tab-head]'), '12px');
+      same('the room of the chat, which never closes', await room('[data-tab-head]'), '10px');
       same('the chat has no mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
-      /** The mark is in the tab's corner, 6 px from its end as from its top; the name 6 px before it. */
+      /** The mark is in the tab's corner, 6 px from its end as from its top; the name 4 px before it. */
       const ends = async (selector, when) => {
         const tab = await box(page, selector);
         const mark = await box(page, `${selector} [data-tab-close]`);
         const name = await box(page, `${selector} [data-tab-name]`);
         if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 6 || Math.round(mark.y - tab.y) !== 6)
           throw new Error(`${when}: the mark ends at ${mark.x + mark.width}, the tab at ${tab.x + tab.width}`);
-        if (name.x + name.width > mark.x - 6 + 0.5)
+        if (name.x + name.width > mark.x - 4 + 0.5)
           throw new Error(`${when}: the name ends at ${name.x + name.width}, the mark starts at ${mark.x}`);
       };
       /** Its name is not cut ("atlas", never "a…"). */
@@ -1444,9 +1447,82 @@ export const scenes = {
     if (plus.x + plus.width > gap.x + 1)
       throw new Error(`the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`);
   }),
+  // Everything in the title row stands one gap apart, 6 px, as far as a plate stands from the row's
+  // top: the side bar's toggle and the head, two tabs, the last tab and the +, the layout group's
+  // buttons. In a tab its icon stands as far in from its start as its close mark's cross from its
+  // end, 10 px, and the name 8 from both.
+  'tabs-even': checked(
+    'tabs-even',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/README.md',
+    async (page) => {
+      await pause(page, 900);
+      const row = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect();
+        const bar = rect(document.querySelector('[data-measure="title-bar"]'));
+        const items = [
+          document.querySelector('[data-side-toggle]'),
+          ...document.querySelectorAll('[data-tab-strip] [role="tab"]'),
+          document.querySelector('[data-measure="tab-plus"]'),
+        ].map(rect);
+        const group = [...document.querySelectorAll('[data-layout-group] [data-measure]')].map(rect);
+        const apart = (list) => list.slice(1).map((r, i) => Math.round(r.left - list[i].right));
+        const tab = document.querySelector('[data-tab-docs] [role="tab"][aria-selected="true"]');
+        const icon = rect(tab.querySelector('[data-file-icon], svg'));
+        const cross = rect(tab.querySelector('[data-tab-close] svg'));
+        const name = rect(tab.querySelector('[data-tab-name]'));
+        return {
+          row: apart(items),
+          group: apart(group),
+          top: Math.round(rect(tab).top - bar.top),
+          tab: {
+            start: Math.round(icon.left - rect(tab).left),
+            end: Math.round(rect(tab).right - cross.right),
+            icon: Math.round(name.left - icon.right),
+            cross: Math.round(cross.left - name.right),
+          },
+        };
+      });
+      same('the row', [...new Set(row.row)], [6]);
+      same('the layout group', [...new Set(row.group)], [6]);
+      same('a tab under the row’s top', row.top, 6);
+      same('a tab', row.tab, { start: 10, end: 10, icon: 8, cross: 8 });
+    },
+  ),
+  // Many documents keep their whole names: their row scrolls sideways, the wheel moves it, and "+N"
+  // counts the documents out of view.
+  'tabs-scroll': checked('tabs-scroll', `ref,open:done,tabs:${MANY},narrow`, async (page) => {
+    await pause(page, 900);
+    const look = () =>
+      page.locator('[data-tab-docs]').evaluate((list) => {
+        const box = list.getBoundingClientRect();
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const out = tabs.filter((tab) => {
+          const r = tab.getBoundingClientRect();
+          return r.left < box.left - 1 || r.right > box.right + 1;
+        });
+        return {
+          cut: tabs.filter((tab) => tab.querySelector('[data-tab-name] [data-cut]')).length,
+          scrolls: list.scrollWidth > list.clientWidth,
+          at: list.scrollLeft,
+          out: out.length,
+          more: document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? '',
+        };
+      });
+    const first = await look();
+    same('whole names', first.cut, 0);
+    same('a row that scrolls', first.scrolls, true);
+    same('"+N" counts what is out of view', first.more, `+${first.out}`);
+    const docs = await box(page, '[data-tab-docs]');
+    await page.mouse.move(docs.x + docs.width / 2, docs.y + docs.height / 2);
+    await page.mouse.wheel(0, -400);
+    await pause(page, 300);
+    const moved = await look();
+    if (moved.at >= first.at) throw new Error(`the wheel left the row at ${moved.at} (was ${first.at})`);
+    same('"+N" after the wheel', moved.more, `+${moved.out}`);
+  }),
   // At the narrowest window a long file on screen is as wide as the room: whole in view with its
-  // joins, at least 80 px, its name cut, its close mark there to press; the head gave way to its own
-  // least first; the Git tab under the fade shows none, and "+1" counts it alone. Wider, the file has
+  // joins, at least 80 px, its name cut, its close mark there to press; the head behind it gave way
+  // to its own least first; the Git tab under the fade shows none, and "+1" counts it alone. Wider, the file has
   // its own width again.
   'tabs-fit': checked(
     'tabs-fit',
@@ -1476,13 +1552,13 @@ export const scenes = {
       const narrow = await look();
       same(
         'at 900 px',
-        { ...narrow, width: narrow.width >= 80 && narrow.width < 200 },
+        { ...narrow, width: narrow.width >= 80 && narrow.width <= 240 },
         { inView: true, close: true, cut: true, git: 'hidden', more: '+1', width: true },
       );
       same('the head at its least', Math.round((await box(page, '[data-tab-head]')).width) <= 124, true);
       await resize(1440, 900);
       await pause(page, 500);
-      same('at 1440 px', (await look()).width, 200);
+      same('at 1440 px', (await look()).width, 240);
     },
   ),
   // At 900 x 560 with the side bar, a chat in a worktree and three documents: the documents' tabs

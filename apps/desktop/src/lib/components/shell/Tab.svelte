@@ -1,18 +1,20 @@
 <script module lang="ts">
   /**
-   * The least a tab keeps where the strip is short of room, px (TabStrip counts on these): the head on
+   * The least the head keeps where the strip is short of room, px (TabStrip counts on these): on
    * screen room for a good part of the chat's title; behind a document on screen less, so that one
-   * keeps its own (TabStrip fits it to its room, 112 at least); any other document three letters and
-   * the ellipsis. A tab whose whole name takes less keeps all of it and no more.
+   * keeps its own (TabStrip fits it to its room, 112 at least). A head whose whole name takes less
+   * keeps all of it and no more. A document never gives way: the documents' row scrolls.
    */
-  export const KEEPS = { head: 120, headBehind: 88, doc: 96 } as const;
+  export const KEEPS = { head: 120, headBehind: 88 } as const;
 </script>
 
 <script lang="ts">
   // One tab of the strip, as wide as its icon, its name and its close mark take and never wider, on
-  // screen as behind another: up to 200 px (the head 320; the document on screen less where the
-  // strip's room is narrower: `--tab-fit`, TabStrip), what it keeps where the strip is short of room
-  // (`KEEPS`) no more than all of it. 32 px high in the middle of the frame row. The one on screen is
+  // screen as behind another: a document its whole name up to 240 px, never less (the documents' row
+  // scrolls; the one on screen less only where the strip's room is narrower: `--tab-fit`, TabStrip),
+  // the head up to 320, what it keeps where the strip is short of room (`KEEPS`) no more than all of
+  // it. Its icon stands as far in from its start as its close mark's cross from its end, its name as
+  // far from both, so every gap in it is one of two. 32 px high in the middle of the frame row. The one on screen is
   // a plate on the frame, its four corners round, joined to no island (they stand on the frame under
   // the row, each with its own clean top edge): under glass the chosen plate, lighter than the frame,
   // as a chosen segment; without it the islands' tone, in Fog their ring and soft shadow, under forced
@@ -150,8 +152,8 @@
    * never more, so a tab whose name is short is as wide as it, and coming on screen widens nothing.
    */
   let whole = $state<number | null>(null);
-  /** What it keeps of its own (KEEPS); the document on screen none: TabStrip fits it to its room. */
-  let keeps = $derived<number>(head ? (active ? KEEPS.head : KEEPS.headBehind) : active ? 0 : KEEPS.doc);
+  /** What the head keeps of its own (KEEPS); a document none: it never shrinks, TabStrip fits the one on screen. */
+  let keeps = $derived<number>(head ? (active ? KEEPS.head : KEEPS.headBehind) : 0);
   let least = $derived(Math.min(keeps, whole ?? keeps));
 
   /**
@@ -218,22 +220,28 @@
       aria-label={editing ? undefined : name}
       aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
-        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-3 font-medium whitespace-nowrap focus-inset select-none corner-md nested-1.5',
+        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-2.5 font-medium whitespace-nowrap focus-inset select-none corner-md nested-1.5',
         active ? 'text-fg' : 'text-muted hover:text-fg',
-        // What it keeps (`least`, KEEPS): the head on screen 120 px, room for a good part of the
-        // chat's title; the documents' row gives way first, four times as readily (TabStrip), the
-        // head alone once that row is at its least. Behind a document on screen the head gives way
-        // first, down to 88 px, so that one keeps 112 (a few letters of its name; it never shrinks,
-        // TabStrip fits it). Any other document keeps 96, three letters and the ellipsis at least:
-        // with less room it goes beyond the row's edge, into "+N".
-        head ? (active ? 'shrink' : 'shrink-[8]') : active ? 'shrink-0' : 'shrink',
+        // No tab shrinks: the documents' row, which scrolls, gives way (TabStrip). The head gives
+        // way only once that row is at its least (`--docs-least`, TabStrip), down to what it keeps
+        // (`least`, KEEPS): on screen 120 px, room for a good part of the chat's title, behind a
+        // document on screen 88, so that one keeps 112 (TabStrip fits it). A document keeps its
+        // whole name: with less room it goes beyond the row's edge, the row scrolls, and "+N"
+        // counts it.
+        'shrink-0',
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
-        editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
-        // Its icon starts 12 px in (`pl-3`); the close mark stands in the tab's corner, 6 px before
-        // its other edge as under its top (TabClose, its 8 less those 6: `nested-1.5`), its cross 10;
-        // the name ends 12 px in without one.
-        closable ? 'pr-1.5' : 'pr-3',
+        editing
+          ? 'max-w-[320px]'
+          : head
+            ? 'max-w-[min(320px,calc(100%-var(--docs-least,0px)))]'
+            : active
+              ? 'max-w-(--tab-fit)'
+              : 'max-w-[240px]',
+        // Its icon starts 10 px in (`pl-2.5`); the close mark stands in the tab's corner, 6 px before
+        // its other edge as under its top (TabClose, its 8 less those 6: `nested-1.5`), its cross 10
+        // in too; the name ends 10 px in without one.
+        closable ? 'pr-1.5' : 'pr-2.5',
       )}
       style:min-width="{least}px"
       {@attach inlinePlace}
@@ -282,10 +290,10 @@
         {/if}
       </span>
       {#if closable}
-        <!-- 6 px after the name. -->
+        <!-- Its cross 8 px after the name, as the name stands after the icon (its square 4 px). -->
         <TabClose
           {dirty}
-          class={cn('-ml-0.5', cut && !active && 'invisible')}
+          class={cn('-ml-1', cut && !active && 'invisible')}
           onclose={() => layout.close(tab.id)}
           data-tab-close
         />
