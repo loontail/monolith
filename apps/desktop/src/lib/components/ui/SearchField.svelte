@@ -1,6 +1,6 @@
 <script lang="ts">
   // A field that finds: panels (30 px), an island's head (32 px, in its corner), popovers (30 px, as
-  // high as their rows), the first row of Search (48 px, with a line under it and no border) and the
+  // high as their rows, its placeholder in the secondary tone on their frost), the first row of Search (48 px, with a line under it and no border) and the
   // top line of a popover's list (40 px, no border and no line of its own: its head's line is under
   // it, from edge to edge). The clear button stands there while there is something to clear and it
   // may be, as far from the end as from the top; `FieldToggle`s after it, 2 apart, the last as far
@@ -53,6 +53,7 @@
   {...rest}
   size="sm"
   {bare}
+  frost={size === 'pop'}
   {invalid}
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}

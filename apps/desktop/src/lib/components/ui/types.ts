@@ -481,6 +481,11 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
    * focus.
    */
   bare?: boolean | 'line';
+  /**
+   * On frost (the field of a popup's list): its placeholder in the secondary tone, which reads there
+   * over whatever is under the popup; the faintest does not. A field with no box always is.
+   */
+  frost?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
