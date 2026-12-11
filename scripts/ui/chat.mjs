@@ -579,9 +579,9 @@ export const scenes = {
         throw new Error(`away from the rows ${key} is ${height} px high, ${was} before`);
     }
   }),
-  // While the turn runs its work is folded: its line says what runs with the turn's clock and
-  // tokens, and Run in background. Opened, "Working" with the clock and tokens, the work growing on
-  // its line, the test run last with its spinner, its clock and Run in background.
+  // While the turn runs its work is folded: its line says Working with the turn's clock and tokens,
+  // nothing else. Opened, the same words, the work growing on its line, the test run last with its
+  // spinner, its clock and Run in background.
   ...both('chat-worklog-live', 'ref,worklog,worklog-live,open:done', async (page) => {
     await pause(page, 2600);
     await scrollChat(page, 1);
@@ -589,7 +589,7 @@ export const scenes = {
     await pause(page, 300);
     const line = page.locator(`${LOG} [data-work="live"]`).last();
     same('the running line is folded', await line.locator('[data-work-line]').getAttribute('aria-expanded'), 'false');
-    if (!/^Running cargo test .* \d+:\d\d · [\d,.]+k? tokens/u.test(await words(line)))
+    if (!/^Working \d+:\d\d · [\d,.]+k? tokens$/u.test(await words(line)))
       throw new Error(`the folded running line says "${await words(line)}"`);
     await openLive(page);
     if (!/^Working \d+:\d\d · [\d,.]+k? tokens$/u.test(await words(line)))
@@ -868,14 +868,14 @@ export const scenes = {
     at = await moved('PageUp', at);
     await page.keyboard.press('Home');
     at = await moved('Home', at);
-    // Scrolled, the conversation ends on a line at the foot of the chat's head; at the top, none.
+    // The chat's head stands on its line, at the top as scrolled: every pane head keeps it.
     const closed = () =>
       log.evaluate((el) => {
         const head = el.closest('[data-pane]')?.querySelector('[data-chat-head]');
         const line = head ? getComputedStyle(head).boxShadow !== 'none' : 'no head';
         return `${el.scrollTop > 0 ? 'scrolled' : 'top'} ${line}`;
       });
-    same('the top of the conversation', await closed(), 'top false');
+    same('the top of the conversation', await closed(), 'top true');
     await page.keyboard.press('End');
     at = await moved('End', at);
     same('the conversation scrolled', await closed(), 'scrolled true');
@@ -939,6 +939,59 @@ export const scenes = {
   }),
 
   // The smallest window, with a panel beside the chat.
+  // An answer of every kind of Markdown (flag `md`), in both themes and in the narrow window: each
+  // block stands inside the answer's column (a wide code line or table scrolls in its own box) and
+  // the formulas are drawn.
+  ...Object.fromEntries(
+    [
+      ['chat-markdown', 'demo,md,open:m1', null],
+      ['chat-markdown-light', 'demo,md,theme:light,open:m1', null],
+      ['chat-markdown-narrow', 'demo,md,open:m1', [900, 560]],
+    ].map(([name, flags, size]) => [
+      name,
+      checked(name, flags, async (page, { resize }) => {
+        if (size) await resize(...size);
+        await pause(page, 900);
+        const answer = page.locator('[data-answer-message]').last();
+        await answer.scrollIntoViewIfNeeded();
+        await page.locator('[data-math="drawn"]').last().waitFor({ timeout: 5000 });
+        const out = await answer.evaluate((message) => {
+          const md = message.querySelector('.md');
+          if (!md) return ['no Markdown in the answer'];
+          const edge = md.getBoundingClientRect();
+          const off = [];
+          for (const block of md.querySelectorAll(':scope > *, li, th, td')) {
+            const b = block.getBoundingClientRect();
+            if (b.width === 0) continue;
+            if (b.left < edge.left - 0.5 || b.right > edge.right + 0.5)
+              off.push(`<${block.tagName.toLowerCase()}> ${Math.round(b.left)}..${Math.round(b.right)} out of ${Math.round(edge.left)}..${Math.round(edge.right)}`);
+          }
+          if (md.querySelectorAll('[data-math="drawn"]').length !== 2) off.push('the formulas are not drawn');
+          return off;
+        });
+        same('what stands out of the answer', out, []);
+        await pause(page, 300);
+      }),
+    ]),
+  ),
+  // The images of a chat (flag `images`): the one the user sent over their message, the screenshot a
+  // tool took under its step; and the same once their thumbnails are no longer kept.
+  ...Object.fromEntries(
+    [
+      ['chat-images', 'demo,images,open:m1'],
+      ['chat-images-light', 'demo,images,theme:light,open:m1'],
+      ['chat-images-gone', 'demo,images,images-gone,open:m1'],
+    ].map(([name, flags]) => [
+      name,
+      mock(flags, async (page) => {
+        await pause(page, 900);
+        await scrollChat(page, 1);
+        await openWork(page);
+        await scrollChat(page, 1);
+        await pause(page, 600);
+      }),
+    ]),
+  ),
   'chat-narrow': mock('ref,bare,open:done,panel:changes', async (page, { resize }) => {
     await resize(900, 560);
     await pause(page, 600);
@@ -1024,7 +1077,25 @@ export const scenes = {
     await last.click({ button: 'right' });
     await pause(page, 400);
   }),
-  'fork-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Its divider: the dot before the time as far from the time as from the words before it.
+  'fork-chat': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+    const time = page.locator(`${LOG} [data-divider="branched"] [data-divider-time]`).first();
+    await time.scrollIntoViewIfNeeded();
+    const gaps = await time.evaluate((el) => {
+      const [dot, stamp] = el.children;
+      const before = el.previousElementSibling;
+      if (!dot || !stamp || !before) return null;
+      const range = document.createRange();
+      range.selectNodeContents(dot);
+      const ink = range.getBoundingClientRect();
+      return [
+        Math.round(ink.left - before.getBoundingClientRect().right),
+        Math.round(stamp.getBoundingClientRect().left - ink.right),
+      ];
+    });
+    if (!gaps || gaps[0] !== gaps[1]) throw new Error(`the time's dot stands ${JSON.stringify(gaps)} from its sides`);
+  }),
   // Fork under an earlier answer, shown with the pointer: the new chat's history ends at that answer.
   'fork-answer': mock('demo,open:m1', async (page) => {
     await pause(page, 900);

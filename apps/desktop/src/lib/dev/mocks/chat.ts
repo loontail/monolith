@@ -108,6 +108,59 @@ export const DEMO_ANSWER = [
   '> The two other callers (`terminal_resize` and the login console) already pass sizes through `sizeFor`, so nothing else had to change.',
 ].join('\n');
 
+/** Every kind of Markdown an answer can have, once: what the transcript's prose has to show. */
+export const EVERY_MARKDOWN = [
+  '# Resize clamp',
+  '',
+  'The clamp keeps the size the host accepts. It lives in `size_for`, see [the session](https://example.com/session) and **both** callers; *nothing else* changes.',
+  '',
+  '## What changed',
+  '',
+  '1. `resize` clamps to `MAX_COLS` × `MAX_ROWS`.',
+  '2. The last size is kept:',
+  '   - in an atomic,',
+  '   - read on re-attach.',
+  '3. A new test covers the edges.',
+  '',
+  '### Checks',
+  '',
+  '- [x] The unit tests pass',
+  '- [x] Clippy is clean',
+  '- [ ] Tried on macOS',
+  '',
+  '#### The limit',
+  '',
+  'The area is $w \\times h \\le 500\\,000$ cells, so:',
+  '',
+  '$$',
+  '\\mathrm{cells}(w, h) = \\min(w, 1000) \\cdot \\min(h, 500)',
+  '$$',
+  '',
+  '```rust',
+  'pub fn size_for(cols: u16, rows: u16) -> (u16, u16) { (cols.min(MAX_COLS), rows.min(MAX_ROWS)) } // one long line that runs past the column',
+  '```',
+  '',
+  '| Size | Before | After |',
+  '|:---|:---:|---:|',
+  '| 80 × 24 | 80 × 24 | 80 × 24 |',
+  '| 4000 × 900 | refused | 1000 × 500 |',
+  '',
+  '---',
+  '',
+  '> The login console passes its size through `sizeFor` already.',
+  '>',
+  '> - so it needs nothing',
+].join('\n');
+
+/** An exchange whose answer is `EVERY_MARKDOWN` (flag `md`). */
+function markdownTurn(id: string): Script {
+  const s = new Script(id);
+  s.status('working', 0).user('Show me the clamp as a short write-up.');
+  s.text(EVERY_MARKDOWN);
+  s.turn(2_400, 300, 420, 9_000, 0.02);
+  return s.status('idle');
+}
+
 /** The rich history of m1: every kind of row once. */
 export function demoHistory(id: string, cards: { permission: InteractionRequest }): Script {
   const s = new Script(id);
@@ -454,6 +507,7 @@ export const chat: MockArea = {
     'attach-failed':
       "m1's events (with ref: the working chat's) cannot be read until a click asks again (CU-20: the tail offers Reload)",
     'attach-slow': "with ref: the working chat's stored events never finish coming (it reads them)",
+    md: 'm1 ends with an answer of every kind of Markdown (headings, lists, tasks, code, a table, math, a rule)',
   },
   seed: (world) => {
     const f = world.flags;
@@ -476,6 +530,7 @@ export const chat: MockArea = {
             permission: { ...permissionCard('m1', now), id: 'mr-demo-perm', expiresAt: null },
           }),
         );
+      if (f.has('md')) m1.record(markdownTurn('m1-md'));
     }
 
     // m3: an old chat, not running (the next message resumes it).

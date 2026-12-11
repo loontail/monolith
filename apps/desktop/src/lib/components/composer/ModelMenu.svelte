@@ -265,8 +265,8 @@
     why={value === row.value ? undefined : wait}
   >
     <!-- After the name, each in its own colour: whether it is the default, and what limits it. Centred
-    on the name's line and no higher than it, so every model's row is 50 high; the spaces between them
-    are only for what reads the row's words, the gap sets them apart. -->
+    on the name's line and no higher than it, so every model's row is 48 high, a menu's row of two
+    lines; the spaces between them are only for what reads the row's words, the gap sets them apart. -->
     <span class="flex items-center gap-2.5">
       <CutText text={modelTitle(row)} tip class="min-w-0" />
       {#if row === standard && rows.length > 1}

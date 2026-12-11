@@ -9,7 +9,7 @@
   import { Check, ChevronRight } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
-  import { liveWords } from '$lib/chat/live';
+  import { liveWord } from '$lib/chat/live';
   import { spentWords } from '$lib/chat/messages';
   import type { WorkData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -31,12 +31,7 @@
   const clock = ticking(() => live !== null && (live.since !== null || state?.kind === 'retrying'));
 
   /** What it says: the work done, or Working; a start, a retry or a compaction in its own word. */
-  let word = $derived.by(() => {
-    if (!live) return t('work.worked');
-    if (state && ['starting', 'retrying', 'compacting'].includes(state.kind))
-      return liveWords(state, clock.now, t, null).word;
-    return t('live.working');
-  });
+  let word = $derived(live ? liveWord(state, clock.now, t) : t('work.worked'));
   let facts = $derived.by(() => {
     if (!live) return work.spent ? spentWords(work.spent, t) : '';
     if (state?.kind === 'retrying') return '';

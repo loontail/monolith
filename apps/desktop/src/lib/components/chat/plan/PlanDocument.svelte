@@ -2,8 +2,9 @@
   // A chat's plan as a document, a `doc` tab of the chat: the
   // latest plan the agent asked to approve, or the one a record or a card opened while no newer plan
   // came; Copy and Save as Markdown. While the plan's card is open, the same card stands at the
-  // bottom, so it can be answered here. The text comes from the chat's events: a restored tab reads
-  // them again. Nothing here reaches the CLI but that card's answer, on the user's click.
+  // bottom, so it can be answered here, without the plan's first lines and Open the plan: the page
+  // shows it whole over the card. The text comes from the chat's events: a restored tab reads them
+  // again. Nothing here reaches the CLI but that card's answer, on the user's click.
   import { CopyButton, CutText, EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
   import { Download } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -92,7 +93,7 @@
   {/if}
   {#if session && open}
     <div class="mx-auto grid w-full max-w-chat shrink-0 grid-cols-[minmax(0,1fr)] px-6 pb-section" data-dock>
-      <CardDock {session} entry={open} {visible} />
+      <CardDock {session} entry={open} {visible} underPlan />
     </div>
   {/if}
 </div>

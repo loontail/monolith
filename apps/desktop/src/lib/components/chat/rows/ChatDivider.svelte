@@ -60,11 +60,12 @@
     'flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line';
 </script>
 
-<!-- A divider's time: after a dot, fainter than its words. -->
+<!-- A divider's time: after a dot, fainter than its words; the dot as far from the time as from the
+     words before it. -->
 {#snippet time(at: number)}
-  <span class="shrink-0 text-faint" data-divider-time>
+  <span class="flex shrink-0 items-center gap-1.5 text-faint" data-divider-time>
     <span aria-hidden="true">·</span>
-    {formatStamp(at)}
+    <span>{formatStamp(at)}</span>
   </span>
 {/snippet}
 

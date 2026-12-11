@@ -1,12 +1,12 @@
-// The live line: what the running turn does, by precedence, in
-// the words of the one verb table; "Run in background" after 2 s; the line after an approval;
+// The live line: what the running turn does, by precedence, and its word (Working, or a start, a
+// retry or a compaction in its own); "Run in background" after 2 s; the line after an approval;
 // live thinking; queued messages; replays.
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { canMoveToBackground, liveState, liveWords, movable, type LiveFacts } from './live';
+import { canMoveToBackground, liveState, liveWord, movable, type LiveFacts } from './live';
 import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
 import { splitTurns, turnRows, viewRows } from './turns';
 
@@ -69,7 +69,7 @@ const facts = (timeline: ChatTimeline, over: Partial<LiveFacts> = {}): LiveFacts
 });
 const say = (timeline: ChatTimeline, over: Partial<LiveFacts> = {}, now = 0) => {
   const state = liveState(facts(timeline, over));
-  return state ? liveWords(state, now, i18n.t, 'C:\\src\\app') : null;
+  return state ? { kind: state.kind, word: liveWord(state, now, i18n.t) } : null;
 };
 
 describe('the live line', () => {
@@ -96,7 +96,7 @@ describe('the live line', () => {
         ),
       ),
     );
-    expect(say(timeline)).toEqual({ word: 'Thinking', target: '', title: '' });
+    expect(say(timeline)).toEqual({ kind: 'thinking', word: 'Working' });
     timeline.apply(
       events(
         ev('toolCallStarted', {
@@ -107,51 +107,13 @@ describe('the live line', () => {
         }),
       ),
     );
-    expect(say(timeline)).toEqual({
-      word: 'Running',
-      target: 'cargo test',
-      title: 'cargo test\n--nocapture',
-    });
+    // The step that runs stands in the opened work; the line says Working.
+    expect(say(timeline)).toEqual({ kind: 'call', word: 'Working' });
     // A card that waits: the dock says it, not the line.
     expect(say(timeline, { waiting: true })).toBeNull();
   });
 
-  it('names a task a running TaskUpdate is about by the subject the chat gave it', () => {
-    const { timeline } = manual();
-    timeline.apply(
-      events(
-        ev('userPrompt', { text: 'go' }),
-        ev('toolCallStarted', {
-          toolUseId: 'c1',
-          name: 'TaskCreate',
-          kind: 'checklist',
-          input: { subject: 'Write the test', description: 'Write it.' },
-        }),
-        ev('toolCallFinished', {
-          toolUseId: 'c1',
-          result: { text: 'Task #1 created successfully: Write the test', truncated: false, bytes: 44 },
-          structured: { kind: 'task', tool: 'TaskCreate', task: { id: '1', subject: 'Write the test' } },
-        }),
-        ev('toolCallStarted', {
-          toolUseId: 'u1',
-          name: 'TaskUpdate',
-          kind: 'checklist',
-          input: { taskId: '1', status: 'completed' },
-        }),
-      ),
-    );
-    const state = liveState(facts(timeline));
-    if (!state) throw new Error('nothing runs');
-    const tasks = (id: string) => timeline.taskSubject(id);
-    expect(liveWords(state, 0, i18n.t, null, tasks)).toMatchObject({
-      word: 'Completing',
-      target: 'Write the test',
-    });
-    // Without the chat's subjects: by its id.
-    expect(liveWords(state, 0, i18n.t, null)).toMatchObject({ word: 'Completing', target: '#1' });
-  });
-
-  it('says what a running read, edit or page acts on; an agent alone says nothing more than its window', () => {
+  it('runs on through a read, an edit or a page; an agent alone says nothing more than its window', () => {
     const { timeline } = manual();
     timeline.apply(
       events(
@@ -164,7 +126,7 @@ describe('the live line', () => {
         }),
       ),
     );
-    expect(say(timeline)).toMatchObject({ word: 'Reading', target: 'lifecycle.rs' });
+    expect(say(timeline)).toEqual({ kind: 'call', word: 'Working' });
     timeline.apply(
       events(
         ev('toolCallFinished', { toolUseId: 'r1', result: { text: 'ok', truncated: false, bytes: 2 } }),
@@ -177,7 +139,7 @@ describe('the live line', () => {
         ev('subagentStarted', { toolUseId: 'f1', agentType: 'web-fetch', description: 'Fetch' }),
       ),
     );
-    expect(say(timeline)).toMatchObject({ word: 'Opening', target: 'docs.rs' });
+    expect(say(timeline)).toEqual({ kind: 'page', word: 'Working' });
     timeline.apply(
       events(
         ev('toolCallFinished', { toolUseId: 'f1', result: { text: 'ok', truncated: false, bytes: 2 } }),
@@ -201,7 +163,7 @@ describe('the live line', () => {
       live: () => null,
     });
     expect(rows.map((r) => r.kind)).toEqual(['user', 'work', 'step', 'step', 'step']);
-    // A provisional edit says it is written; another provisional call only that it works.
+    // A call whose input still streams runs too.
     timeline.apply(
       events(
         ev(
@@ -211,7 +173,7 @@ describe('the live line', () => {
         ),
       ),
     );
-    expect(say(timeline)).toEqual({ word: 'Writing', target: '', title: '' });
+    expect(say(timeline)).toEqual({ kind: 'call', word: 'Working' });
   });
 
   it('stays away while agents run, also after a checklist the main thread wrote beside them', () => {
@@ -249,13 +211,13 @@ describe('the live line', () => {
     );
     expect(timeline.items.at(-1)?.kind).toBe('tool');
     expect(say(timeline)).toBeNull();
-    // The main thread reads again: that is said.
+    // The main thread reads again: it works.
     timeline.apply(
       events(
         ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', kind: 'read', input: { file_path: 'a.rs' } }),
       ),
     );
-    expect(say(timeline)?.word).toBe('Reading');
+    expect(say(timeline)?.kind).toBe('call');
     // Without a running agent, a checklist's turn works on.
     const alone = manual().timeline;
     alone.apply(

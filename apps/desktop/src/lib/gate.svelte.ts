@@ -23,6 +23,11 @@ export function clicked(event: UserEvent | null | undefined): boolean {
 export class Gate {
   /** The button may be pressed. */
   armed = $state(false);
+  /**
+   * It settles again over a button that was there already (its window or tab came back): it still
+   * takes nothing until its time is up, but looks as it did, so it does not fade out and in again.
+   */
+  quiet = $state(false);
   #since = Number.POSITIVE_INFINITY;
   #timer: ReturnType<typeof setTimeout> | undefined;
   readonly #ms: number;
@@ -34,14 +39,22 @@ export class Gate {
     this.#now = now;
   }
 
-  /** The button (or what it would run) appeared or changed. */
-  show(): void {
+  /**
+   * The button (or what it would run) appeared or changed; `again`: it was on screen already and
+   * only came back into view (`quiet`).
+   */
+  show(again = false): void {
     this.#since = this.#now();
     clearTimeout(this.#timer);
     // An effect that shows it must not depend on `armed`.
     const open = this.#ms <= 0;
     this.armed = open;
-    if (!open) this.#timer = setTimeout(() => (this.armed = true), this.#ms);
+    this.quiet = again && !open;
+    if (!open)
+      this.#timer = setTimeout(() => {
+        this.armed = true;
+        this.quiet = false;
+      }, this.#ms);
   }
 
   /** The button went: nothing is taken until it is shown again. */
@@ -49,6 +62,12 @@ export class Gate {
     this.#since = Number.POSITIVE_INFINITY;
     clearTimeout(this.#timer);
     this.armed = false;
+    this.quiet = false;
+  }
+
+  /** The button looks off: it waits for its time, unless it only came back into view. */
+  get shut(): boolean {
+    return !this.armed && !this.quiet;
   }
 
   /** Whether `event` is a click the user meant for the button as it is now. */

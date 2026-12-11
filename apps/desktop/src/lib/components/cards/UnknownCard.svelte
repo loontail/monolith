@@ -59,7 +59,7 @@
     <span class="flex-1"></span>
     <Button
       variant="danger"
-      disabled={!gate.armed}
+      disabled={gate.shut}
       busy={sending}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) refuse();

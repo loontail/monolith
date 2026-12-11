@@ -303,7 +303,7 @@ export const scenes = {
       same(
         "the model rows are two lines",
         [...new Set(said.map(({ height }) => height))],
-        [50],
+        [48],
       );
       same(
         "a model's tooltip",
