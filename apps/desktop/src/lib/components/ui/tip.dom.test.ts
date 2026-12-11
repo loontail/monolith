@@ -387,18 +387,49 @@ describe('what it says', () => {
     pointer('pointerover', head);
     wait(500);
     expect(shown()).toBe('Map the runtime Working');
-    const parts = [...document.querySelectorAll('[role="tooltip"][data-state="open"] > span')];
+    const parts = [
+      ...document.querySelectorAll('[role="tooltip"][data-state="open"] [data-tip-words] > span'),
+    ];
     expect(parts.map((el) => [el.textContent, el.classList.contains('text-muted')])).toEqual([
       ['Map the runtime', false],
       ['Working', true],
     ]);
   });
 
+  it('wraps its words beside its keys, never a letter to a line', () => {
+    // The text and a long note wrap as one block of lines that may shrink (the note under the text
+    // where both do not fit on one line); the keys stand beside it, at its top, and never shrink.
+    const tool = element(
+      'button',
+      tipProps({
+        text: 'Filters',
+        note: 'Branches, pull requests, worktrees, stashes and tags',
+        keys: ['Alt', 'F'],
+      }),
+    );
+    pointer('pointerover', tool);
+    wait(500);
+    const tip = document.querySelector<HTMLElement>('[role="tooltip"][data-state="open"]') as HTMLElement;
+    expect(tip.classList.contains('items-start')).toBe(true);
+    const [words, keys] = [...tip.children] as HTMLElement[];
+    expect(words.dataset.tipWords).toBe('');
+    expect(['flex-wrap', 'min-w-0'].every((c) => words.classList.contains(c))).toBe(true);
+    expect(keys.classList.contains('shrink-0')).toBe(true);
+    // Text and note both shrink: neither is held whole while the other is squeezed.
+    for (const part of words.children) {
+      expect([part.classList.contains('min-w-0'), part.classList.contains('shrink-0')]).toEqual([
+        true,
+        false,
+      ]);
+    }
+  });
+
   it('keeps line breaks only where its element asks for them', () => {
     const name = element('button', tipProps({ text: 'one\ntwo' }));
     pointer('pointerover', name);
     wait(500);
-    const text = () => document.querySelector('[role="tooltip"][data-state="open"] span') as HTMLElement;
+    const text = () =>
+      document.querySelector('[role="tooltip"][data-state="open"] [data-tip-words] > span') as HTMLElement;
     expect(text().classList.contains('whitespace-pre-line')).toBe(false);
     pointer('pointerover', document.body);
     wait(120);
