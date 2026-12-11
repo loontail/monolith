@@ -61,7 +61,7 @@ afterEach(async () => {
 });
 
 describe('the Files panel', () => {
-  it('keeps the tree for a moment while the first results are on their way, then their wait', async () => {
+  it('keeps the tree while the first results are on their way, the field saying it searches', async () => {
     show(FilesPanel, { context: { projectId: ATLAS, chat: null, session: null } });
     await vi.waitFor(() => expect(all('[data-file-tree] [data-file-row]').length).toBeGreaterThan(0));
     await settle();
@@ -72,13 +72,16 @@ describe('the Files panel', () => {
     find.edited();
     await vi.waitFor(() => expect(slow.waiting).toBeGreaterThan(0), { timeout: 3000 });
     await settle();
-    // Past the moment the tree gives way, laid out still where it stood, unseen, to one spinner.
-    await vi.waitFor(() => expect(all('[data-files-view] > [data-steady-late]')).toHaveLength(1));
+    // Past the moment a view would give way to a spinner, the tree stays as it was: the field's own
+    // spinner says the search runs, and no spinner of the panel comes and goes with each key.
+    await new Promise((done) => setTimeout(done, 300));
     expect([
-      hidden('[data-file-tree] [data-file-row]') > 0,
-      hidden('[data-state-view="loading"]'),
+      all('[data-file-tree] [data-file-row]').length > 0,
+      hidden('[data-file-tree] [data-file-row]'),
+      all('[data-files-view] > [data-steady-late]').length,
+      all('[data-find-searching]').length,
       view(),
-    ]).toEqual([true, 0, 'pending']);
+    ]).toEqual([true, 0, 0, 0, 'ready']);
     await slow.open();
     expect([all('[data-file-tree]').length, all('[data-find-file]').length > 0, view()]).toEqual([
       0,
