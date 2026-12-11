@@ -956,7 +956,20 @@ export const scenes = {
   }),
 
   // The strip.
-  'tabs-many': mock(`ref,open:done,tabs:${MANY},narrow`, (page) => pause(page, 900)),
+  // Scrolled to the document on screen at its end, the row fades at its start as it does at its end
+  // (tabs-narrow-more): its room there clear, then the fade, so what is cut beside the head is gone
+  // before it shows.
+  'tabs-many': checked('tabs-many', `ref,open:done,tabs:${MANY},narrow`, async (page) => {
+    await pause(page, 900);
+    const start = await page
+      .locator('[data-tab-docs]')
+      .evaluate((el) => getComputedStyle(el).maskImage.split(/, (?=linear-gradient)/u)[0]);
+    same(
+      'its fade at the start',
+      start,
+      'linear-gradient(to left, rgb(0, 0, 0) calc(100% - 30px), rgba(0, 0, 0, 0) calc(100% - 6px))',
+    );
+  }),
   'tabs-all': mock(`ref,open:done,tabs:${MANY},narrow`, async (page) => {
     await pause(page, 900);
     await page.locator('[data-tab-overflow]').click();
@@ -1802,9 +1815,9 @@ export const scenes = {
     await pause(page, 900);
     const button = '[data-panel-button="context"]';
     const before = await box(page, button);
-    // In the frame row's layout group, right before the terminal's toggle.
+    // In the frame row's layout group, the row's one gap (6) before the terminal's toggle.
     const terminal = await box(page, '[data-layout-group] [data-measure="title-terminal"]');
-    same('before the terminal’s toggle', Math.round(terminal.x - before.x - before.width), 2);
+    same('before the terminal’s toggle', Math.round(terminal.x - before.x - before.width), 6);
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     same('with a panel', await box(page, button), before);
