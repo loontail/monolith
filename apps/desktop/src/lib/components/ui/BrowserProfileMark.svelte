@@ -42,7 +42,7 @@
   {...named(alone ? label : undefined)}
   {...rest}
   class={cn(
-    'identity-tile inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
+    'identity-tile inline-grid shrink-0 place-items-center leading-font font-semibold select-none',
     face.kind === 'letters' && 'before:content-[attr(data-letters)]',
     className,
   )}

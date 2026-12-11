@@ -20,6 +20,7 @@
   /* Line heights of their own, beside a text size's (tokens.css `--lh-*`). */
   --leading-*: initial;
   --leading-none: var(--lh-none);
+  --leading-font: var(--lh-font);
   --leading-tight: var(--lh-tight);
   --leading-row: var(--lh-row);
   --leading-frame: var(--lh-frame);
