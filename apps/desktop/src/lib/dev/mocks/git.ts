@@ -1858,18 +1858,24 @@ class MockGit {
   /** Changes the repository; returns what Undo would take back. */
   #apply(repo: Repo, op: GitOp): Omit<Step, 'before'> | 'undo' | 'redo' | null {
     const c = repo.content;
+    // A group keeps git's order, by path byte by byte, as the lists show what is on its way already.
     const move = (paths: readonly string[] | null, from: ChangeEntry['group'], to: ChangeEntry['group']) => {
-      c.files = c.files.map((f) =>
-        f.group === from && (paths === null || paths.includes(f.path))
-          ? {
-              ...f,
-              group: to,
-              untracked: to === 'unstaged' && f.letter === 'A',
-              conflict: null,
-              letter: f.letter === '!' ? 'M' : f.letter,
-            }
-          : f,
-      );
+      c.files = c.files
+        .map((f) =>
+          f.group === from && (paths === null || paths.includes(f.path))
+            ? {
+                ...f,
+                group: to,
+                untracked: to === 'unstaged' && f.letter === 'A',
+                conflict: null,
+                letter: f.letter === '!' ? 'M' : f.letter,
+              }
+            : f,
+        )
+        .sort((a, b) => {
+          const [x, y] = [`${a.group}\0${a.path}`, `${b.group}\0${b.path}`];
+          return x < y ? -1 : x > y ? 1 : 0;
+        });
     };
     // The lines of files with a model of their own go along.
     const whole = (paths: readonly string[] | null, to: 'staged' | 'unstaged') => {
