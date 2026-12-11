@@ -24,5 +24,5 @@
 </script>
 
 <span {...rest} class={cn(look({ tone }), className)} data-tag={tone}>
-  <CutText {text} tip class="leading-line" />
+  <CutText {text} tip class="leading-font" />
 </span>

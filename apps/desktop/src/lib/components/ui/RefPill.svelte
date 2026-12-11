@@ -103,7 +103,7 @@
       <Tag size={12} class={cn('shrink-0', quiet)} />
     {/if}
     <!-- Its whole name is its tooltip while it is cut, where the pill has none of its own. -->
-    <CutText text={name} tip={!tip} class="leading-line" />
+    <CutText text={name} tip={!tip} class="leading-font" />
   </span>
   {#if marks.length > 0}
     <span
