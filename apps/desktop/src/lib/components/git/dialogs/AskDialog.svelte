@@ -249,21 +249,34 @@
     {#if need.files.length > 1}<FewFiles paths={need.files} most={8} />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'resetHard'}
-  <!-- Move the branch here, Discard changes: the files it writes over. -->
+  <!-- Reset HEAD's branch here, hard: the files it writes over; with none, what it does to the
+       branch. -->
   {@const count = need.files.length}
   {@const to = ask.op.op === 'reset' ? ask.op.commit.slice(0, 7) : ''}
-  <ConfirmDialog
-    {open}
-    title={count === 1
-      ? t('git.dialog.discardOne', { file: fileName(need.files[0] ?? '') })
-      : t('git.dialog.discardCount', { count })}
-    text={t('git.dialog.moveLost', { branch: visibleText(repo.head?.label ?? ''), hash: to })}
-    confirm={{ label: t('git.dialog.discard'), danger: true }}
-    onconfirm={yes}
-    oncancel={dismiss}
-  >
-    <FewFiles paths={need.files} most={8} />
-  </ConfirmDialog>
+  {@const branch = visibleText(repo.head?.label ?? '')}
+  {#if count === 0}
+    <ConfirmDialog
+      {open}
+      title={t('git.dialog.resetHard', { branch, hash: to })}
+      text={t('git.dialog.resetHardText', { branch, hash: to })}
+      confirm={{ label: t('git.dialog.resetHardDo'), danger: true }}
+      onconfirm={yes}
+      oncancel={dismiss}
+    />
+  {:else}
+    <ConfirmDialog
+      {open}
+      title={count === 1
+        ? t('git.dialog.discardOne', { file: fileName(need.files[0] ?? '') })
+        : t('git.dialog.discardCount', { count })}
+      text={t('git.dialog.moveLost', { branch, hash: to })}
+      confirm={{ label: t('git.dialog.discard'), danger: true }}
+      onconfirm={yes}
+      oncancel={dismiss}
+    >
+      <FewFiles paths={need.files} most={8} />
+    </ConfirmDialog>
+  {/if}
 {:else if need.kind === 'worktreeChecks'}
   <!-- The dialog that removes a worktree shows its checks itself; a refusal from elsewhere ends here. -->
   <ConfirmDialog

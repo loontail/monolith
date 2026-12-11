@@ -224,6 +224,12 @@ export class GraphStore {
     return this.#head;
   }
 
+  /** The rows stand in git's date order: no commit before all of its children. */
+  get ordered(): boolean {
+    void this.version;
+    return this.#rows.ordered === true;
+  }
+
   /** The row of a commit that was read; -1. */
   indexOf(id: string): number {
     void this.version;

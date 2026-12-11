@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { RemoteView } from './api';
-import { newPullUrl, pageOnHost } from './urls';
+import { branchUrl, newPullUrl, pageOnHost } from './urls';
 
 describe("a pull request's page", () => {
   it("opens in Monolith's browser when it is an https page of its remote's host", () => {
@@ -47,5 +47,15 @@ describe('the page that starts a pull request', () => {
   it("is not known for other hosts, or without the repository's page", () => {
     expect(newPullUrl(remote(null, 'https://git.example.com/o/r'), 'fix')).toBeNull();
     expect(newPullUrl(remote('github', null), 'fix')).toBeNull();
+  });
+
+  it("names a branch's own page on its host, its slashes kept", () => {
+    expect(branchUrl(remote('github', 'https://github.com/o/r'), 'task/git hunks')).toBe(
+      'https://github.com/o/r/tree/task/git%20hunks',
+    );
+    expect(branchUrl(remote('gitlab', 'https://gitlab.com/o/r'), 'task/x')).toBe(
+      'https://gitlab.com/o/r/-/tree/task/x',
+    );
+    expect(branchUrl(remote(null, 'https://git.example.com/o/r'), 'fix')).toBeNull();
   });
 });

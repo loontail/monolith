@@ -15,9 +15,6 @@ const dayOfYear = new Intl.DateTimeFormat(undefined, DAY_OF_YEAR);
 
 const sameYear = (a: number, b: number) => new Date(a).getFullYear() === new Date(b).getFullYear();
 
-/** "Nov 29". */
-export const dayWords = (at: number) => day.format(at);
-
 /** "Nov 29" this year, "Nov 29, 2024" before. */
 export const dateWords = (at: number, now = Date.now()) => (sameYear(at, now) ? day : dayOfYear).format(at);
 

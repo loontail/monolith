@@ -49,6 +49,17 @@ export function newPullUrl(remote: RemoteView, branch: string): string | null {
   }
 }
 
+const TREE: Readonly<Record<HostKind, string>> = {
+  github: 'tree',
+  gitlab: '-/tree',
+};
+
+/** The page of a branch the host has; null where the host has none that is known. */
+export function branchUrl(remote: RemoteView, branch: string): string | null {
+  const part = remote.kind ? TREE[remote.kind] : undefined;
+  return remote.web && part ? `${remote.web}/${part}/${pathOf(branch)}` : null;
+}
+
 /** The page of a commit; null where the host has none that is known. */
 export function commitUrl(remote: RemoteView, id: string): string | null {
   const part = remote.kind ? COMMIT[remote.kind] : undefined;
