@@ -63,7 +63,7 @@
   {#if tone === 'attention'}
     <ShieldOff size={14} class="shrink-0 text-attention" />
   {/if}
-  <span class="min-w-0 truncate leading-normal" {@attach watch((v) => (nameCut = v))}>
+  <span class="min-w-0 truncate leading-font" {@attach watch((v) => (nameCut = v))}>
     {@render children?.()}
   </span>
   {#each details as part, i (i)}
@@ -71,7 +71,7 @@
     <CutText
       text={part}
       bind:cut={() => detailCut[i] ?? false, (v) => (detailCut[i] = v)}
-      class="shrink-[2] leading-normal text-muted group-aria-expanded/plate:text-fg"
+      class="shrink-[2] leading-font text-muted group-aria-expanded/plate:text-fg"
     />
   {/each}
   {#if later}

@@ -91,7 +91,7 @@
           text={current?.label ?? placeholder ?? ''}
           tip
           class={cn(
-            'leading-normal',
+            'leading-font',
             width !== undefined && 'flex-1',
             tone === 'attention' ? 'text-attention' : !current && 'text-faint',
           )}

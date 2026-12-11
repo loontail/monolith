@@ -7,8 +7,9 @@
   // from the edge under glass, a pixel further under forced colours. A running one keeps its width:
   // its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
-    // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
-    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
+    // A label that can be too long is a `truncate` span on the font's own box: cut, its descenders stay
+    // whole, and its capitals stand centred as the words of a button with no span do.
+    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-font',
     variants: {
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
