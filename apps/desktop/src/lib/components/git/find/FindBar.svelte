@@ -5,6 +5,7 @@
   // magnifier, the filters that are set as chips ("Kim ×", "7 days ×", the branches in Solo), the
   // words, and at its end the count ("2 of 5"), Aa and .*; after a hairline the previous and the next
   // (off while nothing filters), Only matches and ×, which closes it with everything it filters by.
+  // Words nothing has: the count says so in red; the field draws no box of its own for it.
   // A filter is set by its word in the field (`author:`, `date:`, `branch:`, or `@` for an author):
   // its list opens at the word, what follows the word finds a row, and the row picked is a chip, the
   // word gone (`FindAuthors`, `FindDates`, `FindBranches`); under the empty field a list of them
@@ -424,7 +425,7 @@
     bare
     {placeholder}
     aria-label={t('git.find.label')}
-    invalid={nothing && c.text.trim() !== ''}
+    aria-invalid={nothing && c.text.trim() !== '' ? 'true' : undefined}
     class="min-w-0 flex-1"
     onkeydown={onfieldkey}
     oninput={where}

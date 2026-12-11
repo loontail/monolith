@@ -945,6 +945,15 @@ export const scenes = {
       ['author', 'date', 'branch', 'only'],
     );
   }),
+  // Words nothing has: the count says so in red, the field's words too; the steps off.
+  'git-find-none': tab('', async (page) => {
+    await findOpen(page);
+    await page.keyboard.type('zzzz');
+    await pause(page, 700);
+    same('no matches', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
+    same('the steps off', await page.locator('[data-find-steps] button:disabled').count(), 2);
+    same('invalid', await page.locator('input[data-find-text]').getAttribute('aria-invalid'), 'true');
+  }),
   // A word in the messages: the commits that have it, the word marked, the first of them selected;
   // Enter to the next.
   'git-find-text': tab('', async (page) => {
