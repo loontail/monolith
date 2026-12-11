@@ -1263,7 +1263,9 @@ describe('the drawn frame', () => {
     function filtered(theme: Theme, color: Rgb): Rgb {
       let c = color.map((v) => v / 255) as [number, number, number];
       const clamp = (v: number) => Math.min(1, Math.max(0, v));
-      for (const [, name, arg] of (SHEETS[theme]['pop-filter'] as string).matchAll(/([a-z-]+)\(([^)]*)\)/gu)) {
+      for (const [, name, arg] of (SHEETS[theme]['pop-filter'] as string).matchAll(
+        /([a-z-]+)\(([^)]*)\)/gu,
+      )) {
         const n = Number.parseFloat(arg as string);
         const [r, g, b] = c;
         if (name === 'blur') continue;
@@ -1327,7 +1329,9 @@ describe('the drawn frame', () => {
         const t = TOKENS[theme];
         for (const [name, under] of Object.entries(unders(theme))) {
           const bare = { [name]: plate(theme, under) };
-          const card = { [`${name}, its card`]: over(SHEETS[theme]['pop-inner'] as string, plate(theme, under)) };
+          const card = {
+            [`${name}, its card`]: over(SHEETS[theme]['pop-inner'] as string, plate(theme, under)),
+          };
           expectReadable(t.fg, bare, 7, `a popup's words (${theme})`);
           for (const tone of ['fg-muted', 'attention-text'] as const)
             expectReadable(t[tone], bare, 4.5, `a popup's ${tone} (${theme})`);
@@ -1344,7 +1348,10 @@ describe('the drawn frame', () => {
       /** How far apart two colours are seen, in OKLab. */
       const apart = (a: Rgb, b: Rgb) => {
         const [[l1, c1, h1], [l2, c2, h2]] = [toOklch(a), toOklch(b)];
-        const lab = (c: number, h: number) => [c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
+        const lab = (c: number, h: number) => [
+          c * Math.cos((h * Math.PI) / 180),
+          c * Math.sin((h * Math.PI) / 180),
+        ];
         const [[a1, b1], [a2, b2]] = [lab(c1, h1), lab(c2, h2)] as [[number, number], [number, number]];
         return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
       };
