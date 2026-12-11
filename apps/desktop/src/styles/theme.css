@@ -1221,6 +1221,10 @@
    scrolls several times slower. */
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) > * + *,
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) [role='grid'] > * + *,
+[data-group-section] [data-card] > * + *,
+[data-group-section] [data-card] [role='grid'] > * + * {
+  border-top-width: 0;
+}
 /* Rows that scroll in their card (`CardList` `fill`), whose card stands 8 px in from the island's
    sides in either case above, scroll from the island's edge to its edge: their bar stands at the
    edge, as every bar does, and the rows keep their 8 px inside. */
@@ -1231,10 +1235,6 @@
   > [data-fill] {
   margin-inline: calc(var(--space-inset) * -1);
   padding-inline: var(--space-inset);
-}
-[data-group-section] [data-card] > * + *,
-[data-group-section] [data-card] [role='grid'] > * + * {
-  border-top-width: 0;
 }
 /* In a panel without sections the rows reach 8 px from the island's edges: the card reaches past the
    panel's 16 px line by 8. */

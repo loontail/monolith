@@ -459,6 +459,34 @@ const forcedProblems = (page) =>
     return found;
   });
 
+/**
+ * The rows of a card stand on one line: each of its rows (a row of the card itself, not what is
+ * attached under one or a list of its children) starts and ends where the first does, and in a pane
+ * where cards have no box (a panel, Git's column, a section) no line parts them.
+ */
+const rowLineProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const card of document.querySelectorAll('[data-gallery] [data-card]')) {
+      const rows = [...card.children].filter(
+        (el) => el.matches('button, a, [role="row"], [role="option"], [role="treeitem"]') && el.getClientRects().length > 0,
+      );
+      if (rows.length < 2) continue;
+      const first = rows[0].getBoundingClientRect();
+      const boxless = getComputedStyle(card).borderTopWidth === '0px';
+      const at = `${card.closest('[data-gallery] > [data-theme]')?.dataset.theme}, ${card.closest('section')?.getAttribute('aria-label') ?? '?'}`;
+      for (const row of rows.slice(1)) {
+        const box = row.getBoundingClientRect();
+        const name = row.textContent.trim().slice(0, 30);
+        if (Math.abs(box.left - first.left) > 0.5 || Math.abs(box.right - first.right) > 0.5)
+          found.push(`${at}: "${name}" stands ${(box.left - first.left).toFixed(1)} px off its card's first row`);
+        if (boxless && getComputedStyle(row).borderTopWidth !== '0px')
+          found.push(`${at}: "${name}" has a line over it in a card with no box`);
+      }
+    }
+    return found;
+  });
+
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
@@ -468,6 +496,7 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await glassProblems(page)),
     ...(await frostProblems(page)),
     ...(await fadeProblems(page)),
+    ...(await rowLineProblems(page)),
   ]);
   await forceStates(page);
   fail(`the gallery's states${flags ? `, ${flags}` : ''}`, await forcedProblems(page));
