@@ -147,9 +147,6 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     '$lib/components/workspace/lsp/ServerReview.svelte',
   ],
   'App/Chat': [
-    '$lib/components/ChatView.svelte',
-    '$lib/components/LinkDialog.svelte',
-    '$lib/components/NewChat.svelte',
     '$lib/components/agents/AgentList.svelte',
     '$lib/components/agents/AgentView.svelte',
     '$lib/components/agents/AgentsBody.svelte',
@@ -373,7 +370,6 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     '$lib/components/git/worktrees/RemoveWorktreeDialog.svelte',
   ],
   'App/Files & viewers': [
-    '$lib/components/Terminal.svelte',
     '$lib/components/browser/AddressField.svelte',
     '$lib/components/browser/AskStrip.svelte',
     '$lib/components/browser/BrowserBar.svelte',
