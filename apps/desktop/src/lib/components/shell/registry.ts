@@ -151,6 +151,15 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     // The refs and the graph (the main one); the right column stands beside them.
     islands: true,
     keep: 'recent',
+    // While an operation of its repository takes its time, a spinner in its icon's place, as a
+    // chat's while it works: what runs shows in the graph where it was started.
+    mark: (tab) => {
+      const view =
+        git.project(tab.projectId ?? '').repos.find((r) => r.key === tab.repo) ??
+        (tab.repo === undefined ? git.view(tab.projectId ?? '', 'tab') : null);
+      const repo = view ? git.repo(view.id) : undefined;
+      return repo?.running.some((run) => run.slow) ? 'working' : null;
+    },
     // Its repository's name, the project's for the project's own folder: the icon says it is Git, and
     // its name to the keys does.
     title: (tab) => tab.title || app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),

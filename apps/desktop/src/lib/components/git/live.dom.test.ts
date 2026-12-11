@@ -10,6 +10,8 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitOps } from '$lib/git';
 import type { GitOp } from '$lib/git/api';
 import { RunningOp } from '$lib/git/ops.svelte';
+import { gitId, type TabRef } from '$lib/layout/strip';
+import { TABS } from '../shell/registry';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, settle, show } from '../ui/dom';
 import GraphOf from './GraphView.svelte';
@@ -146,5 +148,24 @@ describe('what has no place of its own', () => {
     await settle();
     expect($('[data-git-card] [data-git-strip]').dataset.gitStrip).toBe('running');
     expect(document.querySelector('[data-ref-live]')).toBeNull();
+  });
+});
+
+describe('the Git tab', () => {
+  it('turns in its icon’s place while an operation of its repository takes its time', () => {
+    const tab: TabRef = {
+      id: gitId(ATLAS, repo.view.path),
+      kind: 'git',
+      title: '',
+      projectId: ATLAS,
+      repo: repo.view.key,
+    };
+    const run = new RunningOp({ op: 'fetch', remote: null });
+    repo.running = [run];
+    expect(TABS.git.mark?.(tab)).toBeNull();
+    run.slow = true;
+    expect(TABS.git.mark?.(tab)).toBe('working');
+    repo.running = [];
+    expect(TABS.git.mark?.(tab)).toBeNull();
   });
 });
