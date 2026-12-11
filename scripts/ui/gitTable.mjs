@@ -246,15 +246,12 @@ export const scenes = {
     same('as wide as its three lanes', all, 76);
     await page.locator('[data-git-rows] [data-git-row]').first().click();
     await page.keyboard.press('Control+KeyF');
-    await page.locator('[data-find-window]').waitFor();
-    await page.locator('[data-find-filters-button]').click();
-    await page.locator('button[data-find-chip="author"]').click();
-    await page.locator('[data-find-menu="author"] [data-pick-row][data-value="k.kim@work.example"]').click();
-    await pause(page, 300);
-    if (await page.locator('[data-find-menu="author"]').isVisible()) await page.keyboard.press('Escape');
-    await pause(page, 300);
+    await page.locator('[data-find-bar]').waitFor();
+    await page.keyboard.type('author:');
+    await page.locator('[data-find-list="author"] [data-pick-row][data-value="k.kim@work.example"]').click();
+    await pause(page, 600);
     same('greyed, the rows stand where they were', await graphWidth(), all);
-    // Only matches, in the Filters menu, which stays open.
+    // Only matches, at Find's end.
     await page.locator('[data-find-only]').click();
     await pause(page, 600);
     const only = await graphWidth();

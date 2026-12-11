@@ -1,6 +1,6 @@
 // Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, each
 // tool an icon in groups parted by hairlines (Fetch Pull Push, Branch Stash Pop, Undo Redo) and
-// Filters and Find at its end. Find opens a window over the rows; Push with nothing to push is a
+// Filters and Find at its end. Find opens as the head's row; Push with nothing to push is a
 // tool that acts; no tool is filled, a Commit that can run or not. Each in Dusk and in Fog.
 
 import { mock, pause, same } from './lib.mjs';
@@ -32,14 +32,11 @@ async function sized(page, tools, width, height) {
 }
 
 export const scenes = {
-  // Find opens a popup of its own: the lifted plate (10 round at its four corners, as high as a row),
-  // 4 px under the table's head and 6 px in from the rows' right, where the head's Find ends, 420
-  // wide; the head's tools do not move, nor the rows, wherever the chosen one is: the list gets the
-  // room of the whole rows it covers above them and is scrolled by it. The wheel over it scrolls
-  // them. Its controls of 24 stand 4 px in and are 6 round, each in its corner as far from both
-  // edges. A match it steps to comes under it, never behind it, the rows by whole rows; Esc closes
-  // it, the rows where they were and the focus back on them.
-  ...both('git-find-window', '', async (page, tools) => {
+  // Find opens in the head: its row takes the head's place, the same height and the same line under
+  // it, the tools out of it; nothing comes over the rows, which stay where they were, wherever the
+  // chosen one is. A match it steps to comes into view under the head; Esc closes the list under the
+  // field, then Find: the tools where they were, the rows too, the focus back on them.
+  ...both('git-find-head', '', async (page, tools) => {
     for (const [width, height] of [
       [1440, 900],
       [2480, 1484],
@@ -53,14 +50,14 @@ export const scenes = {
           };
           const head = document.querySelector('[data-git-toolbar]');
           return {
+            head: box(head),
             tools: [...(head?.querySelectorAll('[data-git-tool]') ?? [])].map((b) => box(b)),
-            find: box(head?.querySelector('[data-git-tool="find"]')),
+            away: head?.querySelector('[data-git-tools-away]') !== null,
+            bar: box(document.querySelector('[data-find-bar]')),
             heads: box(document.querySelector('[data-git-graph-head]')),
             rows: box(document.querySelector('[data-git-rows]')),
-            list: parseFloat(document.querySelector('[data-git-rows] > div')?.style.height ?? '0'),
             scrolled: document.querySelector('[data-git-rows]')?.scrollTop ?? 0,
             first: box(document.querySelector('[data-git-rows] [data-git-row]')),
-            plate: box(document.querySelector('[data-find-window]')),
             chosen: box(document.querySelector('[data-git-rows] [data-git-row][aria-selected="true"]')),
           };
         });
@@ -68,91 +65,57 @@ export const scenes = {
       const opened = async () => {
         await page.mouse.move(5, 5);
         await page.keyboard.press('Control+KeyF');
-        await page.locator('[data-find-window]').waitFor();
+        await page.locator('[data-find-bar]').waitFor();
         await pause(page, 400);
       };
-      // A row clear of where it comes, then the first row, under it: nothing moves either way.
+      const closed = async () => {
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await pause(page, 300);
+      };
+      // A row in the middle, then the first row: nothing under the head moves either way.
       for (const n of [5, 0]) {
         await page.locator('[data-git-rows] [data-git-row]').nth(n).click();
         const before = await boxes();
         await opened();
         const after = await boxes();
-        same(`${width}: the rows did not move (${n})`, near(after.first.y, before.first.y), true);
+        same(`${width}: the rows did not move (${n})`, [near(after.first.y, before.first.y), after.scrolled], [true, before.scrolled]);
         same(`${width}: nor the chosen one (${n})`, near(after.chosen.y, before.chosen.y), true);
-        same(`${width}: scrolled by the room over them (${n})`, after.scrolled - before.scrolled, after.list - before.list);
-        await page.keyboard.press('Escape');
-        await pause(page, 300);
+        await closed();
       }
       const before = await boxes();
       await opened();
       const after = await boxes();
-      same(`${width}: 4 under the heads' line`, near(after.plate.y, after.heads.bottom + 4), true);
-      same(`${width}: as high as a row`, Math.round(after.plate.h), 32);
-      same(`${width}: 6 in from the rows' right`, near(after.plate.right, after.rows.right - 6), true);
-      same(`${width}: its right edge under Find's`, near(after.plate.right, after.find.right), true);
-      same(`${width}: its width`, Math.round(after.plate.w), 420);
-      same(
-        `${width}: no tool moved`,
-        after.tools.every((t, i) => near(t.x, before.tools[i].x) && near(t.y, before.tools[i].y)),
-        true,
-      );
-      same(`${width}: Find latched`, await tool(page, 'find').getAttribute('aria-pressed'), 'true');
+      same(`${width}: the head as high, where it was`, [near(after.head.y, before.head.y), Math.round(after.head.h)], [true, 44]);
+      same(`${width}: Find's row across it`, [Math.round(after.bar.x - after.head.x), Math.round(after.head.right - after.bar.right)], [6, 6]);
+      same(`${width}: the tools out of sight, where they were`, [after.away, after.tools.every((t, i) => near(t.x, before.tools[i].x))], [true, true]);
+      same(`${width}: the heads under it where they were`, near(after.heads.y, before.heads.y), true);
       same(
         `${width}: the field has the focus`,
         await page.evaluate(() => document.activeElement?.hasAttribute('data-find-text')),
         true,
       );
-      // The wheel over it scrolls the rows (where they are taller than their box).
-      const plateBox = await page.locator('[data-find-window]').boundingBox();
-      const scrolls = await page.locator('[data-git-rows]').evaluate((box) => box.scrollHeight > box.clientHeight);
-      await page.mouse.move(plateBox.x + plateBox.width / 2, plateBox.y + plateBox.height / 2);
-      await page.mouse.wheel(0, 400);
-      await pause(page, 300);
-      same(`${width}: the wheel over it scrolls the rows`, await page.locator('[data-git-rows]').evaluate((box) => box.scrollTop > 0), scrolls);
-      await page.mouse.wheel(0, -400);
-      await pause(page, 300);
-      await page.mouse.move(5, 5);
-      // Each control in a corner of the plate as far from both of its edges: 4, 6 round in its 10.
-      const corners = await page.evaluate(() => {
-        const plate = document.querySelector('[data-find-window]').getBoundingClientRect();
-        const of = (selector) => {
-          const el = document.querySelector(selector);
-          const r = el.getBoundingClientRect();
-          return { r, radius: getComputedStyle(el).borderTopLeftRadius };
-        };
-        const field = of('[data-find-window] [data-field-box]');
-        const close = of('[data-find-close]');
-        return {
-          plate: getComputedStyle(document.querySelector('[data-find-window]')).borderTopLeftRadius,
-          field: [field.r.left - plate.left, field.r.top - plate.top, field.r.height, field.radius],
-          close: [plate.right - close.r.right, close.r.top - plate.top, close.r.height, close.radius],
-          fieldFoot: [field.r.left - plate.left, plate.bottom - field.r.bottom, field.r.height, field.radius],
-          closeFoot: [plate.right - close.r.right, plate.bottom - close.r.bottom, close.r.height, close.radius],
-        };
-      });
-      same(`${width}: the plate`, corners.plate, '10px');
-      for (const name of ['field', 'close', 'fieldFoot', 'closeFoot'])
-        same(`${width}: the ${name} in its corner`, corners[name].map((v) => (typeof v === 'number' ? Math.round(v) : v)), [4, 4, 24, '6px']);
+      await tools.shot(`git-find-head-${width}-1-open`);
       await page.keyboard.type('resize');
       await pause(page, 700);
       await page.keyboard.press('Enter');
       await pause(page, 400);
       const found = await boxes();
       same(`${width}: a match chosen`, found.chosen !== null, true);
-      same(`${width}: under the plate, not behind it`, found.chosen.y >= found.plate.bottom, true);
-      same(`${width}: the rows by whole rows`, found.scrolled % 32, 0);
-      await tools.shot(`git-find-window-${width}`);
+      same(`${width}: under the head`, found.chosen.y >= found.rows.y, true);
+      await page.mouse.move(5, 5);
+      await tools.shot(`git-find-head-${width}-2-text`);
       await page.keyboard.press('Escape');
       await pause(page, 300);
-      same(`${width}: closed`, await page.locator('[data-find-window]').count(), 0);
+      same(`${width}: closed`, await page.locator('[data-find-bar]').count(), 0);
+      same(`${width}: the tools back where they were`, (await boxes()).tools.every((t, i) => near(t.x, before.tools[i].x)), true);
       same(
         `${width}: the focus back on the rows`,
         await page.evaluate(() => document.activeElement?.hasAttribute('data-git-rows')),
         true,
       );
-      // The rows where they were: nothing came or went over them.
-      const closed = await boxes();
-      same(`${width}: the rows at their top again`, near(closed.rows.y, before.rows.y), true);
+      const shut = await boxes();
+      same(`${width}: the rows at their top again`, near(shut.rows.y, before.rows.y), true);
     }
   }),
 
