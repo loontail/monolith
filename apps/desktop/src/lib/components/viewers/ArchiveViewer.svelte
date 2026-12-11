@@ -245,6 +245,9 @@
       shownAt(archiveOps.card, place),
   );
 
+  /** Px the header gives the summary; under `SUMMARY_LEAST` it is left out. */
+  let summaryRoom = $state(Infinity);
+  const SUMMARY_LEAST = 64;
   /** The header's words: the format, the files and the sizes. */
   let summary = $derived.by(() => {
     const l = listing;
@@ -865,8 +868,16 @@
 </script>
 
 {#snippet head()}
-  <!-- What the archive holds gives way before the name and the folders it is in. -->
-  <CutText text={summary} tip class="shrink-[99999] text-label text-faint" data-file-head />
+  <!-- What the archive holds gives way before the name and the folders it is in; with less room
+       than a few words it is left out, never a letter or two of it. -->
+  <span class="flex min-w-0 shrink-[99999]" bind:clientWidth={summaryRoom}>
+    <CutText
+      text={summary}
+      tip
+      class={['text-label text-faint', summaryRoom < SUMMARY_LEAST && 'invisible']}
+      data-file-head
+    />
+  </span>
   {#if listing && !writable(listing.write)}
     <Tag text={t('preview.archive.readOnly')} data-file-head-badge />
   {/if}
