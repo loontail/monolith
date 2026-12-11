@@ -116,6 +116,29 @@ const fail = (what) => {
   throw new Error(what);
 };
 
+/**
+ * The rows of each group of the panel stand on one edge, with no line between them: a row after
+ * the first is no other than the first.
+ */
+const rowsOnOneEdge = async (page) => {
+  await pause(page, 900);
+  const off = await page.evaluate((panel) => {
+    const out = [];
+    for (const card of document.querySelectorAll(`${panel} [data-card]`)) {
+      const rows = [...card.children].filter((row) => row.getBoundingClientRect().height > 0);
+      const edge = rows[0]?.getBoundingClientRect().left;
+      for (const row of rows) {
+        const name = (row.textContent ?? "").trim().slice(0, 24);
+        const left = row.getBoundingClientRect().left;
+        if (Math.abs(left - edge) > 0.5) out.push(`"${name}" stands at ${left}, its group's first row at ${edge}`);
+        if (parseFloat(getComputedStyle(row).borderTopWidth) > 0) out.push(`a line over "${name}"`);
+      }
+    }
+    return out;
+  }, PANEL);
+  if (off.length > 0) fail(off.join("; "));
+};
+
 /** The 95th percentile of what a frame's work takes: from its start until its picture is done. */
 const frameWork = (page, count) =>
   page.evaluate(
@@ -145,7 +168,7 @@ export const scenes = {
   ...ref("work", { sizes: LIST }),
   ...ref("one", { sizes: ONE }),
 
-  ...both("agents-list", AT.list),
+  ...both("agents-list", AT.list, rowsOnOneEdge),
   ...both("agents-one", AT.one),
   // Newest first on its line: what it does now on top, what it was asked at the very end; a step
   // opened in place.
@@ -177,7 +200,7 @@ export const scenes = {
     await page.locator(`${PANEL} [data-agent-output-text]`).hover();
     await pause(page, 600);
   }),
-  ...both("agents-schedule", AT.schedule),
+  ...both("agents-schedule", AT.schedule, rowsOnOneEdge),
   // Its phases on one line: the first done, the second at work and open (its three agents at work,
   // the one that waits, "2 finished"), the last waits.
   ...both("agents-workflow", AT.workflow, async (page) => {
