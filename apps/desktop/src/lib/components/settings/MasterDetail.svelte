@@ -281,8 +281,9 @@
     <!-- Under the list's row, narrow, it scrolls clear of the close button. -->
     <SettingsPage under={!narrow}>
       {#if failed !== null}
-        <!-- In a card, as every row of Settings that says why it could not be read. -->
-        <CardList density="settings" data-master-failed>
+        <!-- In a card, as every row of Settings that says why it could not be read. At the page's
+             top beside the list, its end clear of the close button, as a page head's actions are. -->
+        <CardList density="settings" class={narrow ? undefined : 'mr-10'} data-master-failed>
           <RowState {label} {failed} {onretry} />
         </CardList>
       {:else if shown && ready}
