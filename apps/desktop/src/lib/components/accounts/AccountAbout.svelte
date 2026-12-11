@@ -52,12 +52,13 @@
     {#if folder}
       <!-- A path gives way at its start, where it says least. Open stands in the card's corner, as a
            setting row's last control does: 24 px, 8 from the edge. -->
-      <KeyValueRow name={t('account.fact.folder')} density="settings" class="pr-2" data-account-fact="folder">
+      <KeyValueRow name={t('account.fact.folder')} density="settings" data-account-fact="folder">
         <MonoText text={folder} path />
         <IconButton
           label={t('account.openFolder')}
           icon={FolderOpen}
           size="row"
+          class="-mr-1.5"
           onclick={() => void open()}
         />
       </KeyValueRow>
