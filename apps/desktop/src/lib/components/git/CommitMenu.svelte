@@ -44,9 +44,11 @@
 
   const anchor = () => rowAnchor('gitRow', id);
 
+  /** Under the row's middle; where the row is not on screen, at the start of the tool it hangs from. */
   function branchHere() {
     const at = anchor();
-    if (at) gitUi.toggleNewBranch({ repo, start: id, from: id.slice(0, 7), anchor: at, align: 'center' });
+    const align = at?.dataset.gitRow === undefined ? 'start' : 'center';
+    if (at) gitUi.toggleNewBranch({ repo, start: id, from: id.slice(0, 7), anchor: at, align });
   }
 
   function worktreeHere() {

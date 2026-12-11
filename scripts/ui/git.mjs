@@ -2092,6 +2092,11 @@ export const scenes = {
     await pause(page, 400);
     const switches = (await page.locator('[data-git-new-branch-switch]').innerText()).split('\n');
     same('the changes come along', switches, ['Switch to it', '4 changed files come along']);
+    // At its tool: under it, from its start.
+    const at = await tool(page, 'branch').boundingBox();
+    const pop = await page.locator('[data-git-new-branch]').boundingBox();
+    same('from the tool’s start', Math.round(pop.x - at.x), 0);
+    same('6 under it', Math.round(pop.y - (at.y + at.height)), 6);
   }),
   // From: where you are, the selected commit, the branches, the tags.
   'git-new-branch-from': tab('', async (page) => {

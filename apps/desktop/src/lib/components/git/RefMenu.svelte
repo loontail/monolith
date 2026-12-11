@@ -104,8 +104,9 @@
 
   function branchAt(start: string, from: string) {
     const anchor = rowOf();
-    if (anchor)
-      gitUi.toggleNewBranch({ repo, start, from, anchor, align: at === undefined ? 'start' : 'center' });
+    // Under a graph's row's middle; at the start of a row of the refs, or of the tool it falls back to.
+    const align = anchor?.dataset.gitRow === undefined ? 'start' : 'center';
+    if (anchor) gitUi.toggleNewBranch({ repo, start, from, anchor, align });
   }
 
   function worktreeAt(start: string) {

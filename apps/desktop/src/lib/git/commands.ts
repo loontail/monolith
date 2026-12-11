@@ -163,7 +163,7 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
       openRepo(at.projectId, repo);
       const anchor = await element('[data-git-tab] [data-git-tool="branch"]');
       if (anchor)
-        gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'center' });
+        gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'start' });
     },
     'create',
   ),
