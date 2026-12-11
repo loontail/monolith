@@ -341,10 +341,11 @@
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col surface-ground"
   aria-labelledby="new-chat-title"
   data-new-chat
-  data-pane
+  data-pane={account ? '' : undefined}
 >
   <!-- A chat's head as its chat will have it: its account alone, where the chat shows it after Send,
-       on the line at its foot that every pane's head ends on (the page is a pane, as a chat's view is). -->
+       on the line at its foot that every pane's head ends on (the page is a pane, as a chat's view is).
+       With no account yet the head is empty, and no line closes an empty row. -->
   <ChatHead />
   <!-- The page over the field of signs, which follows the pointer anywhere on it: the tab and the
        frame's switcher say what a title would. -->
