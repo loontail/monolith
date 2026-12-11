@@ -28,8 +28,9 @@
       <CopyButton text={code} size="sm" tip="left" class="size-6 rounded-2xs" />
     </div>
   {/if}
+  <!-- 8 over a line of 21: its first capitals stand as far from the top as its words from the side. -->
   <pre
-    class="overflow-x-auto px-card-in py-2.5 font-mono text-code text-fg select-text focus-inset"
+    class="overflow-x-auto px-card-in py-2 font-mono text-code text-fg select-text focus-inset"
     {@attach textScrollStop}><code
       >{#if runs}{#each runs as line, i (i)}{#if i > 0}{LINE_END}{/if}{#each line as run, j (j)}{#if run.cls}<span
                 class={run.cls}>{run.text}</span
@@ -38,6 +39,6 @@
   {#if !language}
     <!-- With no language to name there is no head: the button stands beside the code, centred on its
          first line, as far from the end as in a head. -->
-    <CopyButton text={code} size="sm" tip="left" class="me-1 mt-2 size-6 rounded-2xs" />
+    <CopyButton text={code} size="sm" tip="left" class="me-1 mt-1.5 size-6 rounded-2xs" />
   {/if}
 </div>
