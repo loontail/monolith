@@ -1,5 +1,7 @@
 packages:
   - 'apps/*'
+  # The design system: the tokens, the styles and the shared components, consumed as sources.
+  - 'packages/*'
   # The viewer frames' pages: their own Vite build, served by the app's own handler.
   - 'apps/desktop/src-viewers'
 
