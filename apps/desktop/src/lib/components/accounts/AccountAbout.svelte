@@ -50,10 +50,16 @@
       />
     {/if}
     {#if folder}
-      <!-- A path gives way at its start, where it says least. -->
-      <KeyValueRow name={t('account.fact.folder')} density="settings" data-account-fact="folder">
+      <!-- A path gives way at its start, where it says least. Open stands in the card's corner, as a
+           setting row's last control does: 24 px, 8 from the edge. -->
+      <KeyValueRow name={t('account.fact.folder')} density="settings" class="pr-2" data-account-fact="folder">
         <MonoText text={folder} path />
-        <IconButton label={t('account.openFolder')} icon={FolderOpen} size="sm" onclick={() => void open()} />
+        <IconButton
+          label={t('account.openFolder')}
+          icon={FolderOpen}
+          size="row"
+          onclick={() => void open()}
+        />
       </KeyValueRow>
       {#if notOpened?.id === id}
         <p class="px-3.5 py-2 text-label wrap-anywhere text-error" role="alert" data-attached>

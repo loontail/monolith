@@ -267,7 +267,7 @@
   {@const wrong = failed[profile.id]}
   <div
     class={cn(
-      'group relative flex min-h-row-setting min-w-0 items-center gap-3 px-card py-1',
+      'group relative flex min-h-row-setting min-w-0 items-center gap-3 py-1 pr-2 pl-card',
       dragged === profile.id && 'bg-hover',
     )}
     aria-busy={going}
@@ -347,6 +347,7 @@
             {...props}
             label={t('browser.profiles.more', { name: profile.label })}
             icon={Ellipsis}
+            size="row"
             iconSize={16}
             tip={false}
             busy={going}
