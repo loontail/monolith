@@ -312,13 +312,16 @@ describe('a tab', () => {
     expect(all('[data-dragging]')).toHaveLength(0);
   });
 
-  it('of the chat renames it in place: a double click or F2, Enter saves, Esc keeps, the keys go back', async () => {
+  it('of the chat renames it in place: F2, Enter saves, Esc keeps, the keys go back; a double click does not', async () => {
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     // The head by its id: it is no tab while it is renamed.
     const head = () => $('[data-tab-id="chat"]');
     const field = () => head().querySelector<HTMLInputElement>('[data-chat-title] input');
     head().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
+    expect(field()).toBeNull();
+    tab('chat').focus();
+    await press('F2');
     // The title itself takes the caret, all of it selected, and the tab has room for it.
     expect(field()?.matches('[data-chat-title-field]')).toBe(true);
     expect(document.activeElement).toBe(field());
@@ -367,8 +370,8 @@ describe('a tab', () => {
     await settle();
     const strip = () => $('[data-tab-strip]');
     expect([strip().getAttribute('role'), tabs().length]).toEqual(['tablist', 1]);
-    $('[data-tab-id="chat"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await settle();
+    tab('chat').focus();
+    await press('F2');
     expect([strip().getAttribute('role'), strip().hasAttribute('aria-label'), tabs().length]).toEqual([
       null,
       false,

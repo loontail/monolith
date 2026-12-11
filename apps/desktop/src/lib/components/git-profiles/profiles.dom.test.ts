@@ -107,10 +107,15 @@ describe('Settings › Git profiles', () => {
       photo: null,
     });
   });
-  it('renames the profile with a double click on its name', async () => {
+  it('renames the profile with Rename of its menu, never with a double click on its name', async () => {
     show(GitProfilesPage, {});
     await there('[data-detail-head]');
     $('[data-detail-head] h3').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(all('[data-detail-head] [data-inline-input]')).toHaveLength(0);
+    await click($('[data-detail-head] button[aria-haspopup="menu"]'));
+    await there('[role="menuitem"]');
+    await click(all('[role="menuitem"]').find((el) => el.textContent?.includes('Rename')) as HTMLElement);
     await settle();
     const field = $('[data-detail-head] [data-inline-input]') as HTMLInputElement;
     expect(document.activeElement).toBe(field);

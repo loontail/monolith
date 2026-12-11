@@ -30,8 +30,8 @@
   // shows. The head, the chat or New chat, never closes and has none. It is `role="tab"`, so it never
   // drags the window (nor while it is renamed and no tab); the strip hears its clicks and keys.
   //
-  // The chat's title is renamed in its head tab: F2 while the chat shows and no field has the keys, a
-  // double click on the tab, or Rename of the chat menu (`tabRename`) make the title the field itself
+  // The chat's title is renamed in its head tab: F2 while the chat shows and no field has the keys, or
+  // Rename of the chat menu (`tabRename`), make the title the field itself
   // (ChatTitleField), and the tab widens to 320 px for it; it is no tab while it does (a tab's
   // children are its name, and a field there would be out of a screen reader's reach), as a tile of
   // the side bar is no button then. Enter or leaving it saves, Esc keeps the old one; after Enter or
@@ -236,7 +236,6 @@
         closable ? 'pr-1.5' : 'pr-3',
       )}
       style:min-width="{least}px"
-      ondblclick={tab.kind === 'chat' ? rename : undefined}
       {@attach inlinePlace}
       data-measure={head ? 'tab-head' : 'tab'}
       data-tab-id={tab.id}
