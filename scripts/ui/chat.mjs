@@ -579,9 +579,9 @@ export const scenes = {
         throw new Error(`away from the rows ${key} is ${height} px high, ${was} before`);
     }
   }),
-  // While the turn runs its work is folded: its line says what runs with the turn's clock and
-  // tokens, and Run in background. Opened, "Working" with the clock and tokens, the work growing on
-  // its line, the test run last with its spinner, its clock and Run in background.
+  // While the turn runs its work is folded: its line says Working with the turn's clock and tokens,
+  // nothing else. Opened, the same words, the work growing on its line, the test run last with its
+  // spinner, its clock and Run in background.
   ...both('chat-worklog-live', 'ref,worklog,worklog-live,open:done', async (page) => {
     await pause(page, 2600);
     await scrollChat(page, 1);
@@ -589,7 +589,7 @@ export const scenes = {
     await pause(page, 300);
     const line = page.locator(`${LOG} [data-work="live"]`).last();
     same('the running line is folded', await line.locator('[data-work-line]').getAttribute('aria-expanded'), 'false');
-    if (!/^Running cargo test .* \d+:\d\d · [\d,.]+k? tokens/u.test(await words(line)))
+    if (!/^Working \d+:\d\d · [\d,.]+k? tokens$/u.test(await words(line)))
       throw new Error(`the folded running line says "${await words(line)}"`);
     await openLive(page);
     if (!/^Working \d+:\d\d · [\d,.]+k? tokens$/u.test(await words(line)))
@@ -868,14 +868,14 @@ export const scenes = {
     at = await moved('PageUp', at);
     await page.keyboard.press('Home');
     at = await moved('Home', at);
-    // Scrolled, the conversation ends on a line at the foot of the chat's head; at the top, none.
+    // The chat's head stands on its line, at the top as scrolled: every pane head keeps it.
     const closed = () =>
       log.evaluate((el) => {
         const head = el.closest('[data-pane]')?.querySelector('[data-chat-head]');
         const line = head ? getComputedStyle(head).boxShadow !== 'none' : 'no head';
         return `${el.scrollTop > 0 ? 'scrolled' : 'top'} ${line}`;
       });
-    same('the top of the conversation', await closed(), 'top false');
+    same('the top of the conversation', await closed(), 'top true');
     await page.keyboard.press('End');
     at = await moved('End', at);
     same('the conversation scrolled', await closed(), 'scrolled true');
