@@ -108,7 +108,11 @@
   play={opened}
 />
 
-<Story name="Asks the user" parameters={{ mocks: 'ref,open:decide', setup: chatSetup('decide') }} template={page} />
+<Story
+  name="Asks the user"
+  parameters={{ mocks: 'ref,open:decide', setup: chatSetup('decide') }}
+  template={page}
+/>
 
 <Story
   name="Two questions"

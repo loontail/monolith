@@ -64,7 +64,11 @@
   <LinkDialog />
 </Story>
 
-<Story name="No browser engine here" parameters={{ mocks: 'ref,browser-off', setup: asked('https://docs.rs/') }} asChild>
+<Story
+  name="No browser engine here"
+  parameters={{ mocks: 'ref,browser-off', setup: asked('https://docs.rs/') }}
+  asChild
+>
   <LinkDialog />
 </Story>
 
