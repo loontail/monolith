@@ -1,6 +1,7 @@
 <script module lang="ts">
-  // The Changes window of the right column (ChangesPanel), with its head's page (RepoCrumb: the
-  // checkout, and its menu) and action (ChangesActions: the ⋯ of the changes): beside a chat and
+  // The Changes window of the right column (ChangesPanel), with its head's page (BranchButton: the
+  // branch, and its menu), what stands at its end beside a chat (ChangesRepo: the repository, its
+  // picker where there are several) and its action (ChangesActions: the ⋯ of the changes): beside a chat and
   // beside the Git tab, over the dev mocks of the approved picture and every state they reach:
   // nothing to commit, all staged, thousands of files, a merge or a rebase with conflicts, an
   // operation that runs, a checkout without a remote, a worktree, no commit yet, and why there is
@@ -8,7 +9,8 @@
   import { defineMeta } from '@storybook/svelte-vite';
   import ChangesActions from '$lib/components/git/panel/ChangesActions.svelte';
   import ChangesPanel from '$lib/components/git/panel/ChangesPanel.svelte';
-  import RepoCrumb from '$lib/components/git/panel/RepoCrumb.svelte';
+  import BranchButton from '$lib/components/git/panel/BranchButton.svelte';
+  import ChangesRepo from '$lib/components/git/panel/ChangesRepo.svelte';
   import { panelContext } from '$lib/components/shell/panel';
   import { git } from '$lib/git';
   import { ATLAS, atlas, until } from './atlas';
@@ -51,12 +53,16 @@
   };
 </script>
 
-{#snippet template(_args: Record<string, never>, { loaded }: { loaded: Record<string, unknown> })}
+{#snippet template(
+  _args: Record<string, never>,
+  { loaded, parameters }: { loaded: Record<string, unknown>; parameters: Record<string, unknown> },
+)}
   {@const context = loaded.context as ReturnType<typeof panelContext>}
   <GitWindow>
     <div class="flex-1 surface-sheet" data-island></div>
-    <Column title="Changes">
-      {#snippet page()}<RepoCrumb {context} />{/snippet}
+    <Column title="Changes" width={(parameters.width as number | undefined) ?? 392}>
+      {#snippet page()}<BranchButton {context} />{/snippet}
+      {#snippet end()}<ChangesRepo {context} />{/snippet}
       {#snippet actions()}<ChangesActions {context} />{/snippet}
       <ChangesPanel {context} />
     </Column>
@@ -76,6 +82,10 @@
 <Story name="An operation failed" parameters={{ mocks: `${CHAT},git-error:hookFailed`, setup: pulling }} />
 <Story name="No remote" parameters={{ mocks: `${CHAT},git-local` }} />
 <Story name="In a worktree" parameters={{ mocks: `${CHAT},git-worktree` }} />
+<Story name="Several repositories" parameters={{ mocks: `${CHAT},git-repos` }} />
+<Story name="Several repositories, a narrow column" parameters={{ mocks: `${CHAT},git-repos`, width: 300 }} />
+<Story name="A detached HEAD" parameters={{ mocks: `${CHAT},git-detached` }} />
+<Story name="Long names" parameters={{ mocks: `${CHAT},git-long-names` }} />
 <Story name="No commit yet" parameters={{ mocks: `${CHAT},git-unborn` }} />
 <Story name="Committing as nobody" parameters={{ mocks: `${CHAT},git-identity-none` }} />
 <Story name="Slow to read" parameters={{ mocks: `${CHAT},slow` }} />

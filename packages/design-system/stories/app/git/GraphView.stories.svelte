@@ -91,3 +91,19 @@
 <Story name="A merge with conflicts" parameters={{ mocks: 'ref,git-conflict' }} />
 <Story name="On its way" parameters={{ mocks: 'ref,git-graph-load' }} />
 <Story name="Cannot be read" parameters={{ mocks: 'ref,git-graph-failed' }} />
+<Story
+  name="A push runs on its pill"
+  parameters={{ mocks: 'ref,git-running', setup: read((repo) => repo.push()) }}
+/>
+<Story
+  name="A pull runs in its cloud"
+  parameters={{ mocks: 'ref,git-running,git-behind', setup: read((repo) => repo.pull()) }}
+/>
+<Story
+  name="A fetch brought two commits"
+  parameters={{ mocks: 'ref,git-fetch-brings', setup: read((repo) => repo.fetch()) }}
+/>
+<Story
+  name="A push failed at its pill"
+  parameters={{ mocks: 'ref,git-error:behind', setup: read((repo) => repo.push()) }}
+/>
