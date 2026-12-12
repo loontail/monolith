@@ -22,6 +22,13 @@ export async function until(done: () => boolean, ms = 5000): Promise<void> {
   while (!done() && performance.now() < end) await new Promise((next) => setTimeout(next, 50));
 }
 
+/**
+ * The click a store takes for a row's action (`{ isTrusted: true }`, as the app's tests hand it
+ * one): a story's `setup` or `play` starts what the click would start. Over the dev mocks nothing
+ * runs.
+ */
+export const CLICK = { isTrusted: true, detail: 1 } as const;
+
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
 /**
