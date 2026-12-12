@@ -60,8 +60,8 @@
           A line of the page under the frost, so the blur shows: line {i + 1} of what scrolls under a menu.
         </p>
       {/each}
-      <div class="absolute top-10 left-16 grid w-64 gap-1 rounded-pop p-pop shadow-pop frost-pop">
-        <span class="text-label font-medium">frost-pop · shadow-pop</span>
+      <div class="absolute top-10 left-16 grid w-64 gap-1 rounded-pop p-pop shadow-pop frost frost-pop">
+        <span class="text-label font-medium">frost frost-pop · shadow-pop</span>
         <span class="text-label text-muted">A menu's and a popover's plate</span>
       </div>
       <div class="absolute top-44 left-96 grid w-64 gap-1 rounded-pop p-pop shadow-pop frost">
