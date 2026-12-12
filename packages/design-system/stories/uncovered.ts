@@ -457,7 +457,5 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     '$lib/components/viewers/ViewerFrames.svelte',
     '$lib/components/viewers/ViewerNote.svelte',
   ],
-  'App/Settings & accounts': [
-    '$lib/components/usage/UsageAnswer.svelte',
-  ],
+  'App/Settings & accounts': [],
 };
