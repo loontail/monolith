@@ -82,6 +82,17 @@
         </div>
       </Row>
     {/each}
+    <!-- With `room`: the box as wide as what it shows, cut to the room its owner measured, so what
+         follows it stands right after its words (a worktree's folder after its parent's path). -->
+    {#each [160, 90] as room (room)}
+      <Row name="room {room}, then more">
+        <div class="flex w-[360px] items-baseline gap-2 border border-dashed border-line text-label">
+          <span class="shrink-0">Dock.svelte</span>
+          <CutText text={PATH} at="start" align="start" {room} tip class="shrink text-muted" />
+          <span class="shrink-0 text-faint">after it</span>
+        </div>
+      </Row>
+    {/each}
   </Rows>
 </Story>
 

@@ -128,3 +128,29 @@
     {/each}
   </Rows>
 </Story>
+
+<!-- On the frame between two islands (`frame`): its line in the frame's own tone, seen on its
+     drawing; at rest, under the pointer and dragged. -->
+<Story name="On the frame between two islands" parameters={{ frame: 'frame' }} asChild>
+  <div class="grid gap-4">
+    {#each [['rest', {}], ['hover', { 'data-force': 'hover' }], ['dragging', { 'data-dragging': '' }]] as const as [name, extra] (name)}
+      <div class="flex h-[140px] w-[560px] gap-1">
+        <div class="w-[240px] shrink-0 surface-sheet p-3 text-muted" data-island>{name}</div>
+        <span class="relative w-0 shrink-0">
+          <ResizeHandle
+            axis="x"
+            value={240}
+            min={160}
+            max={420}
+            default={240}
+            label="Width of the side bar"
+            frame
+            {...extra}
+            class="absolute inset-y-0 -left-handle-out"
+          />
+        </span>
+        <div class="min-w-0 flex-1 surface-sheet" data-island></div>
+      </div>
+    {/each}
+  </div>
+</Story>

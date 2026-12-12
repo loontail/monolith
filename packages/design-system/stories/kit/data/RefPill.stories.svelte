@@ -133,6 +133,117 @@
   </Rows>
 </Story>
 
+<!-- What runs on it (`live`): a spinner where its check stands, in its cloud's place (what goes to
+     or comes from its remote) or before a paler name (it goes away); with a percent it shades
+     itself up to it, a line along its foot and the figure in its tail; × in the tail under the
+     pointer where it can be stopped (`oncancel`). Done: one ring that spreads and goes, the commits a
+     fetch brought in its tail for a moment. Failed: a red rim and an alert before its name. -->
+<Story name="What runs on it" asChild>
+  <Rows>
+    <Row name="running">
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'running', how: 'pill', percent: null, label: 'Committing' }}
+      />
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'running', how: 'cloud', percent: null, label: 'Pushing to origin' }}
+      />
+      <RefPill
+        kind="local"
+        name="fix/flake"
+        places={{ local: true }}
+        live={{ state: 'running', how: 'leave', percent: null, label: 'Deleting' }}
+      />
+    </Row>
+    <Row name="percent">
+      {#each [12, 48, 90] as percent (percent)}
+        <RefPill
+          kind="head"
+          name="main"
+          current
+          places={{ local: true, remote: true }}
+          live={{ state: 'running', how: 'cloud', percent, label: 'Pushing to origin' }}
+        />
+      {/each}
+    </Row>
+    <Row name="stoppable">
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'running', how: 'cloud', percent: 48, label: 'Pushing to origin' }}
+        oncancel={nothing}
+      />
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'running', how: 'cloud', percent: 48, label: 'Pushing to origin' }}
+        oncancel={nothing}
+        data-force="hover"
+      />
+    </Row>
+    <Row name="done">
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'done' }}
+      />
+      <RefPill
+        kind="local"
+        name="task/usage-ring"
+        places={{ local: true, remote: true }}
+        live={{ state: 'done', news: 2 }}
+      />
+    </Row>
+    <Row name="failed">
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        live={{ state: 'failed' }}
+        onclick={nothing}
+      />
+      <RefPill
+        kind="local"
+        name="task/a-branch-with-a-long-name"
+        live={{ state: 'failed' }}
+        onclick={nothing}
+      />
+    </Row>
+    <Row name="on the graph">
+      <RefPill
+        kind="head"
+        name="main"
+        current
+        places={{ local: true, remote: true }}
+        lane={{ line: LANES[0] ?? 'var(--lane-0)' }}
+        live={{ state: 'running', how: 'cloud', percent: 48, label: 'Pushing to origin' }}
+      />
+      <RefPill
+        kind="local"
+        name="task/usage-ring"
+        places={{ local: true, remote: true }}
+        lane={{ line: LANES[2] ?? 'var(--lane-0)' }}
+        live={{ state: 'failed' }}
+        onclick={nothing}
+      />
+    </Row>
+  </Rows>
+</Story>
+
 <!-- A name longer than its 124 px: cut, its whole the tooltip; the mark before it and the places
      after it keep their room. -->
 <Story name="Long names" asChild>

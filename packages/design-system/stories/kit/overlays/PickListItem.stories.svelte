@@ -2,7 +2,7 @@
   // PickList.Item: a row of a pick list, drawn as a menu's row. What it holds: an icon, a file's own
   // icon, a mark, what matches in weight 600, a hint, a detail, a folder, a second line (words, parts
   // that look apart, a snippet), something at its right, a next step, a box where several are
-  // picked, the label in the mono face. Its states: lit (the first, or the one the arrows are at),
+  // picked, a switch at its end (`on`), the label in the mono face. Its states: lit (the first, or the one the arrows are at),
   // pressed, no match (`muted`), off; what a name hides shows as a token; words that do not fit.
   import { defineMeta } from '@storybook/svelte-vite';
   import AccountAvatar from '../../../src/AccountAvatar.svelte';
@@ -70,6 +70,8 @@
 
 <Story name="Off" args={{ disabled: true }} />
 
+<Story name="A switch" args={{ label: 'Only matches', path: undefined, on: true }} />
+
 <!-- What a row holds. -->
 <Story name="What it holds" asChild>
   <div class={cn(menuPanel, 'w-[420px]')}>
@@ -124,6 +126,8 @@
         </PickList.Item>
         <PickList.Item value="13" label="Picked" checked onselect={nothing} />
         <PickList.Item value="14" label="Not picked" checked={false} onselect={nothing} />
+        <PickList.Item value="15" label="A switch, on" icon={Search} on onselect={nothing} />
+        <PickList.Item value="16" label="A switch, off" icon={Search} on={false} onselect={nothing} />
       </PickList.List>
     </PickList.Root>
   </div>

@@ -128,6 +128,33 @@
   </Rows>
 </Story>
 
+<!-- On frost (the field of a popup's list, `frost`): the placeholder in the secondary tone, which
+     reads over whatever is under the popup; beside it the faintest, as a boxed field off frost has
+     it. A field with no box always has the secondary one. -->
+<Story name="On frost" asChild>
+  <Rows>
+    <Row name="boxed">
+      <span class="rounded-pop border border-line-strong surface-card p-2 frost-plate">
+        <Input frost class="w-[220px]" aria-label="Find an author" placeholder="On frost: secondary" />
+      </span>
+      <span class="rounded-pop border border-line-strong surface-card p-2 frost-plate">
+        <Input
+          class="w-[220px]"
+          aria-label="Find an author, not frost"
+          placeholder="Off frost: the faintest"
+        />
+      </span>
+    </Row>
+    <Row name="no box">
+      <span
+        class="flex h-control-md w-[220px] items-center rounded-pop border border-line-strong surface-card px-2.5 frost-plate"
+      >
+        <Input bare aria-label="Find in the list" placeholder="No box: secondary always" />
+      </span>
+    </Row>
+  </Rows>
+</Story>
+
 <!-- The code font, and what leads and trails the words: an icon as far from them as a row's. -->
 <Story name="Code, leading and trailing" asChild>
   <Rows>

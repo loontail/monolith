@@ -32,6 +32,27 @@
   </div>
 </Story>
 
+<!-- Under rows that lead with a mark 26 wide (a host's logo): its plus in their column. -->
+<Story name="Under rows that lead with a wide mark" asChild>
+  <div class="grid w-96 gap-4">
+    {#each [18, 26] as const as lead (lead)}
+      <div class="overflow-hidden rounded-md border border-line surface-card">
+        <div class="flex h-row-setting items-center gap-3 px-card text-base">
+          <span
+            class="grid shrink-0 place-items-center rounded-xs bg-control text-caption"
+            style:width="{lead}px"
+            style:height="{lead}px"
+          >
+            gh
+          </span>
+          github.com
+        </div>
+        <AddRow label="Connect a host (lead {lead})" {lead} onclick={() => undefined} />
+      </div>
+    {/each}
+  </div>
+</Story>
+
 <Story name="Running" args={{ label: 'Adding the remote', busy: true }} />
 
 <Story name="Off with a reason" args={{ why: 'Only with a repository' }} />
