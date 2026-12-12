@@ -2,7 +2,8 @@
   // What Find in files finds (the app's FindResults, a file and its lines each a FindRow) in the Files
   // panel over the dev mocks of the approved picture: the results, each line's replacement shown with
   // Replace on (a file agents read is held back), the lines around each, nothing found, more than it
-  // lists, a search that still runs, and a narrow panel.
+  // lists, a search that still runs (until its first answer the tree stays, the field's row saying it
+  // searches, with Stop), and a narrow panel.
   import { defineMeta } from '@storybook/svelte-vite';
   import FilesPanel from '$lib/components/files/FilesPanel.svelte';
   import { PANEL, replaceWith, RESULT, search } from './find';
@@ -67,7 +68,7 @@
   parameters={{ mocks: 'ref,find-slow' }}
   play={async () => {
     await search('unpack', null);
-    await find(`${PANEL} [data-find-searching]`);
+    await find(`${PANEL} [data-find-stop]`);
   }}
 />
 

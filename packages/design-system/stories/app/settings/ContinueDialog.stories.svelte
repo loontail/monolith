@@ -18,7 +18,8 @@
     mocks: `ref${flags}`,
     setup: async () => {
       await continuing.ask(chat, target);
-      if (confirm) void continuing.confirm();
+      // Its answer read before the picture: while it reads the chat again the dialog waits unseen.
+      if (confirm) await Promise.race([continuing.confirm(), new Promise((done) => setTimeout(done, 4000))]);
       return {};
     },
   });

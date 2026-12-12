@@ -19,12 +19,19 @@
     },
   });
 
-  /** Signed in again as its button does it, until the mocks' browser is done with it. */
+  /**
+   * Signed in again as its button does it, until the mocks' browser is done with it (with
+   `link-wait`, until it waits there): the sign-in reads the accounts first, so it is still the
+   form a moment after it was asked for.
+   */
   const again = (flags: string, then?: () => void) => ({
     mocks: `ref,${flags}`,
     setup: async () => {
       void accounts.signInAgain('refpersonal');
-      if (!flags.includes('link-wait')) await until(() => !['starting', 'browser'].includes(link.state));
+      const waits = flags.includes('link-wait');
+      await until(() =>
+        waits ? link.state === 'browser' : !['form', 'starting', 'browser'].includes(link.state),
+      );
       then?.();
       return {};
     },

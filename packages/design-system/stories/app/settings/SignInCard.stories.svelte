@@ -13,12 +13,19 @@
     parameters: { mocks: 'ref', covers: ['$lib/components/accounts/SignInSteps.svelte'] },
   });
 
-  /** The card's sign-in, started as its button starts it. */
+  /**
+   * The card's sign-in, started as its button starts it, until the mocks' browser is done with it
+   * (with `link-wait`, until it waits there): it reads the accounts first, so a moment after it was
+   * asked for it has not started yet.
+   */
   const signingIn = (flags: string) => ({
     mocks: `ref,acc-signedout,${flags}`,
     setup: async () => {
       void accounts.signInAgain('refpersonal', 'card');
-      if (!flags.includes('link-wait')) await until(() => !['starting', 'browser'].includes(link.state));
+      const waits = flags.includes('link-wait');
+      await until(() =>
+        waits ? link.state === 'browser' : !['form', 'starting', 'browser'].includes(link.state),
+      );
       return {};
     },
   });
