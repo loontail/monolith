@@ -458,8 +458,6 @@ export const UNCOVERED: Readonly<Record<(typeof GROUPS)[number], readonly string
     '$lib/components/viewers/ViewerNote.svelte',
   ],
   'App/Settings & accounts': [
-    '$lib/components/settings/permissions/PermissionsPage.svelte',
-    '$lib/components/settings/permissions/RuleRow.svelte',
     '$lib/components/settings/projects/CopyFilesDialog.svelte',
     '$lib/components/settings/projects/ForeignFolderRow.svelte',
     '$lib/components/settings/projects/ProjectBrowserCard.svelte',
