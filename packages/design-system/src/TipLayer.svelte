@@ -97,6 +97,7 @@
     const text = el.isConnected ? textOf(el) : null;
     if (!text) return;
     clearTimeout(left);
+    clearTimeout(flashed);
     still = shown !== null || leaving !== null;
     leaving = null;
     shown = { el, tip: text, by };
@@ -195,7 +196,9 @@
   }
 
   function onscroll(event: Event): void {
-    if (!shown || !(event.target instanceof Node) || !event.target.contains(shown.el)) return;
+    if (!(event.target instanceof Node)) return;
+    if (waitAt && under && event.target.contains(under)) stop();
+    if (!shown || !event.target.contains(shown.el)) return;
     // Focus scrolls what it moves to into view; a flashed one stays with its element.
     if (shown.by === 'pointer') hide();
     else place();

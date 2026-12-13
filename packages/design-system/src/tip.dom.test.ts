@@ -463,6 +463,22 @@ describe('what it says', () => {
     expect(shown()).toBeNull();
   });
 
+  it('cancels a pending tooltip when its list scrolls under the pointer', () => {
+    const list = element('div', {});
+    const button = element('button', tipProps({ text: 'Close' }), list);
+    pointer('pointerover', button);
+    wait(400);
+    list.dispatchEvent(new Event('scroll'));
+    wait(500);
+    expect(shown()).toBeNull();
+
+    pointer('pointerover', document.body);
+    pointer('pointerover', button);
+    element('div', {}).dispatchEvent(new Event('scroll'));
+    wait(500);
+    expect(shown()).toBe('Close');
+  });
+
   it('hides with a scroll of what holds its element, and with the window’s focus', () => {
     const list = element('div', {});
     const button = element('button', tipProps({ text: 'Close' }), list);
@@ -491,6 +507,17 @@ describe('what it says', () => {
 });
 
 describe('a flashed one', () => {
+  it('leaves the next tooltip open when the flash would have ended', () => {
+    const copy = element('button', tipProps({ text: 'Copy' }));
+    const next = element('button', tipProps({ text: 'Close' }));
+    flashTip(copy, 'Copied', 1200);
+    pointer('pointerover', next);
+    wait(500);
+    expect(shown()).toBe('Close');
+    wait(700);
+    expect(shown()).toBe('Close');
+  });
+
   it('opens at once at its element, wherever the pointer is, and goes after its time', () => {
     const copy = element('button', tipProps({ text: 'Copy command' }));
     const other = element('div', {});
