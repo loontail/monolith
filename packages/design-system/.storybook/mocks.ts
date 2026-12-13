@@ -8,35 +8,42 @@
 //     story's `loaded` (its template's second argument: `context.loaded.tab`). Storybook runs the
 //     loaders side by side, so a story's own loader would not wait for the mocks: use `setup`.
 //
-// The stores are the app's one set, kept for the page: the first story with mocks puts them in, and
-// a story that asks for other flags loads the page again to start afresh.
+// The app's stores live for the page. Even with the same flags, one story may have opened a dialog
+// or changed the selected account. Only redraws of that story can share its mock window.
 
 import type { Loader, StoryContext } from '@storybook/svelte-vite';
 
-/** The flags the page's mocks run on, once a story put them in. */
-let installed: string | null = null;
+let installed: { id: string | null; flags: string; autoStart: boolean; ready: Promise<void> } | null = null;
+
+async function install(flags: string, autoStart: boolean) {
+  const { installDevMocks } = await import('$lib/dev/mocks');
+  await installDevMocks(flags);
+  if (autoStart) {
+    const { start } = await import('$lib/components/shell/start');
+    await start();
+  }
+}
 
 /** What a story's `setup` is. */
 export type MockSetup = (context: StoryContext) => Record<string, unknown> | Promise<Record<string, unknown>>;
 
 export const mockLoader: Loader = async (context) => {
-  const { parameters } = context;
+  const { id, parameters } = context;
   const flags: unknown = parameters.mocks;
-  if (typeof flags !== 'string') return {};
-  if (installed !== null && installed !== flags) {
+  if (typeof flags !== 'string') {
+    // Leave the reload to the next story that needs a window, even if we return to the same one.
+    if (installed) installed.id = null;
+    return {};
+  }
+  const autoStart = parameters.start !== false;
+  if (!installed) {
+    installed = { id, flags, autoStart, ready: install(flags, autoStart) };
+  } else if (installed.id !== id || installed.flags !== flags || installed.autoStart !== autoStart) {
     window.location.reload();
     // The page goes: this story never renders here.
-    await new Promise(() => {});
+    return new Promise<never>(() => {});
   }
-  if (installed === null) {
-    installed = flags;
-    const { installDevMocks } = await import('$lib/dev/mocks');
-    await installDevMocks(flags);
-    if (parameters.start !== false) {
-      const { start } = await import('$lib/components/shell/start');
-      await start();
-    }
-  }
+  await installed.ready;
   const setup = parameters.setup as MockSetup | undefined;
   return setup ? await setup(context as StoryContext) : {};
 };
