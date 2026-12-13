@@ -149,6 +149,23 @@ describe('a cut text', () => {
     expect(seen(text)).toBe('Monolith Git host…');
   });
 
+  it('does not keep a false font correction when a resize precedes the cut check', async () => {
+    measureCuts(() => ROOM);
+    const box = { width: ROOM };
+    layOut(box);
+    show(CutList, { texts: [TITLE] });
+    await Promise.resolve();
+    flushSync();
+    const row = one('[data-cut-row="0"]');
+    expect(seen(row)).toBe('Monolith Git host browser…');
+
+    // The box has shrunk by the next frame, but the observer has yet to report the new width.
+    box.width = 126;
+    await settle();
+    await resizeCuts(() => box.width);
+    expect(seen(row)).toBe('Monolith Git host…');
+  });
+
   it('moves its cut in where the page draws the ellipsis past the room', async () => {
     measureCuts(() => ROOM);
     // The page's letters are 11 px wider in all than the canvas says (digits of tabular-nums).

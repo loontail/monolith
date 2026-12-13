@@ -457,25 +457,30 @@ function overrun(el: HTMLElement, at: Watched): number {
   const width = widthsOf(at.font);
   if (!mark || !width || !el.isConnected) return 0;
   const box = el.getBoundingClientRect();
+  const outer = el.offsetWidth;
   // Not laid out (hidden): nothing to check.
-  if (!(box.width > 0) || !(el.offsetWidth > 0)) return 0;
+  if (!(box.width > 0) || !(outer > 0)) return 0;
   // A transform (a dialog that zooms in) scales what the page reports; the layout is unscaled.
-  const scale = box.width / el.offsetWidth;
+  const scale = box.width / outer;
   const style = getComputedStyle(el);
+  const inset = (side: 'Left' | 'Right') => px(style[`border${side}Width`]) + px(style[`padding${side}`]);
+  const left = inset('Left');
+  const right = inset('Right');
+  // The frame can precede ResizeObserver. A cut made for the previous width says nothing about
+  // the font in the new one. The observer will have the new cut checked in turn.
+  if (Math.abs(outer - left - right - at.room) > HAIR) return 0;
   const place = mark.getBoundingClientRect();
   const ellipsis = width(ELLIPSIS) * scale;
-  const inset = (side: 'Left' | 'Right') =>
-    (px(style[`border${side}Width`]) + px(style[`padding${side}`])) * scale;
   // At its start the ellipsis has its room and what shows follows it: the line ends where they do.
   if (el.hasAttribute(ALIGNED) && mark.parentElement) {
-    const end = mark.parentElement.getBoundingClientRect().right - (box.right - inset('Right'));
+    const end = mark.parentElement.getBoundingClientRect().right - (box.right - right * scale);
     return end / scale > 0.5 ? Math.ceil(end / scale) : 0;
   }
   // The ellipsis is drawn from its mark the way the mark runs: rightwards, or leftwards.
   const over =
     getComputedStyle(mark).direction === 'rtl'
-      ? box.left + inset('Left') - (place.right - ellipsis)
-      : place.left + ellipsis - (box.right - inset('Right'));
+      ? box.left + left * scale - (place.right - ellipsis)
+      : place.left + ellipsis - (box.right - right * scale);
   return over / scale > 0.5 ? Math.ceil(over / scale) : 0;
 }
 
