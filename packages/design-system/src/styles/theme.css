@@ -821,9 +821,9 @@
     box-shadow: inset 2px 0 0 var(--focus);
   }
   @media (forced-colors: active) {
-    /* Keep the same room when the system replaces shadows with a border. */
+    /* Reserve the border's width even when the transcript does not have focus. */
     &[role='log'] {
-      padding-inline-start: 2px;
+      padding-inline-start: calc(var(--spacing) * 0.5);
     }
     :root[data-keys] &[role='log']:focus-visible {
       padding-inline-start: 0;
