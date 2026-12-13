@@ -80,12 +80,14 @@ describe('a row that hangs off another', () => {
 });
 
 describe('a plate under the composer', () => {
-  it('cuts its details flush and lets its caller know', async () => {
+  it('reports clipped details only while they are on the plate', async () => {
     // 7 places of 7 px: 6 characters and the ellipsis.
     measureCuts(() => 49);
-    const plate = $state({ cut: false });
+    const plate = $state({ cut: false, detail: ['Extra high', 'Ultracode'] });
     show(Plate as unknown as Component<Record<string, unknown>>, {
-      detail: ['Extra high', 'Ultracode'],
+      get detail() {
+        return plate.detail;
+      },
       get cut() {
         return plate.cut;
       },
@@ -97,6 +99,11 @@ describe('a plate under the composer', () => {
     await settle();
     expect([seen(cutText(0)), seen(cutText(1))]).toEqual(['Extra…', 'Ultrac…']);
     expect(plate.cut).toBe(true);
+
+    plate.detail = ['High'];
+    await settle();
+    expect(all('[data-cut-text]').map(seen)).toEqual(['High']);
+    expect(plate.cut).toBe(false);
   });
 });
 

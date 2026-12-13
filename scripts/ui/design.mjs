@@ -1187,6 +1187,9 @@ async function narrowPlate(page, tools) {
     if (name && shows.some(Boolean)) problems.push(`${width}: the name is cut while a detail shows`);
   }
   await plate.evaluate((el) => el.style.removeProperty('max-width'));
+  // Capture the rail in its section, without taking a screenshot of the entire gallery.
+  await tools.resize(WIDTH, 900);
+  await plate.scrollIntoViewIfNeeded();
   console.log(`ui-snapshot: design:plate-narrow: ${seen.join('; ')}`);
   fail('the details of a narrow plate', problems);
 }

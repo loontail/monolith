@@ -37,7 +37,7 @@
   /** A detail went, with its dot. */
   let detailGone = $state(false);
   $effect(() => {
-    cut = nameCut || detailGone || detailCut.some(Boolean);
+    cut = nameCut || detailGone || details.some((_, i) => detailCut[i]);
   });
   const watch =
     (set: (value: boolean) => void): Attachment<HTMLElement> =>
@@ -80,7 +80,7 @@
   </span>
   {#if details.length > 0}
     <!-- The details on one line, each with its dot, the plate's gap before it its own: one is cut
-         down to its first letters and its ellipsis (32 px with its dot), and where even those do not
+         down to its first letters and its ellipsis (3em with its dot), and where even those do not
          fit it wraps to a line under, which is not shown. The empty first item (`before`) keeps the
          first detail off the shown line too: a line holds what does not fit only when it is alone. -->
     <span
@@ -89,7 +89,7 @@
       data-plate-details
     >
       {#each details as part, i (i)}
-        <span class="flex max-w-max min-w-0 grow basis-8 items-center gap-1.5 ps-1.5" data-plate-detail>
+        <span class="flex max-w-max min-w-0 grow basis-[3em] items-center gap-1.5 ps-1.5" data-plate-detail>
           <span class="-mx-px shrink-0 text-faint" aria-hidden="true">·</span>
           <CutText
             text={part}
