@@ -55,6 +55,21 @@ export const scenes = {
     await pause(page, 200);
     const now = await rings(page);
     same('the transcript after a click and keys', [now.log, now.focus], ['none', 'none']);
+    const edge = () => log.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return matchMedia('(forced-colors: active)').matches
+        ? style.borderInlineStartWidth === '2px'
+        : style.boxShadow.includes('inset') && style.boxShadow.includes('2px 0px');
+    });
+    same('no mark after a click', await edge(), false);
+    // Start the Tab step on the preceding control even when the click landed on a message.
+    await log.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    same('Tab reaches the transcript', await log.evaluate((el) => el === document.activeElement), true);
+    same('the transcript shows the keyboard focus at its edge', await edge(), true);
+    await page.keyboard.press('Tab');
+    same('the mark leaves with the focus', await edge(), false);
   }),
 
   // A line of work, a step on it and its "Show all" clicked show no ring.

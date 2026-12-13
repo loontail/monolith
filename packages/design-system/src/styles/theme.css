@@ -816,6 +816,20 @@
   &:focus-visible {
     outline: none;
   }
+  /* A transcript has no cursor row. Mark one edge while the keyboard is on it. */
+  :root[data-keys] &[role='log']:focus-visible {
+    box-shadow: inset 2px 0 0 var(--focus);
+  }
+  @media (forced-colors: active) {
+    /* Keep the same room when the system replaces shadows with a border. */
+    &[role='log'] {
+      padding-inline-start: 2px;
+    }
+    :root[data-keys] &[role='log']:focus-visible {
+      padding-inline-start: 0;
+      border-inline-start: 2px solid Highlight;
+    }
+  }
 }
 
 /* With `relative`: a control smaller than 24 px is pressed within 24. The area is behind what the
