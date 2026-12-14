@@ -3,7 +3,7 @@
   // an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now stays and
   // says why. Fork keeps the menu open with its spinner until the new chat opened.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
-  import { IconButton, Menu, type IconComponent } from '$lib/components/ui';
+  import { IconButton, Menu, type IconComponent } from '@monolith/design-system';
   import {
     Archive,
     ArchiveRestore,
@@ -12,9 +12,9 @@
     GitFork,
     Pen,
     Trash2,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

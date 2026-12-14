@@ -4,7 +4,7 @@
   // colour of its own: a count, not a call (the one sync action that is due says it in words). Without a number, the arrow alone (a branch to publish).
   // Its words are its caller's: a mark's name, or a menu row's.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
     way: 'push' | 'pull';

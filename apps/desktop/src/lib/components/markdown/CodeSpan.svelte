@@ -4,7 +4,7 @@
   // soon as it shows (batched with the rest of the screen) and becomes a link only once it is found
   // in the chat's roots; a path outside them, a share or a missing file stays code. A right click
   // opens the path menu.
-  import { CodeText, Pressable, Tip } from '$lib/components/ui';
+  import { CodeText, Pressable, Tip } from '@monolith/design-system';
   import { pathCandidate } from '$lib/workspace/links';
   import { chatPaths, clickOptions } from '../chat/paths';
   import { resolvedPath } from '../chat/resolved.svelte';

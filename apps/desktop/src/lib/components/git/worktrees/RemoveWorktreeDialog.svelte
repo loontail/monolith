@@ -2,8 +2,16 @@
   // "Remove worktree": its folder under the title, the checks in a card, run when the dialog opens and
   // again on the click. What would lose work refuses, with the files; what could not be checked needs
   // the user's tick, and Remove says so while it waits; the branch stays.
-  import { Button, CardList, Checkbox, CutText, Dialog, ErrorState, LoadingState } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import {
+    Button,
+    CardList,
+    Checkbox,
+    CutText,
+    Dialog,
+    ErrorState,
+    LoadingState,
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { checkText } from '$lib/components/worktrees/text';
   import { i18n } from '$lib/i18n/index.svelte';
   import { worktrees } from '$lib/stores';

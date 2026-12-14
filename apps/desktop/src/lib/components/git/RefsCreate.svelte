@@ -6,17 +6,17 @@
   // menu's field (as high and round as it) a menu of them all; at the end of the Filters popover's
   // find line (`group`) a quiet button that makes what its chosen group holds, its name in its
   // tooltip, none where that group has nothing to make.
-  import { IconButton, Menu } from '$lib/components/ui';
-  import { Cloud, FolderPlus, GitBranchPlus, GitPullRequest, Plus, Tag } from '$lib/components/ui/icons';
+  import { IconButton, Menu } from '@monolith/design-system';
+  import { Cloud, FolderPlus, GitBranchPlus, GitPullRequest, Plus, Tag } from '@monolith/design-system/icons';
   import type { GroupId } from '$lib/git/refs';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { openPage, openWorktree } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { newPullUrl } from '$lib/git/urls';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     projectId: string;

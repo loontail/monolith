@@ -6,8 +6,16 @@
   // chat stopped offers no Fork (`fork`): nothing on an error offers another way to go on (hard
   // constraint 5). Each runs on the user's click only.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
-  import { Menu, type IconComponent } from '$lib/components/ui';
-  import { Archive, ArchiveRestore, Download, GitFork, Pen, Pin, PinOff } from '$lib/components/ui/icons';
+  import { Menu, type IconComponent } from '@monolith/design-system';
+  import {
+    Archive,
+    ArchiveRestore,
+    Download,
+    GitFork,
+    Pen,
+    Pin,
+    PinOff,
+  } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, projectMeta, sessions } from '$lib/stores';

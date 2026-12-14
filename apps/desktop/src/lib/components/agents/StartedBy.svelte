@@ -4,9 +4,9 @@
   // view's facts, in line with the words of how it stands where its view says that (`indent`).
   import type { AgentNode } from '$lib/agents/model';
   import { agentTitle } from '$lib/agents/words';
-  import { Button, CutText, KeyValueRow } from '$lib/components/ui';
+  import { Button, CutText, KeyValueRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props {
     parent: AgentNode | null;

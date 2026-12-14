@@ -21,7 +21,7 @@ const PAGE = {
   'its avatar': { at: '[data-detail-head] > span:first-child > * > :first-child', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
-  'link-dialog': { w: 480, radius: 14, pad: '18px 20px 20px' },
+  'link-dialog': { w: 480, radius: 14, pad: '16px 20px 20px' },
   // The name over its field, the field as wide as the dialog's content: 480 less its 20 px padding on
   // each side (under glass the dialog has no border, its rim is inside its box).
   'link-name': { w: 440, h: 32 },
@@ -108,7 +108,7 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 14, pad: '18px 20px 20px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 14, pad: '16px 20px 20px' },
   // Two cards beside each other, the one it continues in drawn stronger.
   'where it continues': { at: '[data-continue-side="to"]', w: 238, radius: 8, pad: '12px 12px 14px' },
   // The arrow between them, in its round frame.
@@ -475,9 +475,17 @@ export const scenes = {
       document.querySelector('[data-settings-group="limits"] button') === null || 'it has one',
     );
   }),
+  // The spinner stands where Check's words ended, on the card's edge.
   ...accounts('limits-checking', ',acc-limits-none,acc-limits-checking', async (page) => {
     await page.locator('[data-limits-check]').click();
     await pause(page, 400);
+    await expectThat(page, "the spinner at Check's end", () => {
+      const card = document.querySelector('[data-settings-group="limits"] > [data-card]')?.getBoundingClientRect();
+      const spinner = document.querySelector('[data-limits-checking] > *')?.getBoundingClientRect();
+      if (!card || !spinner) return 'no card or no spinner';
+      const off = Math.round(card.right - spinner.right);
+      return off === 0 || `${off} px in from the card's edge`;
+    });
   }),
   'limits-checked': mock('ref,open:working,settings:aiAccounts,acc-limits-none', async (page) => {
     await page.locator('[data-limits-check]').click();
@@ -579,22 +587,14 @@ export const scenes = {
       document.querySelector('[data-detail-head] [role="alert"]')?.textContent?.includes('already') || 'it is not',
     );
   }),
-  // A double click on the name renames it as the menu does: the name is the field, all of it selected.
+  // A double click on the name selects its words and renames nothing: F2 and the menu's Rename do.
   ...accounts('accounts-rename-dblclick', '', async (page) => {
-    const name = await page.locator('[data-detail-head] h3').textContent();
     await page.locator('[data-detail-head] h3').dblclick();
-    await page.locator('[data-detail-head] [data-inline-input]').waitFor();
     await pause(page, 300);
     await expectThat(
       page,
-      'the name is the field, all of it selected',
-      (was) => {
-        const el = document.activeElement;
-        if (!el?.matches('[data-detail-head] [data-inline-input]')) return `the focus is on ${el?.tagName}`;
-        if (el.value !== was) return `it says ${el.value}`;
-        return (el.selectionStart === 0 && el.selectionEnd === el.value.length) || 'not all of it is selected';
-      },
-      name?.trim(),
+      'the name stays a name',
+      () => document.querySelector('[data-detail-head] [data-inline-input]') === null || 'it is a field',
     );
   }),
   ...accounts('accounts-sign-out', '', (page) => dots(page, 'Sign out')),

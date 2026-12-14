@@ -3,9 +3,9 @@
   // $lib/cards/schemaForm: text, a number, a switch, one choice of a list, several checks, in the
   // server's order. Labels, descriptions and choices are the request's, shown as text with hidden
   // characters as codes. The values are the card's draft, changed in place; they are never stored.
-  import { Checkbox, Field, Input, Select, Switch, Textarea } from '$lib/components/ui';
+  import { Checkbox, Field, Input, Select, Switch, Textarea } from '@monolith/design-system';
   import type { FieldError, FormField, FormValues } from '$lib/cards/schemaForm';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 
   interface Props {

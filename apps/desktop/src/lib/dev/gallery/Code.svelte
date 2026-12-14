@@ -11,8 +11,8 @@
     ResizeHandle,
     Tabs,
     type DiffLine,
-  } from '$lib/components/ui';
-  import { Ellipsis, X } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Ellipsis, X } from '@monolith/design-system/icons';
 
   let tab = $state('loaded');
   let mode = $state('diff');
@@ -48,8 +48,8 @@
   const CODE = 'fn size_for(cols: u16, rows: u16) -> (u16, u16) {\n    (cols.min(1000), rows.min(500))\n}';
 </script>
 
-<!-- Pane heads, each in a box of its own as round as its pane: no line at rest; `line` for a head over a
-     view that is always split, whose line meets the box's edges; what stands in its corners the pane's
+<!-- Pane heads, each in a box of its own as round as its pane, out of a pane: no line; `line` for a head
+     with its line, which meets the box's edges; what stands in its corners the pane's
      radius less its inset. -->
 <div class="grid gap-2">
   <div class="overflow-hidden rounded-lg border border-line corner-lg">

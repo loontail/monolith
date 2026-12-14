@@ -2,7 +2,7 @@
 // Connect an integration, the profile of a commit and the cards of Settings › Projects as the reference draws
 // them, every state of their tables, and walks with the keys.
 
-import { mock, pause, ref, startFromHome } from "./lib.mjs";
+import { expectCapsAtPadding, mock, pause, ref, startFromHome } from "./lib.mjs";
 
 // ---- What the faces measure, as the reference does ----
 
@@ -272,6 +272,36 @@ export const scenes = {
       return off === 0 || `its words ${off} px off the labels'`;
     });
   }),
+  // The words of the integrations, of Connect an integration and of Sign commits start on one
+  // column, past their logo, plus and key, which stand on one column too.
+  "sgp-columns": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await expectThat(p, "the rows' words and marks on one column each", () => {
+      const rows = [
+        ...document.querySelectorAll("[data-host-row]"),
+        document.querySelector('[data-setting-row="git-connect-host"]'),
+        document.querySelector('[data-setting-row="git-profile-signing"]'),
+      ];
+      if (rows.some((r) => !r)) return "a row is missing";
+      const at = (el) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return Math.round(range.getBoundingClientRect().x);
+        }
+        return null;
+      };
+      const mid = (el) => {
+        const box = el.querySelector("svg").parentElement.getBoundingClientRect();
+        return Math.round(box.x + box.width / 2);
+      };
+      const words = new Set(rows.map(at));
+      const marks = new Set(rows.map(mid));
+      return (words.size === 1 && marks.size === 1) || `words at ${[...words]}, marks at ${[...marks]}`;
+    });
+  }),
   "sgp-open-ssh-free": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Work");
@@ -329,6 +359,18 @@ export const scenes = {
     await page(p).locator("[data-picture-edit]").click();
     await p.locator("[data-picture-choice]").waitFor();
     await pause(p, 400);
+    await expectCapsAtPadding(p, "[data-picture-choice]", "the label over the pictures");
+    // On the popup's frost its labels say in the secondary tone, which reads over whatever is under
+    // it; the faintest does not over a bright area as wide as the popup.
+    await expectThat(p, "the labels in the secondary tone", () => {
+      const pop = document.querySelector("[data-picture-choice]");
+      const probe = pop.appendChild(document.createElement("span"));
+      probe.style.color = "var(--fg-muted)";
+      const muted = getComputedStyle(probe).color;
+      probe.remove();
+      const off = [...pop.querySelectorAll(":scope > p")].filter((el) => getComputedStyle(el).color !== muted);
+      return off.length === 0 || off.map((el) => el.textContent.trim()).join(", ");
+    });
     await expectThat(
       p,
       "the account without a picture cannot be chosen, and says why",
@@ -510,6 +552,16 @@ export const scenes = {
           !document.querySelector('[data-setting-row="git-profile-signing"]')) ||
         "it does not",
     );
+  }),
+  // New SSH key: its dialog, a name to give the key.
+  "sgp-new-key": mock(`${SETTINGS},git-keys-none`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing-none"] button')
+      .click();
+    await p.getByRole("dialog", { name: "New SSH key" }).waitFor();
+    await pause(p, 400);
   }),
   "sgp-keys": mock(SETTINGS, async (p) => {
     await ready(p);
@@ -783,7 +835,7 @@ export const scenes = {
   }),
 
   // ---- The profile of a commit: the states of 2.3 and 2.4 ----
-  // The panel's card is wider than the tab's: the menu's right edge stays on the card's (2.3).
+  // The panel's card, beside the window's edge (2.3).
   "gitm-panel-menu": mock(PANEL, async (p) => {
     const pane = p.locator('[data-git-pane="panel"]');
     await pane.waitFor({ timeout: 10_000 });
@@ -796,18 +848,22 @@ export const scenes = {
     await p.locator('[data-overlay="menu"]').waitFor();
     await p.mouse.move(700, 450);
     await pause(p, 400);
-    await expectThat(p, "the menu's right edge on the card's", () => {
+    // At its chip, as every menu opens at what opens it: 6 over it, its left edge on the chip's, or
+    // pushed in from the window's edge where the chip stands too near that.
+    await expectThat(p, "the menu at its chip", () => {
       const menu = document
         .querySelector('[data-overlay="menu"]')
         ?.getBoundingClientRect();
-      const card = document
+      const chip = document
         .querySelector('[data-git-pane="panel"] [data-measure="identity-chip"]')
-        ?.closest("[data-card]")
         ?.getBoundingClientRect();
-      if (!menu || !card) return "not on the page";
+      if (!menu || !chip) return "not on the page";
+      const atChip = Math.abs(menu.left - chip.left) <= 1;
+      const pushedIn = menu.left < chip.left && Math.abs(window.innerWidth - 8 - menu.right) <= 1;
+      const over = Math.abs(chip.top - 6 - menu.bottom) <= 1;
       return (
-        Math.abs(menu.right - card.right) <= 1 ||
-        `menu ${menu.left}-${menu.right}, card ${card.left}-${card.right}`
+        ((atChip || pushedIn) && over) ||
+        `menu ${menu.left}-${menu.right} ${menu.top}-${menu.bottom}, chip ${chip.left}-${chip.right} ${chip.top}`
       );
     });
   }),
@@ -822,7 +878,7 @@ export const scenes = {
   }),
   "gitm-signin": mock(`${GIT},git-repos`, async (p) => {
     await settled(p);
-    await p.locator('aside[data-panel="changes"] [data-git-repository]').click();
+    await p.locator('[data-git-toolbar]:visible [data-git-repository]').click();
     await p.getByRole("menuitemradio", { name: /infra/u }).click();
     await pause(p, 600);
     await openMenu(p);
@@ -893,9 +949,9 @@ export const scenes = {
     await p.getByRole("menuitemradio", { name: /^Work/u }).click();
     await pause(p, 900);
     await p.locator('[data-git-tool="fetch"]').click();
-    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p.locator('[data-git-live-failure]').waitFor({ timeout: 5000 });
     await p
-      .locator('[data-git-strip="failed"]')
+      .locator('[data-git-live-failure]')
       .getByRole("button", { name: "Sign in", exact: true })
       .click();
     await p.locator("[data-connect-host]").waitFor();
@@ -919,9 +975,9 @@ export const scenes = {
   "gitr-hostkey": mock(`${GIT},git-error:hostKeyUnknown`, async (p) => {
     await drafted(p);
     await p.locator('[data-git-tool="fetch"]').click();
-    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p.locator('[data-git-live-failure]').waitFor({ timeout: 5000 });
     await p
-      .locator('[data-git-strip="failed"]')
+      .locator('[data-git-live-failure]')
       .getByRole("button", { name: "Connect", exact: true })
       .click();
     await p.locator("[data-connect-host]").waitFor();
@@ -946,7 +1002,12 @@ export const scenes = {
     `${PROJECTS},git-repos,git-project-unreadable`,
     projectReady,
   ),
-  "sproj-looking": mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+  // Its spinner, and its words where there is no repository, stand in a row of a setting's height
+  // and inset: nothing under it moves when the repositories come.
+  "sproj-looking": {
+    ...mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+    sizes: { "the row's spinner": { at: '[data-setting-row="git-profile"]', h: 40, pad: "0px 14px" } },
+  },
   "sproj-failed": mock(`${PROJECTS},git-project-failed`, async (p) => {
     await page(p)
       .locator('[data-setting-row="git-profile"][data-row-state="failed"]')
@@ -963,6 +1024,15 @@ export const scenes = {
       "New worktree waits for a repository",
       () => document.querySelector('[data-settings-group="worktree"]') === null,
     );
+    await expectThat(p, "its words stand in a row of a setting's height, 14 px in", () => {
+      const row = document.querySelector('[data-setting-row="git-profile"]');
+      const box = row?.getBoundingClientRect();
+      const card = row?.closest("[data-card]")?.getBoundingClientRect();
+      return (
+        (box && card && Math.round(box.height) === 40 && getComputedStyle(row).paddingLeft === "14px") ||
+        `${Math.round(box?.height ?? 0)} high, ${row && getComputedStyle(row).paddingLeft} in`
+      );
+    });
     await pause(p, 300);
   }),
   "sproj-menu": mock(PROJECTS, async (p) => {

@@ -4653,7 +4653,9 @@ export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageA
 /**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
 { op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | 
 /**  A new repository on a host, added as a remote; HEAD's branch pushed there on request. */
-{ op: "remoteCreate"; to: NewRemote_Deserialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
+{ op: "remoteCreate"; to: NewRemote_Deserialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | 
+/**  HEAD's branch onto a branch or a tag (its name) or onto a commit (its whole id). */
+{ op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
@@ -4677,7 +4679,9 @@ export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll
 /**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
 { op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | 
 /**  A new repository on a host, added as a remote; HEAD's branch pushed there on request. */
-{ op: "remoteCreate"; to: NewRemote_Serialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
+{ op: "remoteCreate"; to: NewRemote_Serialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | 
+/**  HEAD's branch onto a branch or a tag (its name) or onto a commit (its whole id). */
+{ op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */

@@ -11,11 +11,11 @@
   // about five letters (what is left of the plan stays whole), then the words go, and come back once
   // the row's free room (`[data-header-room]`) holds them with the name at least that long; only the
   // avatar is left, the words stay in its name and tooltip.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
-  import { AccountAvatar, Button, CutText, StateMark, Tip } from '$lib/components/ui';
+  import { AccountAvatar, Button, CutText, StateMark, Tip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId, ProfileView } from '$lib/runtime/types';
   import { accounts, app, limits } from '$lib/stores';

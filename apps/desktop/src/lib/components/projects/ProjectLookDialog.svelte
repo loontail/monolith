@@ -3,7 +3,7 @@
   // its page in Settings opens, as a part of a dialog. Done keeps the look, Cancel and Escape leave
   // it; Reset goes back to the letters of its name and the colour of its folder. Nothing is written
   // into the project's folder.
-  import { Dialog, IconEditor } from '$lib/components/ui';
+  import { Dialog, IconEditor } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { projectEditor } from '$lib/projects/editor';
   import { app, projectMeta } from '$lib/stores';

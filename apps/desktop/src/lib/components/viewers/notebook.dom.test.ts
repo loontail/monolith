@@ -9,7 +9,7 @@ import { PANES } from '$lib/stores/layout.svelte';
 import { resetViewerStatus } from '$lib/viewers/files';
 import { VIEW_ORIGIN } from '$lib/viewers/frames.svelte';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
-import { $, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import Viewer from './NotebookViewer.svelte';
 
 const NotebookViewer = Viewer as unknown as Component<Record<string, unknown>>;

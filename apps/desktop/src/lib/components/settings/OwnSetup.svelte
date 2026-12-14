@@ -1,6 +1,6 @@
 <script lang="ts">
   // The question before the user's own setup is changed, one for the app.
-  import { ConfirmDialog } from '$lib/components/ui';
+  import { ConfirmDialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { ownSetup } from '$lib/stores';
 

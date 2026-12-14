@@ -6,7 +6,7 @@
   // focus here; a double click or Ctrl Enter goes to its text. Replace and Dismiss
   // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
-  import { ContextMenu, ErrorState, LoadingState, scrollEdge } from '$lib/components/ui';
+  import { ContextMenu, ErrorState, LoadingState, scrollEdge } from '@monolith/design-system';
   import {
     ArrowUpRight,
     Copy,
@@ -16,7 +16,7 @@
     Replace,
     ReplaceAll,
     X,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { QuickOpenItem, RootInfo, SearchLine } from '$lib/ipc/bindings';
   import { copyText } from '$lib/workspace/external';
@@ -36,7 +36,7 @@
   import { folderGlob, type FindSession } from '$lib/workspace/find/session.svelte';
   import { lineOf, type OpenHow, openResult } from '$lib/workspace/filesPanel.svelte';
   import { joinPath } from '$lib/workspace/agents';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { openFile } from '$lib/workspace/open';
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
   import { parentOf } from '$lib/workspace/tree';
@@ -440,7 +440,7 @@
             bind:this={scroller}
             bind:clientHeight={viewHeight}
             {@attach scrollEdge}
-            class="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5 focus-region"
+            class="relative -mx-1.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5 focus-region"
             role="tree"
             tabindex={s.current && stops.some((r) => r.key === s.current) ? -1 : 0}
             aria-label={t('find.results')}

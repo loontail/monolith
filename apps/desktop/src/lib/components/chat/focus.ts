@@ -1,7 +1,7 @@
 // Where the focus goes when a control of the transcript takes itself away.
 
 import { tick } from 'svelte';
-import { giveBack } from '$lib/components/ui/focus';
+import { giveBack } from '@monolith/design-system/focus';
 import { chatActions, layout } from '$lib/stores';
 import type { SessionId } from '$lib/runtime/types';
 import { focusInto } from '../shell/focus';

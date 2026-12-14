@@ -1,7 +1,7 @@
 // Settings, Tools as plain functions: the groups and their
 // rows, the words of a row's scope and menu, why a switch cannot move. Nothing here calls anything.
 
-import { visibleLine } from '$lib/cards/visibleText';
+import { visibleLine } from '@monolith/design-system/visibleText';
 import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId } from '$lib/runtime/types';

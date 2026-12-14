@@ -1,8 +1,8 @@
 <script lang="ts">
   // "Projects" of every kind in Add: all projects, one project, or (servers and
   // plugins) one project's files that are shared in its repository.
-  import { Select, SettingRow } from '$lib/components/ui';
-  import { visibleLine } from '$lib/cards/visibleText';
+  import { Select, SettingRow } from '@monolith/design-system';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import { placeOf, placeValue, type Place } from '$lib/tools/add.svelte';

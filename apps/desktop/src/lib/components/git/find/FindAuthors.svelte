@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The menu of Find's Author chip: the authors, the chosen ones first, then those with the most
-  // commits under the other conditions, each with that count; a field finds one by name or address.
-  // Any of the chosen. Under them Me: who commits in this checkout, by the Git profile, past a line that
-  // runs from the panel's one edge to the other, as a menu's does.
-  import { PickList } from '$lib/components/ui';
-  import { User } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  // The authors of Find: the chosen ones first, then those with the most commits under the other
+  // conditions, each with that count; any of the chosen counts. Under them Me: who commits in this
+  // checkout, by the Git profile, past a line that runs from the panel's one edge to the other, as a
+  // menu's does. As the Author chip's menu it has a field of its own that finds one by name or
+  // address, and a row picked turns on or off; opened by `author:` in Find's field (`control`) that
+  // field has the keys and what follows the word finds one, and a row picked is `onpick`'s.
+  import { PickList, type PickControl } from '@monolith/design-system';
+  import { User } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { matchRanges } from '$lib/chat/composer';
   import { gitProfiles } from '$lib/git-profiles';
   import { authorKey } from '$lib/git/find';
@@ -14,14 +16,28 @@
   import AuthorMark from '../../git-profiles/AuthorMark.svelte';
   import { figure } from './words';
 
-  let { repo }: { repo: RepoState } = $props();
+  let {
+    repo,
+    control,
+    query: given,
+    onpick,
+  }: {
+    repo: RepoState;
+    /** Find's field, which has the keys. */
+    control?: PickControl;
+    /** With `control`: what is typed after the word. */
+    query?: string;
+    /** With `control`: a row picked. */
+    onpick?: (author: { key: string; name: string }) => void;
+  } = $props();
   const t = i18n.t;
 
   const ME = '\u0000me';
 
   let find = $derived(repo.find);
   let chosen = $derived(find.conditions.authors);
-  let typed = $state('');
+  let own = $state('');
+  let typed = $derived(control ? (given ?? '') : own);
   let query = $derived(typed.trim().toLowerCase());
 
   let rows = $derived.by(() => {
@@ -53,14 +69,20 @@
   });
 
   function toggle(row: { key: string; name: string }) {
+    if (onpick) return onpick({ key: row.key, name: row.name });
     const on = chosen.some((a) => a.key === row.key);
     const without = chosen.filter((a) => a.key !== row.key);
     find.set({ authors: on ? without : [...without, { key: row.key, name: row.name }] });
   }
 </script>
 
-<PickList.Root label={t('git.find.author')} bind:value={typed} data-find-authors>
-  <PickList.Field placeholder={t('git.find.findAuthor')} />
+<PickList.Root
+  label={t('git.find.author')}
+  bind:value={() => typed, (text) => (own = text)}
+  {control}
+  data-find-authors
+>
+  {#if !control}<PickList.Field placeholder={t('git.find.findAuthor')} />{/if}
   <PickList.List data-find-authors-list>
     {#each shown as row (row.key)}
       <PickList.Item

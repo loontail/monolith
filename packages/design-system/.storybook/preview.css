@@ -1,0 +1,10 @@
+/*
+ * The stories' stylesheet: the app's own (the design system's tokens, utilities and base rules, the
+ * text of Markdown, the editors' leftovers), so a component looks here as in the window, and the
+ * classes of the stories and of this folder.
+ */
+
+@import '../../../apps/desktop/src/app.css';
+
+@source '../stories';
+@source '.';

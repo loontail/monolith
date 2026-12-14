@@ -5,8 +5,8 @@
   // dialog, and only there. Until the core says the project is in a repository the card takes no
   // room: a card that may not be there does not push the page down and then leave.
   import { untrack } from 'svelte';
-  import { Button, CardList, CutText, SettingRow } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CardList, CutText, SettingRow } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { worktreeSetup } from '$lib/stores';

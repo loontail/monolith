@@ -15,7 +15,7 @@
     QuestionStrip,
     StatusCard,
     Strip,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     Ban,
     Check,
@@ -25,7 +25,7 @@
     GitBranch,
     Shield,
     Video,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { LONG } from './long';
 
   let remember = $state(false);
@@ -156,7 +156,7 @@
   <StatusCard icon={CircleCheck} tone="ok" title="Pushed 2 commits to origin/main" onclose={nothing} />
 </div>
 
-<div class="border border-line">
+<div class="border-x border-t border-line">
   <QuestionStrip icon={Video} tone="attention" bind:remember data-measure="strip">
     <span><span class="font-semibold">localhost:5173</span> wants to use your camera</span>
     {#snippet actions(gate)}
@@ -187,7 +187,7 @@
 
 <!-- Beside a chat a page is as narrow as this; so is a panel. -->
 <div class="grid w-[360px] gap-3" data-narrow>
-  <div class="border border-line">
+  <div class="border-x border-t border-line">
     <QuestionStrip icon={Video} tone="attention" bind:remember data-measure="strip-narrow">
       <span><span class="font-semibold">localhost:5173</span> wants to use your camera</span>
       {#snippet actions(gate)}

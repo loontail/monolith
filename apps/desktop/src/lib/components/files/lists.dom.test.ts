@@ -3,7 +3,7 @@
 // character shows it as a token, so the list never reads as other code than the file holds.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { problems } from '$lib/workspace/lsp/problems.svelte';
 import { NO_MARKS } from '$lib/workspace/treeMarks';

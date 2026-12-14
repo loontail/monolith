@@ -3,9 +3,9 @@
 // column open beside the graph; Filters' popover (`gl-filters…`: at rest, a branch under the pointer,
 // two in Solo, one hidden by the keys, the remotes' branches, what is typed found in every group and
 // narrowed to one, nothing found, hundreds of refs scrolled, the pull requests on their way, no
-// remote, the smallest window); the Changes head's repository chip (its sign, its name and its
-// branch) and its menu, the project's repositories alone and the same beside the
-// chat, the chip without a chevron where there is one repository, a worktree shown from Filters at
+// remote, the smallest window); the repository at the start of the graph's head (its sign and its
+// name) and its menu, the project's repositories by their names alone, the same at the Changes
+// head's end beside the chat, none where there is one repository, a worktree shown from Filters at
 // the top of the menu; a commit's file opened over the whole island, and a commit's files in compact
 // rows. Each in Dusk and in Fog.
 
@@ -20,6 +20,35 @@ const both = (name, flags, run) => ({
     opened(page, { ...tools, shot: (shot) => tools.shot(`${shot}-fog`) }, run, flags),
   ),
 });
+/**
+ * Filters' body is ten rows of a menu high (8 + 10 × 30 + 9 × 2 + 8) whatever it holds; the line
+ * between its rail and its list runs from the find line's foot to the popover's.
+ */
+async function bodyOfTen(pop) {
+  const [panel, body, rail] = await Promise.all(
+    ['[data-git-refs-pop]', '[data-git-refs-body]', '[data-git-refs-groups]'].map((at) =>
+      pop.page().locator(at).boundingBox(),
+    ),
+  );
+  same('ten rows high', Math.round(body.height), 334);
+  same('the line to the foot, under the rim', Math.round(panel.y + panel.height - (rail.y + rail.height)), 0);
+  same(
+    'the line between',
+    await pop.locator('[data-git-refs-groups]').evaluate((el) => getComputedStyle(el).borderRightWidth),
+    '1px',
+  );
+}
+/**
+ * The chosen row under the column heads draws no line along its top (the heads' foot is it) and
+ * keeps its foot's: its band's shadows, read.
+ */
+async function topEdge(page, what) {
+  const row = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+  same(`${what}: chosen`, await row.getAttribute('aria-selected'), 'true');
+  const shadow = await row.evaluate((el) => getComputedStyle(el).boxShadow);
+  same(`${what}: no line along its top`, /\b0px 1px 0px 0px inset/u.test(shadow), false);
+  same(`${what}: its foot`, /\b0px -1px 0px 0px inset/u.test(shadow), true);
+}
 async function opened(page, tools, run, flags = '') {
   if (flags.split(',').includes('narrow')) await tools.resize(900, 560);
   else await tools.resize(1440, 900);
@@ -32,7 +61,9 @@ const away = async (page) => {
   await page.mouse.move(700, 880);
   await pause(page, 300);
 };
-const CHIP = 'aside[data-panel="changes"] [data-git-repo-crumb]';
+/** The repository: at the start of the graph's head in Git, at the Changes head's end beside a chat. */
+const CHIP = '[data-git-toolbar]:visible [data-git-repository]';
+const CHAT_CHIP = 'aside[data-panel="changes"] [data-git-repository]';
 /** The repository menu's rows, each its words; every one a pick (no group, no New worktree…). */
 async function menuRows(page) {
   const menu = page.locator('[data-overlay="menu"]');
@@ -45,9 +76,9 @@ async function menuRows(page) {
     );
 }
 /** The chip's form, its words and whether it has a chevron and can be pressed. */
-const chipOf = (page) =>
-  page.locator(CHIP).evaluate((el) => ({
-    form: el.dataset.gitRepoCrumb,
+const chipOf = (page, at = CHIP) =>
+  page.locator(at).evaluate((el) => ({
+    form: el.dataset.gitRepository,
     words: el.textContent.replace(/\s+/gu, ' ').trim(),
     chevron: el.querySelector('svg.lucide-chevron-down') !== null,
     button: el.closest('button') !== null,
@@ -91,12 +122,61 @@ const find = async (pop, text) => {
 };
 
 export const scenes = {
+  // The top row chosen: the column heads' foot is its top edge, no second line under it, at rest,
+  // under the pointer, pressed and with the keys' focus; a row under the pointer above the chosen
+  // one; the first row scrolled to, chosen, the same.
+  ...both('gl-top-row', '', async (page, { shot, resize }) => {
+    const rows = page.locator('[data-git-rows] [data-git-row]');
+    await rows.nth(0).click();
+    await away(page);
+    await pause(page, 300);
+    await topEdge(page, 'chosen');
+    await shot('gl-top-row');
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await topEdge(page, 'chosen under the pointer');
+    await shot('gl-top-row-hover');
+    const box = await rows.nth(0).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await pause(page, 200);
+    await topEdge(page, 'pressed');
+    await page.mouse.up();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 300);
+    await topEdge(page, 'with the keys');
+    await shot('gl-top-row-keys');
+    await rows.nth(1).click();
+    await rows.nth(0).hover();
+    await pause(page, 300);
+    await shot('gl-top-row-other');
+    // A low window, so that the rows scroll; the third row chosen, then the rows two down.
+    await resize(1440, 560);
+    await pause(page, 400);
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 300);
+    await rows.nth(0).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+    const third = await page.locator('[data-git-rows] [data-git-row][aria-selected="true"]').getAttribute('data-git-row');
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 64));
+    await pause(page, 400);
+    same('two rows down', await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop), 64);
+    const first = page.locator('[data-git-rows] [data-git-row][data-under-head]');
+    same('the third under the heads', await first.getAttribute('data-git-row'), third);
+    await first.hover();
+    await pause(page, 300);
+    await topEdge(page, 'scrolled to');
+    await shot('gl-top-row-scrolled');
+  }),
   // The head at 1440: every tool an icon, 32 square, 2 apart in a group, a hairline between groups,
-  // 8 px of air each side, at the tools' middle; Push's count in ink (it is due), Pull with none;
-  // Push's tooltip under the pointer; Filters open.
+  // 8 px of air each side, at the tools' middle; no count, dot or mark on any of them (Push has
+  // commits to send, its tooltip says so); Push's tooltip under the pointer; Filters open.
   ...both('gl-head', '', async (page, { shot }) => {
     await away(page);
-    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\d|\s/gu, ''), '');
+    same('no words in the head', (await page.locator('[data-git-toolbar] [role="toolbar"]').innerText()).replace(/\s/gu, ''), '');
     same('the rhythm', await rhythm(page), { rules: [[8, 8, 16], [8, 8, 16]], sizes: ['32x32'], middles: 1 });
     await shot('gl-head');
     await page.locator('[data-git-toolbar] [data-git-tool="push"]').hover();
@@ -133,10 +213,12 @@ export const scenes = {
     await shot('gl-head-900-menu');
     await page.keyboard.press('Escape');
   }),
-  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list.
+  // Filters' popover. At rest: the find line, the rail (Local chosen) and Local's list, ten rows of
+  // it high with four in it, a line between the rail and the list from the find line to the foot.
   ...both('gl-filters', '', async (page, { shot }) => {
     const pop = await openFilters(page);
     same('Local’s list', await pop.locator('[data-git-refs-side="local"]').count(), 1);
+    await bodyOfTen(pop);
     same('the + makes a branch', await pop.locator('[data-git-refs-create="local"]').count(), 1);
     await away(page);
     await shot('gl-filters');
@@ -212,9 +294,10 @@ export const scenes = {
     same('search the commits', await pop.locator('[data-find-search-commits]').count(), 1);
     await shot('gl-filters-none');
   }),
-  // Hundreds of tags and branches: the popover at its 70 % of the window, its list scrolling.
+  // Hundreds of tags and branches: the popover as high as with four, its list scrolling.
   ...both('gl-filters-many', 'git-refs-many', async (page, { shot }) => {
     const pop = await openFilters(page);
+    await bodyOfTen(pop);
     await away(page);
     await shot('gl-filters-many');
     const box = await pop.boundingBox();
@@ -249,48 +332,41 @@ export const scenes = {
     const box = await pop.boundingBox();
     if (!box || box.y + box.height > 560 - 7) throw new Error(`the popover ends at ${box && box.y + box.height}`);
   }),
-  // Several repositories: the chip opens the project's repositories, nothing else, the one shown
-  // checked; beside the chat the same chip opens the same menu.
+  // Several repositories: the repository at the start of the graph's head opens the project's
+  // repositories by their names, nothing else, the one shown checked; beside the chat the repository at
+  // the Changes head's end opens the same menu.
   ...both('gl-repo', 'git-repos', async (page, { shot }) => {
     await away(page);
     await shot('gl-repo');
-    same('the chip', await chipOf(page), { form: 'picker', words: 'atlas main', chevron: true, button: true });
+    same('the chip', await chipOf(page), { form: 'picker', words: 'atlas', chevron: true, button: true });
     await page.locator(CHIP).click();
     const inGit = await menuRows(page);
-    same('the repositories', inGit, [
-      '✓ atlas main',
-      'web main',
-      'docs-site main',
-      'billing-sdk fix/rounding',
-      'proto v2.3.1',
-      'infra Sign in to GitLab',
-    ]);
+    same('the repositories', inGit, ['✓ atlas', 'web', 'docs-site', 'billing-sdk', 'proto', 'infra Sign in to GitLab']);
     await away(page);
     await shot('gl-repo-open');
     await page.keyboard.press('Escape');
     await page.locator('[data-tab-strip] [role="tab"]').first().click();
     await page.locator('aside[data-panel="changes"] [data-git-pane="panel"]').waitFor({ timeout: 10_000 });
     await pause(page, 500);
-    same('the chip beside the chat', await chipOf(page), { form: 'picker', words: 'atlas main', chevron: true, button: true });
-    await page.locator(CHIP).click();
+    same('the chip beside the chat', await chipOf(page, CHAT_CHIP), { form: 'picker', words: 'atlas', chevron: true, button: true });
+    await page.locator(CHAT_CHIP).click();
     same('the same menu beside the chat', await menuRows(page), inGit);
     await away(page);
     await shot('gl-repo-chat-open');
     await page.keyboard.press('Escape');
   }),
-  // One repository: the same chip without a chevron, words with a tooltip, nothing to press.
+  // One repository: nothing to pick in the graph's head (the tab names it); the Changes head says the
+  // branch, its whole name in its tooltip.
   ...both('gl-repo-one', '', async (page, { shot }) => {
-    same('the chip', await chipOf(page), { form: 'plain', words: 'atlas main', chevron: false, button: false });
-    await page.locator(CHIP).hover();
-    await page.locator('[role="tooltip"]', { hasText: 'atlas · on main' }).waitFor();
+    same('no repository in the graph’s head', await page.locator(CHIP).count(), 0);
+    const branch = page.locator('aside[data-panel="changes"] [data-git-branch="button"]');
+    await branch.hover();
+    await page.locator('[role="tooltip"]', { hasText: 'Branch: main' }).waitFor();
     await pause(page, 300);
     await shot('gl-repo-one');
-    await page.locator(CHIP).click();
-    await pause(page, 300);
-    same('no menu', await page.locator('[data-overlay="menu"]').count(), 0);
   }),
-  // A worktree shown from Filters' Worktrees: the chip its folder and name, its menu the worktree
-  // first, checked, then the repository to go back to.
+  // A worktree shown from Filters' Worktrees: the repository its folder and name, its menu the
+  // worktree first, checked, then the repository to go back to.
   ...both('gl-repo-worktree', 'git-worktree', async (page, { shot }) => {
     const rows = await openRefs(page, 'worktrees');
     await rows.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]').click({ button: 'right' });
@@ -298,14 +374,16 @@ export const scenes = {
     await page.locator(`${CHIP} svg.lucide-folder-git-2`).waitFor({ timeout: 10_000 });
     await page.locator('[data-git-rows] [data-git-row]').nth(1).waitFor({ timeout: 10_000 });
     await pause(page, 600);
-    same('the chip', await chipOf(page), { form: 'picker', words: 'git-hunks task/git-hunks', chevron: true, button: true });
+    same('the chip', await chipOf(page), { form: 'picker', words: 'git-hunks', chevron: true, button: true });
     await page.locator(CHIP).click();
-    same('the worktree, then the repository', await menuRows(page), ['✓ git-hunks task/git-hunks', 'atlas main']);
+    same('the worktree, then the repository', await menuRows(page), ['✓ git-hunks', 'atlas']);
     await away(page);
     await shot('gl-repo-worktree');
-    await page.getByRole('menuitemradio', { name: /^atlas / }).click();
+    await page.getByRole('menuitemradio', { name: /^atlas/ }).click();
     await pause(page, 600);
-    same('back on the repository', (await chipOf(page)).words, 'atlas main');
+    // Back on the repository, alone again: nothing to pick in the head.
+    same('back on the repository', await page.locator(CHIP).count(), 0);
+    same('its branch', (await page.locator('aside[data-panel="changes"] [data-git-branch-name]').innerText()).trim(), 'main');
   }),
   ...both('gl-diff', '', async (page, { shot }) => {
     await page.locator('[data-git-rows] [data-git-row]').nth(1).click();

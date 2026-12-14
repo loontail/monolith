@@ -8,7 +8,7 @@
   // button's Commit and push and Commit and publish. Another checkout: the one that shows stays for a
   // moment (`GRACE_MS`), then a spinner in its place, until the other's state is read. Its head stands
   // over it (a glass head), so whatever it shows keeps the head's height free at its top.
-  import { EmptyState, LoadingState, Overdue } from '$lib/components/ui';
+  import { EmptyState, LoadingState, Overdue } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

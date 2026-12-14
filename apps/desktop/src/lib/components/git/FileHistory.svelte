@@ -3,8 +3,8 @@
   // its lanes (a commit's line goes to the file's commit before it), its subject and when; 200 at a
   // time. A click, or Enter on the row the arrows went to, picks that commit (its caller opens it in
   // the Git tab, where the names of branches and tags are). Another file's (or the same file's from
-  // another commit) keeps the commits that show for a moment (`GRACE_MS`), then a spinner in their
-  // place, until its first page is read, which then shows from its top. A table as the graph is: a ruled head that names and resizes its columns, and a rule at
+  // another commit) keeps the commits that show for a moment (`GRACE_MS`), then a spinner over their
+  // place, which they give way to as it fades in (`give-way`), until its first page is read, which then shows from its top. A table as the graph is: a ruled head that names and resizes its columns, and a rule at
   // the right edge of every column but the last down to the list's foot, its own ground.
   import { untrack } from 'svelte';
   import {
@@ -17,8 +17,8 @@
     LoadingState,
     Overdue,
     ruledGround,
-  } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
   import { errorOf } from '$lib/git/errors';
   import { createLayout, type CellRow, type Layout } from '$lib/git/graph/layout';
@@ -206,8 +206,8 @@
     <div
       bind:this={pane}
       bind:clientWidth={columns.room}
-      class="min-h-0 flex-1 overflow-y-auto"
-      style:--rules={ruledGround(rows.length > 0 && !switching.late ? rules : [])}
+      class={['min-h-0 flex-1 overflow-y-auto', switching.late && 'give-way']}
+      style:--rules={ruledGround(rows.length > 0 ? rules : [])}
       data-ruled-rows
     >
       {#if error && rows.length === 0}
@@ -220,8 +220,6 @@
         </div>
       {:else if rows.length === 0 && reading}
         <LoadingState scale="page" />
-      {:else if switching.late}
-        <LoadingState scale="page" after={0} data-steady-late />
       {:else if rows.length === 0}
         <div class="px-glyph py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
       {:else}
@@ -271,6 +269,10 @@
       {/if}
     </div>
     {#if rows.length > 0}<ColumnEdges {columns} {heads} keys={false} />{/if}
+    {#if switching.late}
+      <!-- Over the commits that showed, seen under it while it fades in. -->
+      <LoadingState scale="page" after={0} class="absolute inset-0" data-steady-late />
+    {/if}
   </div>
   <GraphScroll left={0} width={columns.width('graph')} lanes={LEAD + width} rows={pane} bind:x={graphX} />
 </div>

@@ -8,8 +8,9 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
-    "test": "cargo test --workspace && pnpm -C apps/desktop test",
-    "lint": "pnpm -C apps/desktop lint",
+    "test": "cargo test --workspace && pnpm -C apps/desktop test && pnpm -C packages/design-system test",
+    "lint": "pnpm -C apps/desktop lint && pnpm -C packages/design-system lint",
+    "storybook": "pnpm -C packages/design-system storybook",
     "ui:snapshot": "node scripts/ui-snapshot.mjs"
   }
 }

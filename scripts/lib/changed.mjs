@@ -11,12 +11,16 @@
 //                      crate when the viewer pages changed (its build embeds them)
 //                      (the three: the whole workspace when Cargo.lock, the root Cargo.toml,
 //                      .cargo/ or the toolchain's settings changed)
-//   lint               the changed files of apps/desktop; all of it when what the lint itself
-//                      reads changed (configs, rules, the design system's stylesheets)
-//   svelte-check       the app when its sources changed (svelte-check --incremental), the viewers
-//                      when theirs did
-//   js-test            vitest related to the changed files, per project; all of a project's tests
-//                      when its config or the dependencies changed
+//   lint               the changed files of apps/desktop and of packages/design-system, each with
+//                      its own lint; all of one when what its lint reads changed (configs, rules,
+//                      the design system's stylesheets)
+//   svelte-check       the app when its sources or the design system's changed, the design
+//                      system when its own did, the viewers when theirs did
+//   js-test            vitest related to the changed files, per project (the app's tests follow the
+//                      design system's files they import); all of a project's tests when its config
+//                      or the dependencies changed
+//   storybook          the static Storybook build when the design system (its sources, its stories,
+//                      its Storybook config) changed, or a file of the app a story imports
 //   script-test        the script tests that changed, import a changed script, or name a changed
 //                      file in quotes
 //   deny, npm-licenses, cli-drift, plugin-validate
@@ -37,6 +41,9 @@ const EMBEDS = [['apps/desktop/src-viewers/', 'apps/desktop/src-tauri']];
 const APP = 'apps/desktop/';
 const VIEWERS = 'apps/desktop/src-viewers/';
 const TAURI = 'apps/desktop/src-tauri/';
+/** The design system: its sources, stories and Storybook config. */
+const KIT = 'packages/design-system/';
+const KIT_BUILT = ['packages/design-system/storybook-static/', 'packages/design-system/node_modules/'];
 /** What the lint reads besides the files it checks: with one of these changed it checks everything. */
 const LINT_INPUTS = [
   'pnpm-lock.yaml',
@@ -51,10 +58,25 @@ const LINT_INPUTS = [
   'apps/desktop/scripts/lint.mjs',
   // The design system monolith/ui-tokens asks (eslint-rules/tailwind.js).
   'apps/desktop/src/app.css',
-  'apps/desktop/src/styles/',
+  'packages/design-system/src/styles/',
+];
+/** What the design system's lint reads besides its files: the app's rules too. */
+const KIT_LINT_INPUTS = [
+  'pnpm-lock.yaml',
+  '.editorconfig',
+  'packages/design-system/package.json',
+  'packages/design-system/eslint.config.js',
+  'packages/design-system/.prettierrc',
+  'packages/design-system/.prettierignore',
+  'packages/design-system/svelte.config.js',
+  'packages/design-system/tsconfig.json',
+  'apps/desktop/eslint-rules/',
+  'apps/desktop/src/app.css',
+  'packages/design-system/src/styles/',
 ];
 /** What all tests of a vitest project read: with one of these changed, all of them run. */
 const APP_TEST_INPUTS = ['pnpm-lock.yaml', 'apps/desktop/package.json', 'apps/desktop/vite.config.js', 'apps/desktop/svelte.config.js', 'apps/desktop/tsconfig.json'];
+const KIT_TEST_INPUTS = ['pnpm-lock.yaml', 'packages/design-system/package.json', 'packages/design-system/vitest.config.js', 'packages/design-system/svelte.config.js', 'packages/design-system/tsconfig.json'];
 const VIEWER_TEST_INPUTS = [
   'pnpm-lock.yaml',
   'apps/desktop/src-viewers/package.json',
@@ -191,12 +213,14 @@ export function reachable(starts, graph) {
  * maps each script (path from the root) to the paths it imports; `texts` each test to its source.
  */
 /**
- * The app's tests that read a changed file of the app by its name instead of importing it (a
- * stylesheet or a table read from disk): `vitest related` follows imports only, so it misses them.
+ * The app's tests that read a changed file of the app or of the design system by its name instead of
+ * importing it (a stylesheet or a table read from disk): `vitest related` follows imports only, so it misses them.
  * `texts` maps each test (path from the root) to its source.
  */
 export function namingAppTests(files, texts) {
-  const names = files.filter((f) => f.startsWith(APP)).map((f) => new RegExp(`["'\`/]${escape(posix.basename(f))}["'\`]`));
+  const names = files
+    .filter((f) => f.startsWith(APP) || f.startsWith(KIT))
+    .map((f) => new RegExp(`["'\`/]${escape(posix.basename(f))}["'\`]`));
   if (names.length === 0) return [];
   return [...texts.keys()].filter((test) => !files.includes(test) && names.some((r) => r.test(texts.get(test) ?? ''))).sort();
 }
@@ -224,7 +248,7 @@ export function relatedScriptTests(files, graph, texts) {
  *   appTests   Map of the app's test files (from the root) to their sources (appTestTexts)
  *   mergeBase  the merge base's commit, and `commits` how many HEAD has over it
  */
-export function planChanged({ files, exists = () => true, crates, rustIndex: index, scripts, appTests, mergeBase, commits }) {
+export function planChanged({ files, exists = () => true, crates, rustIndex: index, scripts, appTests, storyImports = new Set(), mergeBase, commits }) {
   const present = files.filter((f) => exists(f));
   const plan = {};
 
@@ -237,16 +261,31 @@ export function planChanged({ files, exists = () => true, crates, rustIndex: ind
   plan.deny = files.some((f) => f === 'Cargo.lock' || f === 'deny.toml' || posix.basename(f) === 'Cargo.toml') ? { why: 'Cargo.lock, deny.toml or a manifest changed' } : null;
 
   const inApp = (f) => f.startsWith(APP) && !f.startsWith(TAURI);
-  const lintAll = files.find((f) => isAmong(f, LINT_INPUTS));
-  const linted = present.filter(inApp);
-  if (lintAll) plan.lint = { why: `everything (${lintAll} changed)`, all: true };
-  else plan.lint = linted.length > 0 ? { why: plural(linted.length, 'file'), files: linted.map((f) => f.slice(APP.length)) } : null;
+  const inKit = (f) => f.startsWith(KIT) && !isAmong(f, KIT_BUILT);
+  const part = (inputs, linted, root) => {
+    const all = files.find((f) => isAmong(f, inputs));
+    if (all) return { why: `everything (${all} changed)`, all: true };
+    return linted.length > 0 ? { why: plural(linted.length, 'file'), files: linted.map((f) => f.slice(root.length)) } : null;
+  };
+  const appLint = part(LINT_INPUTS, present.filter(inApp), APP);
+  const kitLint = part(KIT_LINT_INPUTS, present.filter(inKit), KIT);
+  plan.lint =
+    appLint || kitLint
+      ? { why: [appLint && `app ${appLint.why}`, kitLint && `design system ${kitLint.why}`].filter(Boolean).join('; '), app: appLint, kit: kitLint }
+      : null;
 
-  const appTyped = files.some((f) => f === 'pnpm-lock.yaml' || (inApp(f) && !f.startsWith(VIEWERS) && TYPED.test(f)));
+  const kitTyped = files.some((f) => f === 'pnpm-lock.yaml' || (inKit(f) && TYPED.test(f)));
+  // The app type-checks the design system's sources it imports.
+  const appTyped = files.some((f) => f === 'pnpm-lock.yaml' || (inApp(f) && !f.startsWith(VIEWERS) && TYPED.test(f)) || (inKit(f) && f.startsWith(`${KIT}src/`) && TYPED.test(f)));
   const viewersTyped = files.some((f) => f === 'pnpm-lock.yaml' || (f.startsWith(VIEWERS) && !f.startsWith(`${VIEWERS}dist/`)));
   plan['svelte-check'] =
-    appTyped || viewersTyped
-      ? { why: [appTyped && 'the app', viewersTyped && 'the viewers'].filter(Boolean).join(' and '), app: appTyped, viewers: viewersTyped }
+    appTyped || viewersTyped || kitTyped
+      ? {
+          why: [appTyped && 'the app', kitTyped && 'the design system', viewersTyped && 'the viewers'].filter(Boolean).join(', '),
+          app: appTyped,
+          kit: kitTyped,
+          viewers: viewersTyped,
+        }
       : null;
 
   const project = (inputs, root, candidates) => {
@@ -261,14 +300,36 @@ export function planChanged({ files, exists = () => true, crates, rustIndex: ind
     [...APP_TEST_INPUTS, ...viteInputs],
     'apps/desktop',
     sorted([
-      ...present.filter((f) => (inApp(f) && !f.startsWith(VIEWERS)) || f.startsWith('fixtures/')),
+      // The design system's sources too: the app's tests import them.
+      ...present.filter((f) => (inApp(f) && !f.startsWith(VIEWERS)) || f.startsWith('fixtures/') || f.startsWith(`${KIT}src/`)),
       // Tests that read a changed file by its name (theme.css, tokens.css) rather than import it.
       ...(appTests ? namingAppTests(present, appTests) : []),
     ]),
   );
   const viewers = project(VIEWER_TEST_INPUTS, 'apps/desktop/src-viewers', present.filter((f) => f.startsWith(VIEWERS)));
+  // Its coverage test reads the app's components (stories/coverage.test.ts).
+  const kit = project(
+    KIT_TEST_INPUTS,
+    'packages/design-system',
+    sorted([
+      ...present.filter((f) => inKit(f) && /^packages\/design-system\/(?:src|stories)\//.test(f)),
+      ...present.filter((f) => /^apps\/desktop\/src\/lib\/components\/.*\.svelte$/.test(f)).map(() => `${KIT}stories/coverage.test.ts`),
+    ]),
+  );
   plan['js-test'] =
-    app || viewers ? { why: [app && `app ${app.why}`, viewers && `viewers ${viewers.why}`].filter(Boolean).join('; '), app, viewers } : null;
+    app || viewers || kit
+      ? {
+          why: [app && `app ${app.why}`, kit && `design system ${kit.why}`, viewers && `viewers ${viewers.why}`].filter(Boolean).join('; '),
+          app,
+          kit,
+          viewers,
+        }
+      : null;
+
+  // Storybook builds the design system with the app's components its stories show (and its dev
+  // mocks, its stylesheet).
+  const story = files.find((f) => f === 'pnpm-lock.yaml' || inKit(f) || storyImports.has(f) || f === 'apps/desktop/src/app.css' || f.startsWith('apps/desktop/src/lib/dev/mocks/'));
+  plan.storybook = story ? { why: `${story} changed` } : null;
 
   const scriptTests = scripts ? relatedScriptTests(files, scripts.graph, scripts.texts).filter((t) => exists(t)) : [];
   plan['script-test'] = scriptTests.length > 0 ? { why: plural(scriptTests.length, 'test file'), files: scriptTests } : null;
@@ -343,6 +404,20 @@ export function rustSources(root, crates) {
     }
   }
   return sources;
+}
+
+/** The files of the app (from the root) that the design system's stories import by `$lib/…`. */
+export function storyImportsOf(root) {
+  const found = new Set();
+  const stories = join(root, 'packages', 'design-system', 'stories');
+  for (const path of filesBelow(stories, (name) => /\.(?:svelte|ts)$/.test(name))) {
+    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]\$lib\/([^'"]+)['"]/g)) {
+      const base = `apps/desktop/src/lib/${spec}`;
+      const hit = [base, `${base}.ts`, `${base}/index.ts`].find((f) => existsSync(join(root, f)) && statSync(join(root, f)).isFile());
+      if (hit) found.add(hit);
+    }
+  }
+  return found;
 }
 
 /** The app's test files (from the root) and their sources, for namingAppTests. */

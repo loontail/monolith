@@ -14,11 +14,11 @@
     LoadingState,
     Pressable,
     scrollStop,
-  } from '$lib/components/ui';
-  import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { JsonClient } from '$lib/workspace/jsonClient';
   import {
@@ -269,7 +269,7 @@
   {:else if rootNode}
     <div class="relative min-h-0 flex-1">
       <div
-        class="absolute inset-0 overflow-auto pt-2 pb-float-room font-mono text-code select-text focus-inset"
+        class="absolute inset-0 overflow-auto pt-2.5 pb-float-room font-mono text-code select-text focus-inset"
         {@attach scrollStop}
       >
         <!-- What it says when nothing shows stands outside the tree, which holds its items only. -->
@@ -305,7 +305,10 @@
                   {:else}
                     <span class="size-4 shrink-0"></span>
                   {/if}
-                  <span class="text-syn-property">{node.key}</span><span class="text-faint">:</span>
+                  <!-- The colon sticks to its key, as JSON and YAML write it. -->
+                  <span class="shrink-0">
+                    <span class="text-syn-property">{node.key}</span><span class="text-faint">:</span>
+                  </span>
                   <CutText text={node.preview} tip class={COLORS[node.type]} />
                   {#if node.size > 0}
                     <span class="text-caption text-faint">{sizeText(node)}</span>

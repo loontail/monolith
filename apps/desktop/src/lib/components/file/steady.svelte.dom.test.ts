@@ -3,7 +3,7 @@
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, cleanup, settle, show } from '$lib/components/ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import { gitBindings, useGitApi } from '$lib/git/api';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
@@ -100,19 +100,25 @@ describe('a file’s pills', () => {
     await vi.waitFor(() => expect(slow.waiting).toBe(1), { timeout: 5000 });
     await settle();
     // Past the moment the editor gives way, laid out still where it stood, unseen, to one spinner.
+    // It stays seen while the spinner fades in over it, then is hidden.
     await vi.waitFor(() => expect(all('[data-file-bodies] > [data-steady-late]')).toHaveLength(1));
-    expect([
-      all('[data-handover-view="hidden"] [data-file-edit] .cm-content').length,
-      all('[data-handover-view="hidden"] [data-state-view="loading"]').length,
-      bodies(),
-    ]).toEqual([1, 0, 'pending']);
+    await vi.waitFor(() =>
+      expect([
+        all('[data-handover-view="hidden"] [data-file-edit] .cm-content').length,
+        all('[data-handover-view="hidden"] [data-state-view="loading"]').length,
+        bodies(),
+      ]).toEqual([1, 0, 'pending']),
+    );
     await slow.open();
-    expect([
-      all('[data-file-edit]').length,
-      all('[data-markdown-viewer] article').length,
-      all('[data-handover-view]').length,
-      bodies(),
-    ]).toEqual([0, 1, 1, 'ready']);
+    // Once the spinner stood its time alone.
+    await vi.waitFor(() =>
+      expect([
+        all('[data-file-edit]').length,
+        all('[data-markdown-viewer] article').length,
+        all('[data-handover-view]').length,
+        bodies(),
+      ]).toEqual([0, 1, 1, 'ready']),
+    );
   });
 
   it('give the focus asked for to the editor once it shows, never to the one that goes', async () => {

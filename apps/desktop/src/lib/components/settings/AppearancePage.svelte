@@ -2,7 +2,7 @@
   // Settings, Appearance: the theme, the text size and the code font. All apply at once, everywhere
   // (theme.svelte.ts). The code fonts are the ones this computer has, each in its own face; a chosen
   // one that is gone stays listed and says what is used.
-  import { CardList, ChoiceTiles } from '$lib/components/ui';
+  import { CardList, ChoiceTiles } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { settings } from '$lib/stores';
   import {
@@ -16,7 +16,7 @@
     type TextSize,
     type Theme,
     type ThemeSetting,
-  } from '$lib/theme.svelte';
+  } from '@monolith/design-system/theme';
   import SettingChoice from './SettingChoice.svelte';
   import SettingsPage from './SettingsPage.svelte';
 

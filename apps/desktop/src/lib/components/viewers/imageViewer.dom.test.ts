@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, settle, show } from '../ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import ImageViewer from './ImageViewer.svelte';
 
 afterEach(cleanup);

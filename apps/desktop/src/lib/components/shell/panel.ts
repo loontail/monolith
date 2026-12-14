@@ -5,7 +5,7 @@ import { git } from '$lib/git';
 import { headCommit } from '$lib/git/pane';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import type { ProjectId } from '$lib/ipc/client';
-import { ISLAND_GAP } from '$lib/layout/island.svelte';
+import { ISLAND_GAP } from '@monolith/design-system/islands';
 import { NEW_TAB } from '$lib/layout/strip';
 import { app, layout, sessions } from '$lib/stores';
 import type { ColumnId } from '$lib/stores/layout.svelte';

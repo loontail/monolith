@@ -5,7 +5,7 @@
 // repository; the worktrees' read shows its loading and its failure with Try again.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, show } from '@monolith/design-system/dom';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Worktree } from '$lib/runtime/types';
 import StartMenu from './StartMenu.svelte';

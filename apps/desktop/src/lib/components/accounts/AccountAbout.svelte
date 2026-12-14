@@ -5,8 +5,8 @@
   // rest is looked after: the plan, billing and the account itself are the vendor's, on its site,
   // which opens in the system browser.
   import { ACCOUNT_SITE, PROGRAM } from '$lib/accounts/names';
-  import { CardList, IconButton, KeyValueRow, MonoText, Pressable } from '$lib/components/ui';
-  import { ExternalLink, FolderOpen, Info } from '$lib/components/ui/icons';
+  import { CardList, IconButton, KeyValueRow, MonoText, Pressable } from '@monolith/design-system';
+  import { ExternalLink, FolderOpen, Info } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { cli, links } from '$lib/stores';
@@ -50,10 +50,17 @@
       />
     {/if}
     {#if folder}
-      <!-- A path gives way at its start, where it says least. -->
+      <!-- A path gives way at its start, where it says least. Open stands in the card's corner, as a
+           setting row's last control does: 24 px, 8 from the edge. -->
       <KeyValueRow name={t('account.fact.folder')} density="settings" data-account-fact="folder">
         <MonoText text={folder} path />
-        <IconButton label={t('account.openFolder')} icon={FolderOpen} size="sm" onclick={() => void open()} />
+        <IconButton
+          label={t('account.openFolder')}
+          icon={FolderOpen}
+          size="row"
+          class="-mr-1.5"
+          onclick={() => void open()}
+        />
       </KeyValueRow>
       {#if notOpened?.id === id}
         <p class="px-3.5 py-2 text-label wrap-anywhere text-error" role="alert" data-attached>

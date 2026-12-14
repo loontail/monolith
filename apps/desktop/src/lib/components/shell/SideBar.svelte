@@ -12,8 +12,8 @@
   // they were left, with the chat it showed last (else its New chat); a chat of another project
   // coming in view brings its list. The arrows go down the column.
   import { untrack } from 'svelte';
-  import { ErrorState, LoadingState, NavRow } from '$lib/components/ui';
-  import { Inbox, Plus, Search, Sliders, SquarePen } from '$lib/components/ui/icons';
+  import { ErrorState, LoadingState, NavRow } from '@monolith/design-system';
+  import { Inbox, Plus, Search, Sliders, SquarePen } from '@monolith/design-system/icons';
   import { chatMark } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
@@ -188,6 +188,10 @@
             data-side-row="new"
             data-measure="side-row"
           />
+        {:else if !app.loaded}
+          <!-- New chat's room while the lists are read, so Search and Inbox stand where they will
+               stand once a project's switcher and New chat come. -->
+          <div class="h-row shrink-0" aria-hidden="true" data-side-row-room></div>
         {/if}
         <NavRow
           corner="nested"
@@ -209,11 +213,12 @@
         />
       </div>
 
-      <!-- The list, 14 px apart from the rows over it (its first group's name belongs to the rows under
-         it), and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
-         the rest, cut 8 px over the first card as over Settings without one. -->
+      <!-- The list, as far from the rows over it as its groups are from each other (12 px: its first
+         group's name belongs to the rows under it), and the notices at its foot: they take at most
+         60 % of it and scroll, the list keeps the rest, cut 8 px over the first card as over Settings
+         without one. -->
       <div
-        class="mt-3.5 flex min-h-0 flex-1 flex-col gap-rows px-inset has-[[data-notices=side]>*]:gap-2"
+        class="mt-groups flex min-h-0 flex-1 flex-col gap-rows px-inset has-[[data-notices=side]>*]:gap-2"
         data-measure="side-middle"
       >
         {#if listed && shown}

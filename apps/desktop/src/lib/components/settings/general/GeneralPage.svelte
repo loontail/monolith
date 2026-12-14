@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings, General.
-  import { CardList } from '$lib/components/ui';
+  import { CardList } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { CHAT_ROWS, GIT_ROWS, type GeneralRow } from '$lib/settings/general';
   import { cli } from '$lib/stores';

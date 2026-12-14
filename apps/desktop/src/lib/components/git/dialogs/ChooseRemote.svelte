@@ -2,11 +2,11 @@
   // Where a branch without an upstream goes: the remotes, at the Push tool that is on screen (Git's
   // toolbar), else at the commit button whose Commit and push asked (the Changes window), or in a
   // dialog where neither is: there in a card, a click or Enter picks one, and the foot has only Cancel.
-  import { Button, Dialog, PickList, Popover } from '$lib/components/ui';
-  import { Cloud } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog, PickList, Popover } from '@monolith/design-system';
+  import { Cloud } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     open: boolean;

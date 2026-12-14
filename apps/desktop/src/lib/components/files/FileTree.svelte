@@ -21,7 +21,7 @@
   // row spins meanwhile); rows dragged onto a writable archive's tree are added to it. A taken name
   // is asked about next to the folder.
   import { tick, untrack } from 'svelte';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     Button,
@@ -37,8 +37,8 @@
     Tip,
     TreeRow,
     type TreeRowProps,
-  } from '$lib/components/ui';
-  import { FileTypeIcon, Link2 } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileTypeIcon, Link2 } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
@@ -1331,8 +1331,9 @@
             {@attach scrollEdge}
             class={[
               // It runs on under the panel's find field (FilesPanel), which floats over its top, and
-              // keeps the field's height free over its first row (`--head-room`).
-              'relative -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto pt-(--head-room) pb-1.5 focus-region',
+              // keeps the field's height free over its first row (`--head-room`); across, from the
+              // panel's edge to its edge, so its bar stands at the edge, the rows 6 px in.
+              'relative -mx-1.5 -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto px-1.5 pt-(--head-room) pb-1.5 focus-region',
               !settled && 'pointer-events-none opacity-0',
             ]}
             aria-busy={!settled || undefined}

@@ -4,7 +4,7 @@
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DataTable } from '$lib/ipc/bindings';
-import { $, all, cleanup, click, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import TablePicker from './TablePicker.svelte';
 
 afterEach(cleanup);

@@ -9,7 +9,7 @@ import { cardHeadline, elicitationPayload } from '$lib/cards/model';
 import { formModel } from '$lib/cards/schemaForm';
 import ElicitationCard from '$lib/components/cards/ElicitationCard.svelte';
 import { elicitationFormCard, elicitationUrlCard } from '$lib/dev/mocks/cards';
-import { Gate } from '$lib/gate.svelte';
+import { Gate } from '@monolith/design-system/gate';
 import type { InteractionRequest, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { sessions } from '$lib/stores';

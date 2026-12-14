@@ -2,13 +2,13 @@
   // The browser profile a project's new tabs open as:
   // "Last used", or one of the browser profiles. Browser profiles are a kind of their own: nothing here
   // knows Git profiles or AI accounts. The choice is the user's pick in this menu.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { untrack } from 'svelte';
-  import { BrowserProfileMark, Button, CardList, CutText, Menu, SettingRow } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { BrowserProfileMark, Button, CardList, CutText, Menu, SettingRow } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';
 

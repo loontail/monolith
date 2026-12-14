@@ -3,8 +3,8 @@
   // above it. A long one is cut until it is asked for. What became of it stands under it: not sent,
   // or dropped by Stop.
   import { tick } from 'svelte';
-  import { Button, ContextMenu, CutText, focusInstead, Pressable, Tip } from '$lib/components/ui';
-  import { Copy, FileTypeIcon, GitFork } from '$lib/components/ui/icons';
+  import { Button, ContextMenu, CutText, focusInstead, Pressable, Tip } from '@monolith/design-system';
+  import { Copy, FileTypeIcon, GitFork } from '@monolith/design-system/icons';
   import { formatDateTime } from '$lib/chat/format';
   import { attachmentKey } from '$lib/chat/media';
   import type { UserItem } from '$lib/chat/timeline.svelte';

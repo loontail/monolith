@@ -1,7 +1,7 @@
 <script lang="ts">
   // What an operation printed: text only, with Copy aside. A commit a hook stopped can be made
   // without the hooks from here, this once: then that is the action, after Close.
-  import { Button, CopyButton, Dialog, LoadingState } from '$lib/components/ui';
+  import { Button, CopyButton, Dialog, LoadingState } from '@monolith/design-system';
   import { gitOps } from '$lib/git';
   import type { GitOp } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';

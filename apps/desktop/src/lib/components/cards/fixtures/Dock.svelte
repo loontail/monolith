@@ -6,7 +6,7 @@
 <script lang="ts">
   // Test-only: a chat's column with the card of `id` in its dock, a field of the column and one
   // outside it (cards.dom.test.ts).
-  import { Textarea } from '$lib/components/ui';
+  import { Textarea } from '@monolith/design-system';
   import { sessions } from '$lib/stores';
   import CardDock from '../CardDock.svelte';
 

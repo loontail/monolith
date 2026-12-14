@@ -18,7 +18,7 @@
     ResizeHandle,
     scrollEdge,
     StickyFoot,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowLeft,
     ArrowRight,
@@ -28,7 +28,7 @@
     Pencil,
     Plus,
     TriangleAlert,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
   import { listRoom, shareOf } from '$lib/git/listRoom';
@@ -465,8 +465,9 @@
   data-measure="git-pane"
   {@attach scrollEdge}
 >
-  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" class="mx-2.5" />{/if}
-  <OpBanner {repo} class="mx-2.5" />
+  <!-- A card over the lists stands as far under the head's line as from the pane's sides, 16 px. -->
+  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" class="mx-2.5 first:mt-2.5" />{/if}
+  <OpBanner {repo} class="mx-2.5 first:mt-2.5" />
   {#if repo.detail === null && repo.error}
     <ErrorState
       scale="row"
@@ -589,7 +590,7 @@
       </ContextMenu.Content>
     </ContextMenu.Root>
   {/if}
-  <StickyFoot class={short ? 'static mx-2.5' : 'mx-2.5'}>
+  <StickyFoot flow={short} class="mx-2.5">
     <CommitBlock {projectId} {repo} {most} />
   </StickyFoot>
 </PanelBody>

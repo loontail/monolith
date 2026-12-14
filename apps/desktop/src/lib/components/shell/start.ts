@@ -23,7 +23,7 @@ import {
 import { quitFlow } from '$lib/quit';
 import { drafts } from '$lib/workspace/files';
 import { entryOf } from '../settings/sections';
-import { fileIcons } from '../ui/icons/files/load.svelte';
+import { fileIcons } from '@monolith/design-system/icons/files/load.svelte';
 import { warmChats } from './warm';
 
 /**

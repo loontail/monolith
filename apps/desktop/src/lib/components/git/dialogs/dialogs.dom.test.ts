@@ -5,7 +5,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle } from '../../ui/dom';
+import { $, all, cleanup, settle } from '@monolith/design-system/dom';
 import TagDialog from './TagDialog.svelte';
 import TextDialog from './TextDialog.svelte';
 

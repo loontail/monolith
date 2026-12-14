@@ -9,9 +9,13 @@
 // one page of a file that cannot be shown, and its last action is Show in Explorer (Show in Finder
 // where the core was built for macOS).
 
-import { checked, findInChat, mock, pause, same } from './lib.mjs';
+import { checked, expectCapsAtPadding, findInChat, mock, pause, same } from './lib.mjs';
 
 /** The floating bar of a viewer: the floating plate of tools (34 high, radius 10, its controls 2 px in). */
+/** A viewer's note line, as high as a text's status line, so Preview and Edit end on one line. */
+const NOTE = {
+  'the note line': { at: '[data-file-preview] [data-viewer-note]', h: 35 },
+};
 const BAR = {
   'the viewer bar': {
     at: '[data-file-preview] [data-viewer-bar]',
@@ -166,7 +170,7 @@ const VIEWERS = [
   ['log', 'server.log', '[data-lines-viewer] [data-line]', BAR],
   ['bytes', 'tool.bin', '[data-hex-viewer] [data-byte]', BAR],
   ['pdf', 'spec.pdf', '[data-pdf-viewer] [data-viewer-unavailable]'],
-  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', undefined, headGap],
+  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', NOTE, headGap],
   ['sqlite', 'people.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['billing', 'billing.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['parquet', 'events.parquet', '[data-data-viewer="ok"] [role="gridcell"]'],
@@ -584,8 +588,8 @@ export const scenes = {
     BAR,
   ),
   // The contents stand as an island of their own beside the file's, its head of 44 its own, 8 px of
-  // the frame between with no line, both as high: the file's head over the file's island alone, no
-  // line at its foot for a split. Dragging the frame between sets the contents' width. The terminal
+  // the frame between with no line, both as high: the file's head over the file's island alone, each
+  // head on its line. Dragging the frame between sets the contents' width. The terminal
   // stands in the foot of the file's island alone, the contents' island as high as the row.
   'viewer-document-islands': checked(
     'viewer-document-islands',
@@ -614,9 +618,11 @@ export const scenes = {
       const head = await rect('[data-file-tab] [data-pane-head]');
       same('the file’s head over its island alone', Math.round(head.x - m1.x), 0);
       same(
-        'no line under the file’s head for a split',
-        await page.locator('[data-file-tab]').first().evaluate((el) => el.closest('[data-pane]')?.hasAttribute('data-split') ?? false),
-        false,
+        'the file’s head and the contents’ on their lines',
+        await page
+          .locator(`[data-file-tab] [data-pane-head], ${side} [data-pane-head]`)
+          .evaluateAll((all) => all.map((el) => /0px 1px 0px/.test(getComputedStyle(el).boxShadow))),
+        [true, true],
       );
       // The frame between them sizes the contents.
       const edge = await rect('[data-island-gap]');
@@ -654,6 +660,7 @@ export const scenes = {
       await page.locator('[data-media-info]').click();
       await page.locator('[data-media-facts]').waitFor({ timeout: 5000 });
       await pause(page, 300);
+      await expectCapsAtPadding(page, '[data-media-facts]', 'the name over the facts');
     }),
     BAR,
   ),
@@ -704,6 +711,11 @@ export const scenes = {
       await page.locator('[data-header] [data-data-table]').click();
       await page.locator('[data-data-tables] [data-pick-row]').first().waitFor({ timeout: 5000 });
       await pause(page, 300);
+      // The counts end in one column, the chosen table's check after its count or not.
+      const ends = await page
+        .locator('[data-data-tables] [data-table-rows]')
+        .evaluateAll((all) => [...new Set(all.map((el) => Math.round(el.getBoundingClientRect().right)))]);
+      same('where the counts end', ends.length, 1);
     }),
   ),
   ...both(

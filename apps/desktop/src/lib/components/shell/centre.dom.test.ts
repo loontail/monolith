@@ -5,7 +5,7 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';

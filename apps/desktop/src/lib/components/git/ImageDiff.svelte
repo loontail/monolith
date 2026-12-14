@@ -5,8 +5,8 @@
   // address. An SVG is a picture: its scripts never run. Another picture's change keeps the pictures
   // that show until its own are read, then shows them in their place.
   import { onDestroy, tick } from 'svelte';
-  import { CutText, EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CutText, EmptyState, ErrorState, LoadingState } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { formatBytes } from '$lib/chat/composer';
   import { git } from '$lib/git';
   import { gitApi, type BlobSide, type DiffSource, type FileDiff, type GitError } from '$lib/git/api';

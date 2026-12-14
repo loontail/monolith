@@ -1,0 +1,2910 @@
+/*
+ * The tokens as Tailwind utilities and the rules every page starts from.
+ * The scales are closed: a colour, size, radius or
+ * shadow that is not listed here does not exist. eslint's `monolith/ui-tokens` refuses the rest,
+ * and a colour class that builds nothing.
+ */
+
+@theme inline {
+  /* Two families and three weights (tokens.css): `font-sans`, `font-mono`, `font-normal`,
+     `font-medium`, `font-semibold`. Any other builds nothing. */
+  --font-*: initial;
+  --font-sans: var(--ui-font);
+  --font-mono: var(--code-font);
+  --font-weight-*: initial;
+  --font-weight-normal: var(--weight-normal);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  /* Tracking comes with the large text sizes alone (`text-subject` to `text-display`). */
+  --tracking-*: initial;
+  /* Line heights of their own, beside a text size's (tokens.css `--lh-*`). */
+  --leading-*: initial;
+  --leading-none: var(--lh-none);
+  --leading-font: var(--lh-font);
+  --leading-tight: var(--lh-tight);
+  --leading-row: var(--lh-row);
+  --leading-frame: var(--lh-frame);
+  --leading-snug: var(--lh-snug);
+  --leading-note: var(--lh-note);
+  --leading-normal: var(--lh-normal);
+  --leading-relaxed: var(--lh-relaxed);
+  --leading-terminal: var(--lh-terminal);
+  --leading-badge: var(--lh-badge);
+  --leading-mark: var(--lh-mark);
+  --leading-second: var(--lh-second);
+  --leading-line: var(--lh-line);
+  --leading-name: var(--lh-name);
+  --leading-head: var(--lh-head);
+  --leading-window: var(--lh-window);
+
+  /* Space and size (tokens.css `--space-*`), one name for every utility of its role: `h-row`,
+     `min-h-row`, `ps-row-x`, `gap-icon`, `p-inset`, `-mx-inset`, `nested-inset`, `size-control`.
+     eslint's `monolith/ui-space` keeps each to its role. The numeric steps stay for what is no role:
+     0 to 12 (48 px), in halves to 5. */
+  --spacing-row: var(--space-row);
+  --spacing-row-tree: var(--space-row-tree);
+  --spacing-row-card: var(--space-row-card);
+  --spacing-row-setting: var(--space-row-setting);
+  --spacing-row-2: var(--space-row-2);
+  --spacing-row-label: var(--space-row-label);
+  --spacing-row-card-2: var(--space-row-card-2);
+  --spacing-row-x: var(--space-row-x);
+  --spacing-row-end: var(--space-row-end);
+  --spacing-glyph: var(--space-glyph);
+  --spacing-icon: var(--space-icon);
+  --spacing-trail: var(--space-trail);
+  --spacing-rows: var(--space-rows);
+  --spacing-groups: var(--space-groups);
+  --spacing-inset: var(--space-inset);
+  --spacing-pop: var(--space-pop);
+  --spacing-card: var(--space-card);
+  --spacing-card-in: var(--space-card-in);
+  --spacing-panel: var(--space-panel);
+  --spacing-dialog: var(--space-dialog);
+  --spacing-dialog-top: var(--space-dialog-top);
+  --spacing-section: var(--space-section);
+  --spacing-stack: var(--space-stack);
+  --spacing-page-x: var(--space-page-x);
+  --spacing-page-y: var(--space-page-y);
+  --spacing-page-gap: var(--space-page-gap);
+  --spacing-bar: var(--space-bar);
+  --spacing-frame-gap: var(--space-frame-gap);
+  --spacing-float-room: var(--space-float-room);
+  --spacing-state-lift: var(--space-state-lift);
+  --spacing-control-xs: var(--space-control-xs);
+  --spacing-chip: var(--space-chip);
+  --spacing-control-sm: var(--space-control-sm);
+  --spacing-control: var(--space-control);
+  --spacing-control-md: var(--space-control-md);
+  --spacing-control-lg: var(--space-control-lg);
+  --spacing-check: var(--space-check);
+  --spacing-check-md: var(--space-check-md);
+  --spacing-dot: var(--space-dot);
+  --spacing-meter: var(--space-meter);
+  --spacing-source: var(--space-source);
+  --spacing-card-y: var(--space-card-y);
+  --spacing-box: var(--space-box);
+  --spacing-title-x: var(--space-title-x);
+  --spacing-traffic-lights: var(--space-traffic-lights);
+  --spacing-bar-end: var(--space-bar-end);
+  --spacing-plate: var(--space-plate);
+  --spacing-list: var(--space-list);
+  --spacing-console: var(--space-console);
+  --spacing-details: var(--space-details);
+  --spacing-pane: var(--space-pane);
+  --spacing-pane-min: var(--space-pane-min);
+  --spacing-message: var(--space-message);
+  --spacing-picture: var(--space-picture);
+  --spacing-queue: var(--space-queue);
+  --spacing-excerpt: var(--space-excerpt);
+  --spacing-ask: var(--space-ask);
+  --spacing-md-image: var(--space-md-image);
+  --spacing-dock: var(--space-dock);
+  --spacing-composer-bar: var(--space-composer-bar);
+  --spacing-composer-top: var(--space-composer-top);
+  --spacing-composer-top-tall: var(--space-composer-top-tall);
+  --spacing-search-top: var(--space-search-top);
+  --spacing-search: var(--space-search);
+  --spacing-settings-height: var(--space-settings-height);
+  --spacing-menu-tall: var(--space-menu-tall);
+  --spacing-menu-tallest: var(--space-menu-tallest);
+  --spacing-editor-body: var(--space-editor-body);
+  --spacing-sign: var(--space-sign);
+  --spacing-thumb: var(--space-thumb);
+  --spacing-thumb-sm: var(--space-thumb-sm);
+  --spacing-thumb-xs: var(--space-thumb-xs);
+  --spacing-big-mark: var(--space-big-mark);
+  --spacing-switch: var(--space-switch);
+  --spacing-handle-out: var(--space-handle-out);
+  --spacing-act-in: var(--space-act-in);
+  --spacing-handle: var(--space-handle);
+  --spacing-line-room: var(--space-line-room);
+  --spacing-pen-out: var(--space-pen-out);
+  --spacing-kid-x: var(--space-kid-x);
+  --spacing-kid-drop: var(--space-kid-drop);
+  --spacing-kid-step: var(--space-kid-step);
+
+  /* Widths (tokens.css `--w-*`): `w-*`, `min-w-*`, `max-w-*`. No name here is a spacing name too:
+     `w-<name>` would take the spacing's. */
+  --container-*: initial;
+  --container-side: var(--w-side);
+  --container-nav: var(--w-nav);
+  --container-menu: var(--w-menu);
+  --container-pop-sm: var(--w-pop-sm);
+  --container-pop-md: var(--w-pop-md);
+  --container-pop-lg: var(--w-pop-lg);
+  --container-field: var(--w-field);
+  --container-notice: var(--w-notice);
+  --container-chat: var(--w-chat);
+  --container-dialog-sm: var(--w-dialog-sm);
+  --container-dialog-icon: var(--w-dialog-icon);
+  --container-dialog-md: var(--w-dialog-md);
+  --container-dialog-lg: var(--w-dialog-lg);
+  --container-dialog-xl: var(--w-dialog-xl);
+  --container-dialog-wide: var(--w-dialog-wide);
+  --container-dialog-term: var(--w-dialog-term);
+  --container-dialog-band: var(--w-dialog-band);
+  --container-name: var(--w-name);
+  --container-pick: var(--w-pick);
+  --container-pick-lg: var(--w-pick-lg);
+  --container-stub: var(--w-stub);
+  --container-field-sm: var(--w-field-sm);
+  --container-form-label: var(--w-form-label);
+  --container-tip: var(--w-tip);
+  --container-state: var(--w-state);
+  --container-state-details: var(--w-state-details);
+  --container-doc: var(--w-doc);
+  --container-doc-wide: var(--w-doc-wide);
+  --container-overview: var(--w-overview);
+  --container-context: var(--w-context);
+  --container-menu-lg: var(--w-menu-lg);
+  --container-composer: var(--w-composer);
+  --container-rail: var(--w-rail);
+  --container-calendar: var(--w-calendar);
+  --container-find-bar: var(--w-find-bar);
+  --container-hover-card: var(--w-hover-card);
+  --container-icon-editor: var(--w-icon-editor);
+  --container-settings: var(--w-settings);
+  --container-drag: var(--w-drag);
+
+  --color-*: initial;
+  --color-frame: var(--frame);
+  --color-ground: var(--ground);
+  --color-side: var(--side);
+  --color-card: var(--card);
+  --color-control: var(--control);
+  --color-control-edge: var(--control-edge);
+  --color-selected: var(--selected);
+  --color-hover: var(--hover);
+  --color-pressed: var(--pressed);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-frame: var(--line-frame);
+  --color-edge: var(--edge);
+  /* The rim of glass: a line on frost, from ring to ring. */
+  --color-rim: var(--rim);
+  --color-edge-focus: var(--edge-focus);
+  --color-focus: var(--focus);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-faint: var(--fg-faint);
+  --color-disabled: var(--fg-disabled);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-accent-text: var(--accent-text);
+  --color-attention: var(--attention-text);
+  --color-attention-fill: var(--attention-fill);
+  --color-attention-soft: var(--attention-soft);
+  --color-on-attention: var(--on-attention);
+  --color-ok: var(--ok-text);
+  --color-ok-fill: var(--ok-fill);
+  --color-ok-soft: var(--ok-soft);
+  --color-error: var(--error-text);
+  --color-error-fill: var(--error-fill);
+  --color-error-soft: var(--error-soft);
+  --color-info: var(--info-text);
+  --color-info-fill: var(--info-fill);
+  --color-info-soft: var(--info-soft);
+  --color-change-mod: var(--change-mod);
+  --color-change-add: var(--change-add);
+  --color-change-del: var(--change-del);
+  --color-on-identity: var(--on-identity);
+  --color-host-gitlab: var(--host-gitlab);
+  --color-scrim: var(--scrim);
+  --color-scrim-picture: var(--scrim-picture);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-diff-add-strong: var(--diff-add-strong);
+  --color-diff-del-strong: var(--diff-del-strong);
+  --color-diff-hunk: var(--diff-hunk);
+  --color-find: var(--editor-find);
+  --color-find-current: var(--editor-find-current);
+  --color-flash: var(--editor-flash);
+  --color-ref-head: var(--ref-head);
+  --color-ref-local: var(--ref-local);
+  --color-ref-worktree: var(--ref-worktree);
+  --color-on-ref: var(--on-ref);
+  --color-ref-tail: var(--ref-tail);
+  --color-syn-keyword: var(--syn-keyword);
+  --color-syn-string: var(--syn-string);
+  --color-syn-number: var(--syn-number);
+  --color-syn-constant: var(--syn-constant);
+  --color-syn-property: var(--syn-property);
+  --color-syn-comment: var(--syn-comment);
+
+  /* Text by role (tokens.css `--fs-*`, `--lh-*`, `--ls-*`): its size, line height, and for a title
+     its weight and tracking. Chrome lists (the side bar, Settings' list, menus, pick lists, a
+     popover's rows) are `text-base`; data lists (the tree, refs, results, a card's rows) `text-row`. */
+  --text-*: initial;
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: var(--lh-normal);
+  --text-label: var(--fs-label);
+  --text-label--line-height: var(--lh-normal);
+  --text-row: var(--fs-row);
+  --text-row--line-height: var(--lh-normal);
+  --text-base: var(--fs-base);
+  --text-base--line-height: var(--lh-normal);
+  --text-band: var(--fs-band);
+  --text-band--line-height: var(--lh-name);
+  --text-band--font-weight: var(--weight-semibold);
+  --text-subject: var(--fs-subject);
+  --text-subject--line-height: var(--lh-row);
+  --text-subject--font-weight: var(--weight-semibold);
+  --text-subject--letter-spacing: var(--ls-subject);
+  --text-heading: var(--fs-heading);
+  --text-heading--line-height: var(--lh-snug);
+  --text-heading--font-weight: var(--weight-semibold);
+  --text-heading--letter-spacing: var(--ls-title);
+  --text-title: var(--fs-title);
+  --text-title--line-height: var(--lh-title);
+  --text-title--font-weight: var(--weight-semibold);
+  --text-title--letter-spacing: var(--ls-title);
+  --text-dialog: var(--fs-dialog);
+  --text-dialog--line-height: var(--lh-heading);
+  --text-dialog--font-weight: var(--weight-semibold);
+  --text-page: var(--fs-page);
+  --text-page--line-height: var(--lh-heading);
+  --text-page--font-weight: var(--weight-semibold);
+  --text-page--letter-spacing: var(--ls-page);
+  --text-hero: var(--fs-hero);
+  --text-hero--line-height: var(--lh-heading);
+  --text-hero--font-weight: var(--weight-semibold);
+  --text-hero--letter-spacing: var(--ls-hero);
+  --text-display: var(--fs-display);
+  --text-display--line-height: var(--lh-display);
+  --text-display--font-weight: var(--weight-semibold);
+  --text-display--letter-spacing: var(--ls-display);
+  --text-code: var(--fs-code);
+  --text-code--line-height: var(--lh-code);
+
+  /* What stands inset in a rounded box within reach of its corner, as far from both its edges, takes
+     the box's radius less that inset, never under the scale's least (2xs): one curve with the box's,
+     the gap as wide round the corner as along the edges. A 24 px button 4 px into a field of 8 is 4
+     round, a menu's row of 6 stands 8 px into its panel of 14. What shares a box's edge shares its
+     radius; what stands further in than the corner's radius keeps its own. Where a box holds things
+     in its corners the radius is derived (`rounded-nested`, below), so it follows the box's radius
+     and the inset; scripts/lib/corners.mjs measures it on every screen of the reference. */
+  --radius-*: initial;
+  --radius-2xs: 3px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  /* A pane on the frame (an island, the side bar's), a dialog, and a menu's, a popover's or a pick
+     list's panel: its rows' 6 and the 8 px they stand in. */
+  --radius-lg: 14px;
+  /* A toast, and a bar or a plate that floats over a view: its buttons' 8 and the 2 px they stand in. */
+  --radius-pop: 10px;
+  /* What floats over a chat or the app with rows 6 px in (the composer, the command bar). */
+  --radius-float: 16px;
+  /* The Settings window: its page's island 14 and the 8 px it stands in. */
+  --radius-window: 22px;
+  /* What stands in a box's corners: the box's radius less the inset its place gives it (`nested-*`). */
+  --radius-nested: var(--nested);
+
+  /* Outer shadows. Under glass a material puts its rim (inset) before them, so the ring is drawn
+     inside the box and the shadow outside it. */
+  --shadow-*: initial;
+  --shadow-pop: var(--depth-pop);
+  --shadow-window: var(--depth-window);
+  --shadow-float: var(--glass-float);
+  --shadow-tip: var(--glass-tip);
+
+  --ease-standard: var(--ease);
+  --default-transition-duration: var(--motion-hover);
+  --default-transition-timing-function: var(--ease);
+  /* The colours `transition-colors` moves take in the veils (`--veil`, below), colours as well. */
+  --transition-property-colors:
+    color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+    --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, --veil, --veil-under;
+  --animate-spin: spin 1.1s linear infinite;
+
+  /* Overlays come in over `--motion-enter` (a dialog over `--motion-dialog`), most of the way there in
+     their first frames, and go over `--motion-exit`, fading from their first frame: tw-animate-css's
+     classes (`fade-in-0`, `zoom-in-[…]`, `slide-in-from-…`) with our times, curves and keyframes. */
+  --animate-in: overlay-in var(--tw-animation-duration, var(--motion-enter)) var(--tw-ease, var(--ease-enter))
+    var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
+    var(--tw-animation-fill-mode, none);
+  --animate-out: overlay-out var(--tw-animation-duration, var(--motion-exit)) var(--tw-ease, var(--ease-exit))
+    var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
+    var(--tw-animation-fill-mode, none);
+}
+
+/* tw-animate-css's own keyframes less their `filter`: a blur of nothing animated on a panel that
+   frosts what is under it is work for every frame of it. These move its opacity and its transform
+   alone. */
+@keyframes overlay-in {
+  from {
+    opacity: var(--tw-enter-opacity, 1);
+    transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0)
+      scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), var(--tw-enter-scale, 1));
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: var(--tw-exit-opacity, 1);
+    transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0)
+      scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), var(--tw-exit-scale, 1));
+  }
+}
+
+/* A menu or a popover coming and going (`menuPanel`), alike on every system: it fades in over
+   `--motion-enter` as it grows from 96 % out of its corner that faces what opened it (the origin its
+   content sets, `origin-(--bits-…-transform-origin)`), decelerating, and fades over `--motion-exit`
+   as it shrinks to 98 % toward that corner. Nothing overshoots, nothing waits: it is open and closed
+   at once, only its picture follows; what it hangs from places it. The way in holds nothing once it
+   ends: an open one stands with no transform, so its words keep ClearType. */
+@utility pop-motion {
+  &[data-state='open'] {
+    animation: pop-in var(--motion-enter) var(--ease);
+  }
+  &[data-state='closed'] {
+    animation: pop-out var(--motion-exit) var(--ease-exit) forwards;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+/* What showed gives way to a wait's spinner (`Steady`, `Handover`, hold.svelte.ts): it stays seen,
+   as it was, while the spinner fades in over it (`--motion-wait`, LoadingState), then it is unseen,
+   still laid out; it is seen again at once. No frame shows neither. A spinner inside it is `visible`. */
+@utility give-way {
+  visibility: hidden;
+  transition: visibility 0s linear var(--motion-wait);
+}
+
+/* A control under the pointer, or pressed, unless it is off or cannot be used for now. What opens a
+   menu or a popover is never drawn pressed: it opens at the press, and the page under what opened
+   takes no pointer, so a pressed look would come for a frame or two and go before the open one. */
+@custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
+@custom-variant down (&:active:not(:disabled, [aria-disabled='true'], [aria-haspopup]));
+/* The keys moved the focus last, not the pointer or a script (lib/keys/modality.ts). */
+@custom-variant keys (:root[data-keys] &);
+/* The glass is drawn (lib/glass.ts): always, but under forced colours. A primitive's size under it,
+   where its border goes and its padding takes the pixel. */
+@custom-variant glass (:root[data-glass] &);
+
+/* Concentric corners. A rounded box that holds things within reach of its corners says how round it
+   is (`corner-lg`, `corner-float`, ...: `--corner`; every sheet does, `surface-sheet`); what places
+   them says how far in they stand (`nested-1.5` for 6 px, `nested-[3px]`: `--nested`, the box's
+   radius less that inset, never under the scale's least); they take it (`rounded-nested`). So the
+   radius follows the box's and the inset when either changes. An element may place itself
+   (`nested-2.5 rounded-nested`). A box that is itself nested tells its own radius on
+   (`corner-nested`) to an element inside it that places what it holds, never to itself: the two
+   would each ask the other. Registered, so each computes where it is set, and a lone
+   `rounded-nested` falls back to the least radius rather than to a square. */
+@property --corner {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --nested {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 3px;
+}
+@utility corner-* {
+  --corner: --value(--radius-*);
+}
+@utility nested-* {
+  --nested: max(var(--radius-2xs), calc(var(--corner) - var(--spacing) * --value(number)));
+  --nested: max(var(--radius-2xs), calc(var(--corner) - --value(--spacing-*, [length])));
+}
+
+/* A container that paints a surface: `--selected` depends on the ground it stands on. */
+/* The window's frame (the title row, the side bar): a row chosen on it is a piece of the sheet. */
+@utility surface-frame {
+  --surface: var(--frame);
+  background-color: var(--surface);
+  --selected: var(--selected-frame);
+}
+/* The main window's frame round its islands (AppShell). Under glass it is the app's drawing over
+   its tone (lib/frame.ts: a grain under soft light, the light of the project in view, the warm
+   counter-light), the same in an active window and an inactive one; a row chosen on it is the chosen
+   plate, one under the pointer a faint veil of the light (Dusk) or the ink (Fog), never the chosen
+   tone. */
+@utility surface-window {
+  --surface: var(--frame);
+  background-color: var(--surface);
+  --selected: var(--selected-frame);
+  :root[data-glass] & {
+    background-image: var(--frame-drawing);
+    background-blend-mode: soft-light, normal, normal, normal;
+    --selected-frame: var(--selected-frame-glass);
+    --hover-frame: var(--hover-frame-glass);
+  }
+}
+/* A tab or a side bar's row under the pointer on the frame where no glass is drawn (forced colours):
+   a step of the way to the tone choosing gives it, never away from it, so the chosen one stays the
+   stronger. Under glass `surface-window` sets the frame's faint veil in its place. */
+:root,
+[data-theme] {
+  --hover-frame: color-mix(in srgb, var(--frame), var(--selected-frame) 45%);
+}
+/* The one rounded sheet all work stands on, set into the frame: parted from it by tone, in Fog by a
+   hairline ring and a soft shadow too. Under forced colours frame and sheet are both the system's
+   ground, so the sheet draws its outline. */
+@utility surface-sheet {
+  --surface: var(--ground);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+  border-radius: var(--radius-lg);
+  --corner: var(--radius-lg);
+  box-shadow: var(--depth-sheet);
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+  }
+}
+@utility surface-ground {
+  --surface: var(--ground);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+}
+@utility surface-side {
+  --surface: var(--side);
+  background-color: var(--surface);
+  --selected: var(--selected-side);
+}
+@utility surface-card {
+  --surface: var(--card);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+}
+/* The unfolded part of a row; what is chosen in it stands a step further off. */
+@utility surface-detail {
+  --surface: var(--detail);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+}
+/* The ground of the surface it stands on: what stays in place while the rest scrolls under it. */
+@utility surface-own {
+  background-color: var(--surface);
+}
+/* Documents, PDF pages, SVG previews: white paper in both themes. */
+@utility surface-paper {
+  background-color: var(--paper);
+  color: var(--paper-ink);
+  --fg: var(--paper-ink);
+}
+
+/* A mark drawn as a filled dot. Amber and green are under 3:1 on Fog's surfaces, so there they
+   have an inner edge that is not; in Dusk the edge is transparent. */
+@utility dot-attention {
+  background-color: var(--attention-fill);
+  box-shadow: inset 0 0 0 1px var(--edge-attention);
+}
+@utility dot-ok {
+  background-color: var(--ok-fill);
+  box-shadow: inset 0 0 0 1px var(--edge-ok);
+}
+@utility dot-error {
+  background-color: var(--error-fill);
+}
+
+/* An AI account, a browser profile, a project, a host's account without a picture: a light pastel of
+   its colour, its emoji, sign or letters on it, the sign and letters in a deep shade of the colour.
+   `identityMark` (lib/identity.ts) gives the stops by theme (Dusk's a step deeper), the shade, which
+   reads at 4.5:1 on all of them, and the edge that parts the tile from Fog's light grounds, as
+   #rrggbb, which the mark sets as its `--tile-*`. The sign's line is the mark's size's
+   (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's; a sign
+   whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
+   Under forced colours: an outline. */
+@utility identity-tile {
+  /* Where the mark's style gives none: neutral, the sign's line of the smallest mark, unmoved. */
+  --glyph-line: 1.25px;
+  --glyph-nudge: none;
+  --tile-from-light: var(--selected);
+  --tile-to-light: var(--selected);
+  --tile-from-dark: var(--selected);
+  --tile-to-dark: var(--selected);
+  --tile-ink: var(--fg);
+  --tile-edge: var(--edge);
+  --tile-from: light-dark(var(--tile-from-light), var(--tile-from-dark));
+  --tile-to: light-dark(var(--tile-to-light), var(--tile-to-dark));
+  background-color: var(--tile-to);
+  background-image: linear-gradient(135deg, var(--tile-from), var(--tile-to));
+  box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, var(--tile-edge) 16%, transparent), transparent);
+  color: var(--tile-ink);
+  & > svg {
+    stroke-width: var(--glyph-line);
+    translate: var(--glyph-nudge);
+  }
+  & > img {
+    display: block;
+    user-select: none;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+    color: CanvasText;
+  }
+}
+
+/* The pencil over a mark that is the button of its icon editor (`MarkEdit`): white on the scrim, in
+   the mark's own corners. */
+@utility mark-cover {
+  border-radius: inherit;
+  background-color: var(--scrim);
+  color: var(--on-identity);
+  @media (forced-colors: active) {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* A Git profile or an author: a ring of a diagonal of its colour around a tint of it, the initials
+   in a shade of it; the ring is 2 px, or what the mark's style gives (`--rim-width`: thinner in small
+   rings). `identityMark` gives a profile's ring's ends, and each theme's tint and shade;
+   `identityPicture` an author's ends. A picture inside covers the tint. */
+@utility identity-ring {
+  /* Where the mark's style gives none: neutral, a 2 px ring. */
+  --rim-width: 2px;
+  --rim-from: var(--line-strong);
+  --rim-to: var(--line-strong);
+  --rim-dark: var(--card);
+  --rim-light: var(--card);
+  --rim-ink-dark: var(--fg);
+  --rim-ink-light: var(--fg);
+  --rim-inside: light-dark(var(--rim-light), var(--rim-dark));
+  border: var(--rim-width) solid transparent;
+  background:
+    linear-gradient(var(--rim-inside), var(--rim-inside)) padding-box,
+    linear-gradient(135deg, var(--rim-from), var(--rim-to)) border-box;
+  color: light-dark(var(--rim-ink-light), var(--rim-ink-dark));
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* A row or a control that is off, with all it holds: its words, icons and marks in the colour of
+   what is off, whatever colour they have of their own; an identity keeps its letters. A button needs
+   no more than `disabled:text-disabled` (Pressable), its words take its colour. */
+@utility disabled-ink {
+  color: var(--fg-disabled);
+  & :not([data-identity], [data-identity] *) {
+    color: var(--fg-disabled);
+  }
+}
+
+/* The ground of a filled button that is off (`Button`, `IconButton`): a step off the card's, with no
+   edge of its own. Under forced colours its edge is the system's, as every button's. */
+@utility disabled-fill {
+  background-color: var(--fill-disabled);
+  border-color: transparent;
+}
+
+/* The tint of a control under the pointer or the press, over whatever ground it has: a colour in the
+   veils' layers (`--veil`), which what answers the pointer keeps at rest too, transparent, so the
+   tint fades in and out. */
+@utility veil-hover {
+  --veil: var(--hover);
+  background-image:
+    linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+}
+@utility veil-pressed {
+  --veil: var(--pressed);
+  background-image:
+    linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+}
+/* The press of the main button, over its fill: a veil of its own, dark where the fill is light. */
+@utility veil-pressed-primary {
+  --veil: var(--primary-pressed);
+  background-image:
+    linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+}
+
+/* What one is on in a list (the page, the chat, the branch, the file, the tab of a terminal): its
+   surface's chosen tone; under glass the chosen segment's plate, lighter than what it stands on,
+   ringed, lit along its top and raised a little; the ring of the keys takes the rim's own pixel, one
+   line round it. One that is off has no plate: the strong line round it, its words those of what is
+   off. */
+@utility row-chosen {
+  background-color: var(--selected);
+  /* Its shadows of one shape with a pressed row's (`row-press`), so the press fades into it. */
+  :root[data-glass] & {
+    background-color: var(--chosen-fill, var(--selected));
+    box-shadow: var(--chosen-edge);
+  }
+  :root[data-glass][data-keys] &:is(:focus-visible, [data-cursor], .focus-cursor) {
+    outline-offset: -1px;
+  }
+  :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--fg-disabled);
+  }
+  /* Several chosen one under another (`data-join`: the row above it is chosen too, `top`, the one
+     under it, `bottom`) are one plate: square where they meet; under glass the edge is drawn a pixel
+     past each side it shares and cut off there, so no line, light or shadow stands between them. */
+  &[data-join~='top'] {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  &[data-join~='bottom'] {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  :root[data-glass] &[data-join] {
+    position: relative;
+    box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--chosen-edge);
+      pointer-events: none;
+    }
+  }
+  :root[data-glass] &[data-join='top'] {
+    clip-path: inset(0 -8px -8px);
+    &::after {
+      top: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='bottom'] {
+    clip-path: inset(-8px -8px 0);
+    &::after {
+      bottom: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='top bottom'] {
+    clip-path: inset(0 -8px);
+    &::after {
+      inset: -1px 0;
+    }
+  }
+}
+/* The same for a row that runs from side to side of its list (a band): its light and the rim along
+   its top and foot, no line down its sides; off, the strong line there alone. */
+@utility band-chosen {
+  background-color: var(--selected);
+  :root[data-glass] & {
+    background-color: var(--chosen-fill, var(--selected));
+    box-shadow: var(--band-edge);
+  }
+  :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+    background-color: transparent;
+    box-shadow:
+      inset 0 1px 0 var(--line-strong),
+      inset 0 -1px 0 var(--line-strong);
+    color: var(--fg-disabled);
+  }
+}
+/* A row of an island under the pointer (a file, a branch, a commit's file, a server): the surface's
+   veil; under glass the rows' own (`--hover-row`), as far from rest as a row of the frame or of a
+   menu goes, in Fog the ink's, away from the white. On frost the frost's own veil. */
+@utility row-hover {
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background-color: var(--hover);
+    :root[data-glass] & {
+      background-color: var(--hover-row);
+    }
+  }
+}
+/* A row pressed: what it is under the pointer, a step deeper (`--press-veil` over it), at once
+   and with nothing else changing: no edge, no shadow, no scale, nothing drawn past its box, so its
+   neighbours never change with it. What a press chooses is chosen as it goes down, and a row chosen
+   or latched open stays as it is: the press never draws over the chosen plate. Not one that is off,
+   nor while a button in it (or what is pressed without a role, a tab's close mark) is the one
+   pressed, nor while it is dragged, nor one that opens a list (`down`). */
+@utility row-press {
+  /* Its veils' layers at rest too, clear, so a veil fades in and out. */
+  :root[data-glass] & {
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+  }
+  :root[data-glass]
+    &:active:not(
+      :disabled,
+      [aria-disabled='true'],
+      [data-why],
+      [data-dragging],
+      [aria-haspopup],
+      .row-chosen,
+      .band-chosen,
+      .row-latched[aria-expanded='true'],
+      :has(:is(button, [role='button'], [data-press]):not([data-row-open]):active)
+    ) {
+    --veil: var(--press-veil);
+  }
+}
+/* A row whose list is open (the project switcher): the chosen plate, as a ghost latched on. */
+@utility row-latched {
+  :root[data-glass] &[aria-expanded='true'] {
+    background-color: var(--chosen-fill, var(--selected));
+    box-shadow: var(--chosen-edge);
+  }
+}
+
+/* A group of rows in an island (a section: Git's refs, a commit's facts and files, a panel's labelled
+   lists) on the island's own ground, no box of its own: 6 px in from the island's sides, its rows 2 px
+   in from it, so they reach 8 px from the island's edges and keep 8 of their own (`--row-x`), their
+   words on the panel's 16 px line. A section after another is parted from it by a line on the words'
+   line, 16 px in from each side (`data-group-section` below). It carries `data-group-section`. */
+@utility group-section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-rows);
+}
+
+/* A link: words that open something (a page, a setting, more of what is shown), in the link's
+   colour (the text's own: the accent has no hue) and the weight of the words around them. The line
+   under them is what tells them from the words around: a softer one at rest, in their own colour
+   under the pointer and where the keys moved the focus to them (beside the ring). One that cannot be
+   used has the disabled words and no line. Under forced colours it is in the system's colour of
+   links, not of buttons, its line too: a system colour is kept as it is, so the system still colours
+   what is inside (a code span's ground would stay the theme's if it did not, under the system's
+   words). */
+@utility link {
+  color: var(--link);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    text-decoration-color: currentColor;
+  }
+  :root[data-keys] &:focus-visible {
+    text-decoration-color: currentColor;
+  }
+  &:disabled,
+  &[aria-disabled='true'] {
+    text-decoration-line: none;
+  }
+  @media (forced-colors: active) {
+    color: LinkText;
+    text-decoration-color: LinkText;
+  }
+}
+
+/* Focus inside a clipped container: card rows, menu rows, tabs, the tree. */
+@utility focus-inset {
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* A row that stands for the focus of the list that has it (its `aria-activedescendant`, a tree's
+   cursor): the ring a focused row has, while the keys move it. */
+@utility focus-cursor {
+  :root[data-keys] & {
+    outline: 1px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A scroll region, or a box that takes the focus only so that its keys work: never a ring. */
+@utility focus-region {
+  &:focus-visible {
+    outline: none;
+  }
+  /* A transcript has no cursor row. Mark one edge while the keyboard is on it. */
+  :root[data-keys] &[role='log']:focus-visible {
+    box-shadow: inset 2px 0 0 var(--focus);
+  }
+  @media (forced-colors: active) {
+    /* Reserve the border's width even when the transcript does not have focus. */
+    &[role='log'] {
+      padding-inline-start: calc(var(--spacing) * 0.5);
+    }
+    :root[data-keys] &[role='log']:focus-visible {
+      padding-inline-start: 0;
+      border-inline-start: 2px solid Highlight;
+    }
+  }
+}
+
+/* With `relative`: a control smaller than 24 px is pressed within 24. The area is behind what the
+   control holds, which stays under the pointer. */
+@utility hit-area {
+  isolation: isolate;
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: max(100%, calc(var(--spacing) * 6));
+    height: max(100%, calc(var(--spacing) * 6));
+    translate: -50% -50%;
+  }
+}
+
+/* What a row shows only under the pointer or the keys (its figures and chevron, an account's letter,
+   its actions, a thought's time and Copy) stands over the line's end, out of the line, so nothing in
+   the line moves or is cut again as it comes. At rest it is clipped away whole
+   (`[clip-path:inset(50%)]`), never only made clear: a clear part over a spinner is drawn in a layer
+   of its own, and the rows after it with it, their words losing their sharpness. Clipped, it is
+   still read out and the keys still reach it; its row's hover and focus variants show it
+   (`[clip-path:none]`). What it stands over gives way: a mark or a figure under it goes unseen, and
+   words fade out before it, over 16 px and 4 px clear of it, with `fade-under` behind the same
+   variants on the element whose end it covers: `--over` is how far from that end it reaches (0 by
+   default: it stands right after the element), `--over-h` how high it is from the element's foot
+   (all of it unless said). A mask draws its text without the screen's subpixel smoothing, so the
+   fade also waits for words that reach it (`not-data-over-clear:`, set by fadeUnder.ts). */
+@utility fade-under {
+  mask-image:
+    linear-gradient(black, black),
+    linear-gradient(to left, transparent calc(var(--over, 0px) + 4px), black calc(var(--over, 0px) + 20px));
+  mask-size:
+    100% calc(100% - var(--over-h, 100%)),
+    100% var(--over-h, 100%);
+  mask-position:
+    left top,
+    left bottom;
+  mask-repeat: no-repeat;
+}
+
+/* Words that open a box of words with nothing over them (a popover's title, the label over its first
+   group): their line starts at their capitals, not at the room the line keeps over them, so the
+   capitals stand as far from the box's top as its padding puts its words from its side. Where the
+   engine cannot trim a line they stand where they did, a few px lower. */
+@utility caps-top {
+  text-box: trim-start cap alphabetic;
+}
+
+/* A path, command or hash inside text. */
+@utility mono {
+  font-family: var(--code-font);
+  font-size: var(--fs-mono);
+}
+
+/* A row over the rows after it while what it shows reaches past its foot (a Git row's names, a name
+   box's reason): under all that stands still over the rows. */
+@utility z-over {
+  z-index: 1;
+}
+@utility z-sticky {
+  z-index: 10;
+}
+@utility z-bar {
+  z-index: 20;
+}
+@utility z-resize {
+  z-index: 25;
+}
+@utility z-float {
+  z-index: 30;
+}
+@utility z-window {
+  z-index: 40;
+}
+@utility z-dialog {
+  z-index: 50;
+}
+@utility z-pop {
+  z-index: 60;
+}
+@utility z-notice {
+  z-index: 70;
+}
+@utility z-tip {
+  z-index: 80;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+  }
+
+  /* What shows at the window's edges, around the sheet, is the frame. */
+  body {
+    background: var(--frame);
+    color: var(--fg);
+    font: var(--weight-normal) var(--fs-base) / var(--lh-normal) var(--ui-font);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    /* The chrome is not selectable; content opts in with .select-text. */
+    user-select: none;
+  }
+
+  /* What a click does something on shows the arrow, as the controls of Windows and macOS do: a
+     button, a row of a menu, a list, a tree or a tab strip, a check box, a radio and a switch and the
+     label that holds one, and an element that is pressed without a role of its own (`data-press`);
+     its words never show the caret. The hand is a link's alone (below). A text field keeps the
+     caret; what is disabled the arrow. A resize handle, a drag area or a stage says its own with a
+     `cursor-*` utility, which wins over this layer. */
+  :where(
+    button,
+    summary,
+    select,
+    input:is(
+      [type='checkbox'],
+      [type='radio'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='color']
+    ),
+    label:has(
+      input:is([type='checkbox'], [type='radio']),
+      [role='checkbox'],
+      [role='radio'],
+      [role='switch']
+    ),
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='treeitem'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [data-press]
+  ) {
+    cursor: default;
+  }
+
+  /* A link shows the hand, wherever it stands: `a[href]`, `[role='link']`, words drawn as one (the
+     `link` utility: the inline Markdown link, a URL a tool printed, a link-styled button) and a path
+     that opens its file (`data-path-link`, `.md-path`, `.path-link`). */
+  :where(a[href], [role='link'], .link, [data-path-link], .md-path, .path-link) {
+    cursor: pointer;
+  }
+
+  :where(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='range'],
+      [type='color']
+    ),
+    textarea,
+    [contenteditable='true']
+  ) {
+    cursor: text;
+  }
+
+  :is(:disabled, [aria-disabled='true']) {
+    cursor: default;
+  }
+
+  /* What answers the pointer (a control, a link, and a row lit under it) changes its colours, veils
+     and shadows over `--motion-hover`, pressed at once (`--motion-press`, below). A utility that says
+     what moves (`transition-colors`) keeps that list, in these times; the glass materials say their
+     own (below). Its veils' layers stand at rest too,
+     transparent, so a veil (`veil-*`) fades in and out with its colour; a ground of its own drawn with
+     an image takes their place. */
+  :where(
+    button,
+    summary,
+    a[href],
+    [role='button'],
+    [role='link'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='treeitem'],
+    [role='row'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [data-press],
+    .row-hover,
+    .row-press
+  ) {
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    transition-property:
+      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under;
+    transition-duration: var(--motion-hover);
+    transition-timing-function: var(--ease);
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'] {
+    user-select: text;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono,
+  .mono {
+    font-variant-ligatures: none;
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  /* A quiet ring in the element's own corners, only where the keys moved the focus: a click, or a
+     script that moves it (a dialog's first button, a menu's row), shows none. */
+  :root[data-keys] :focus-visible {
+    outline: 1px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  /* A list that names its focused row (`aria-activedescendant`) and marks that row itself
+     (`data-row-ring`: the row's `focus-cursor`, a pick list's lit row) has no ring of its own. While
+     it names none (the row is scrolled away, or there is none yet) it has one, as has a list whose
+     rows mark nothing but the selection. */
+  :root[data-keys] [data-row-ring][aria-activedescendant]:focus-visible {
+    outline: none;
+  }
+
+  :focus-visible {
+    /* Room for the ring when the focus scrolls a control into view. */
+    scroll-margin: calc(var(--spacing) * 1);
+  }
+
+  /* A pane's head (`Bar`) always ends on a 1 px line at its foot, from edge to edge: what scrolls
+     under it, or stands in columns under it, ends on that line. Not under the Settings window's close
+     band, which is no head of its own (a page's head stands in it). A bar outside a pane has it with
+     `line`. The line stands over the pane's content; under forced colours, where shadows go, it is a
+     border. */
+  [data-pane-head][data-line],
+  [data-pane] [data-pane-head]:not(.pointer-events-none) {
+    box-shadow: 0 1px 0 var(--line);
+    @media (forced-colors: active) {
+      border-bottom: 1px solid var(--line);
+    }
+    &:not([data-over]) {
+      position: relative;
+      z-index: 1;
+    }
+  }
+  /* A pane under its pane's head whose own head goes on from it (`data-head-on`: the Files panel's
+     field, the Context Log's filter): the two heads are one, the line the inner one's. */
+  [data-pane]:has([data-pane][data-head-on] [data-pane-head]) > [data-pane-head] {
+    box-shadow: none;
+    @media (forced-colors: active) {
+      border-bottom-width: 0;
+    }
+  }
+
+  /* A head that stands over its pane's scroller (И2, `Bar` `over`): the scroller runs to the pane's
+     top under it and keeps the head's height free there (`--head-room`), the pane's own head's, not
+     a pane's inside it (the Files panel's field, which measures its own). At rest it is the pane's
+     own ground, opaque, so its words keep the sharpest text; while something scrolled under it, it is
+     frost the content is seen through, its line at its foot. */
+  [data-pane]:has([data-pane-head][data-over]):not(:has([data-pane] [data-pane-head][data-over])) {
+    --head-room: var(--space-bar);
+  }
+  [data-pane-head][data-over] {
+    background-color: var(--surface);
+    transition: background-color 120ms var(--ease);
+  }
+  /* In the panel that floats its own frost is the ground: a head over its view is clear at rest.
+     Where the panel is opaque (over the live browser page, under forced colours) it is that ground. */
+  :root[data-glass]:not([data-pane-live]) [data-panel-floating] [data-pane-head][data-over] {
+    background-color: transparent;
+  }
+
+  ::selection {
+    background: var(--selection);
+    color: var(--fg);
+  }
+
+  /* What Search found in a chat, for a moment (lib/chat/reveal.ts). */
+  ::highlight(search-hit) {
+    background-color: var(--editor-find);
+  }
+
+  ::placeholder {
+    color: var(--fg-faint);
+    opacity: 1;
+  }
+
+  /* Radios, checkboxes and sliders the browser draws. */
+  :root {
+    accent-color: var(--primary);
+  }
+
+  /*
+   * One line for every icon at every size: the stroke is measured on the screen, not in the icon's
+   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.5 px line. Account, profile and
+   * project signs are marks with steps of their own (`glyphWeight`, components/ui/glyphs.ts).
+   */
+  .lucide-icon,
+  .ui-icon {
+    stroke-width: 1.5px;
+  }
+  .lucide-icon *,
+  .ui-icon * {
+    vector-effect: non-scaling-stroke;
+  }
+  /* The window's caption glyphs and the toggles beside them: the line Windows draws its own in, 1 px
+     at 100 % (icons/CaptionIcon.svelte). */
+  .ui-icon.ui-caption {
+    stroke-width: 1px;
+  }
+  /* The glyph on a plate of a page that cannot show its file, 40 px: a heavier line, near 2 px, so a
+     thin one does not get lost on its plate (viewers/CannotShow.svelte). */
+  .ui-icon.ui-plate {
+    stroke-width: 1.75px;
+  }
+}
+
+/* No cards inside the panels and Git's commit column: the rows of a section (`group-section`), and of
+   a panel that has no sections (the Session and Log pages of Context, each one list that is the page),
+   stand on the island's own tone (what paints `--surface` in it, a scroller, paints that). Its rows
+   have no line between them and keep 8 px of their own (`--row-x`): the section stands 6 px in from the
+   island's sides and its rows 2 px in from it, or the rows reach 8 px from the island's edges, so
+   their first glyph stands on the panel's line, 16 px in, as the Files tree's does; a button at a
+   row's end stands in the row's corner (FileRow). Lit or chosen, a row is a
+   plate 6 round there, not a band that would end in the air; several chosen one under another are
+   one plate, its edge drawn a pixel past each side they share and cut off there. A card that is a
+   field (it holds a bare text area) keeps its edge. */
+:is(
+  :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])),
+  [data-group-section] [data-card]
+) {
+  --row-x: calc(var(--spacing) * 2);
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  & :is(.row-hover, .band-chosen) {
+    border-radius: var(--radius-sm);
+  }
+  & .band-chosen:has(+ .band-chosen) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  & .band-chosen + .band-chosen {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  /* An open row and its unfolded part (DetailRow) are one: square where they meet, round below. */
+  & .band-chosen:has(+ [data-attached].surface-detail) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  & .band-chosen + [data-attached].surface-detail {
+    border-bottom-left-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
+  }
+  :root[data-glass] & .band-chosen:not(:is(:disabled, [aria-disabled='true'], [data-why])) {
+    box-shadow: var(--chosen-edge);
+  }
+  :root[data-glass]
+    &
+    .band-chosen:is(:has(+ .band-chosen), .band-chosen + *):not(
+      :is(:disabled, [aria-disabled='true'], [data-why])
+    ) {
+    position: relative;
+    box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--chosen-edge);
+      pointer-events: none;
+    }
+  }
+  :root[data-glass] & .band-chosen + .band-chosen:not(:has(+ .band-chosen)) {
+    clip-path: inset(0 -8px -8px);
+    &::after {
+      top: -1px;
+    }
+  }
+  :root[data-glass] & .band-chosen:not(.band-chosen + *):has(+ .band-chosen) {
+    clip-path: inset(-8px -8px 0);
+    &::after {
+      bottom: -1px;
+    }
+  }
+  :root[data-glass] & .band-chosen + .band-chosen:has(+ .band-chosen) {
+    clip-path: inset(0 -8px);
+    &::after {
+      inset: -1px 0;
+    }
+  }
+}
+/* No line between its rows. Flat selectors, not `& > * + *` in the block above: nested there they
+   become one `:is()` that holds a descendant, and Blink then lays out each row the graph adds as it
+   scrolls several times slower. */
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) > * + *,
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) [role='grid'] > * + *,
+[data-group-section] [data-card] > * + *,
+[data-group-section] [data-card] [role='grid'] > * + * {
+  border-top-width: 0;
+}
+/* Rows that scroll in their card (`CardList` `fill`), whose card stands 8 px in from the island's
+   sides in either case above, scroll from the island's edge to its edge: their bar stands at the
+   edge, as every bar does, and the rows keep their 8 px inside. */
+:is(
+    :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])),
+    [data-group-section] [data-card]
+  )
+  > [data-fill] {
+  margin-inline: calc(var(--space-inset) * -1);
+  padding-inline: var(--space-inset);
+}
+/* In a panel without sections the rows reach 8 px from the island's edges: the card reaches past the
+   panel's 16 px line by 8. */
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])):not([data-group-section] *) {
+  --surface: inherit;
+  margin-inline: calc(var(--space-inset) * -1);
+}
+/* A section after another one (loose words may stand between them) is parted from it by a line of the
+   list's, not of the island's frame: it starts where the words start, 16 px in, and ends 16 px before
+   the other side (the section stands 6 px in from each, so 10 more), as even under the last rows over
+   it as over the head under it: the body's 8 px between the two and 5 more, 6 over the line and 6
+   under it. In a wrapper of no box of its own (`contents`, a context menu's trigger) the first section
+   counts as one of the body's. The line is a border, so forced colours draw it. Flat selectors whose
+   subject is the section, so no other element is matched against them. */
+[data-group-section] ~ [data-group-section],
+[data-group-section] ~ .contents > [data-group-section]:first-child {
+  margin-top: calc(var(--spacing) * 1.25);
+}
+[data-group-section] ~ [data-group-section]::before,
+[data-group-section] ~ .contents > [data-group-section]:first-child::before {
+  content: '';
+  position: absolute;
+  inset-inline: calc(var(--spacing) * 2.5);
+  top: calc(var(--spacing) * -1.75);
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+
+/* A scroller in a section fades out where it has more to show (`scrollFade`): its top under the
+   section's head while rows scrolled away above, its foot while more are below, short of the line
+   under it. At an end there is no fade: the last row stands 2 px above the section's foot, which says
+   it is the end. The keys never park a row under a fade. Its scroll bar is drawn on the overlay,
+   which the mask does not touch. A short one (a row or two in sight: Changes' lists in the narrowest
+   window) fades a quarter of its height at most, so the one row it shows does not look off. */
+[data-fade] {
+  scroll-padding-block: min(calc(var(--spacing) * 5), 25%) min(calc(var(--spacing) * 7), 25%);
+  &:is([data-more-above], [data-more-below]) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-top, 0px),
+      black calc(100% - var(--fade-bottom, 0px)),
+      transparent
+    );
+  }
+  &[data-more-above] {
+    --fade-top: min(20px, 25%);
+  }
+  &[data-more-below] {
+    --fade-bottom: min(28px, 25%);
+  }
+}
+
+/* Without glass (under forced colours) a scroller in an island (the transcript, the graph, the code,
+   a panel's list) paints the island's tone itself. Windows' sharpest text (ClearType) is drawn only
+   over a ground known to be opaque in the same layer, and a scroller is a layer of its own: without
+   a ground of its own its words are grey-smoothed. Under glass it is clear over the pane's frost
+   (below). Not in the panel that floats (the acrylic) nor in a menu, and not one that floats over
+   the content (the graph's strip of its sideways scroll bar, the chat's dock: its queue scrolls on
+   the frost of its plate), nor one over a drawing of the island's own that shows through it
+   (`data-ground-clear`: New chat's field of signs). */
+[data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
+    .z-sticky,
+    [data-ground-clear],
+    [data-overlay],
+    [data-overlay] *,
+    [data-dock-plate] *
+  ) {
+  background-color: var(--surface);
+}
+/* A ruled table (ColumnHeads `ruled`) carries its rules on down its rows: the list's ground draws
+   them (`ruledGround`, columns.svelte.ts), in place while the rows scroll. */
+[data-ruled-rows] {
+  background-image: var(--rules, none);
+}
+
+/* Glass (lib/glass.ts), drawn always but under forced colours, where the system's colours rule and
+   every element keeps the border it has. Under it every glass edge is one technique: two inset
+   shadows on the element's own box: a 1 px ring and its light along its top, which thins out along
+   the top corners (in Dusk on the ring's top row, in Fog on the row under it, which keeps the ring
+   seen on paper: `--rim-plate`, `--glass-edge`, `--glass-card`, `--ink-rim`; an island's
+   `--rim-island` lights its top row in both), and the outer shadows after them. Nothing glass has a border then: an inset shadow is drawn inside the border,
+   so even a clear one would push the ring a pixel in, with a band of the ground outside it. A
+   primitive drops its border there and its padding takes the pixel (the `glass` variant), so nothing
+   moves. A container whose content reaches its edge (an island, a card of rows, the floating panel)
+   carries the ring on an `::after` laid over its content; a control, a plate and what floats carry
+   it on themselves. Nothing has an outer ring (`ring-*`, `0 0 0 1px`): it would lie outside the box,
+   on the ground, and part from the fill at a fractional scale.
+   The islands are panes of matte frost drawn ahead, opaque to the engine (no backdrop filter), their
+   scrollers clear over them (below), each with a soft shadow on the frame; the tab on screen is the
+   chosen plate (`Tab.svelte`). A state's words on the frame are a step stronger (`data-on-frame`:
+   the side bar, the title row, the Settings window's menu): its drawing glows lighter or darker than
+   its tone. The tones of the text are its own there, as everywhere: what the frame says that must
+   read on its glow is in the secondary tone, never the faintest. */
+:root[data-glass] [data-on-frame] {
+  --chosen-fill: var(--chosen-frame);
+  /* The chosen plate on the frame is told by its tone: the rim rings it, in Fog too. */
+  --chosen-ring: var(--rim);
+  --chosen-edge:
+    var(--lit-over), inset 0 0 0 1px var(--chosen-ring), var(--lit-under), 0 1px 3px var(--rim-drop);
+  --ok-text: var(--ok-text-frame);
+  --error-text: var(--error-text-frame);
+  --info-text: var(--info-text-frame);
+}
+:root[data-glass] [data-island]:not([data-panel-floating]) {
+  box-shadow: var(--drop-island);
+}
+/* Where an element that paints the frame's drawing stands on the window: px from the window's top left
+   corner to its border box (lib/frost.ts, which writes them), so it paints each layer where the frame
+   has it. Each element its own: they are not inherited. */
+@property --frost-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --frost-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* An island is a pane of matte frost the frame's light glows through (tokens.css `--pane-paint`: the
+   frame's drawing under a veil of the ground, each layer where the window has it), so is what in it
+   paints the island's own tone and stands still on the window, or it would stand out as a band of a
+   flat tone: a pane's head over its scroller at rest, what stays in place while the rest scrolls
+   under it (`surface-own`: a foot stuck over a list's rows), a view of the ground's tone, a table's
+   ruled head, the code editor and its panels. Not what floats over the content (the dock's plates,
+   the floating plates, a tip), a field on its plate, nor a window's close band, which is clear at
+   rest; a gutter is drawn below. What scrolls is clear (below). Not a picture fixed to the window:
+   one that Chromium cannot composite (more than one layer, round corners, a shadow, any at all under
+   150 %) makes every scroll of the window one the main thread repaints and the compositor waits
+   for, so each element stands the layers at its own place (`--frost-x`, `--frost-y`). */
+:root[data-glass] [data-island]:not([data-panel-floating]),
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(
+    [data-pane-head][data-over],
+    .surface-own,
+    .surface-ground,
+    [data-column-heads][data-ruled],
+    .cm-editor,
+    .cm-panels
+  ):not(
+    .glass-field,
+    .frost,
+    .frost-plate,
+    .z-tip,
+    [data-panel-floating] *,
+    [data-dock-plate] *,
+    .frost-plate *,
+    [data-pane-head].pointer-events-none,
+    [data-gutter]
+  ) {
+  background-color: var(--frame);
+  background-image: var(--pane-paint);
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
+  background-blend-mode: var(--pane-blend);
+}
+/* What scrolls in a pane is clear: the pane's frost (or the well's or the card's it scrolls in) is
+   behind it and stays where it is. The frost stands where the window has it: painted by a scroller,
+   or by what moves in one, it would be painted again for every frame of a scroll; and a scroller with
+   a picture of its own is not composited under 150 %, where text over an opaque ground keeps its
+   colour fringes, so it is painted and rastered again for every frame instead. So every scroller here
+   is clear and composited at every scale (`will-change: scroll-position`; its words are grey-smoothed then, as on
+   any frost and as at 150 % anyway); what moves in it takes a veil over the frost (a well
+   `--well-on-pane`, a card its own), a view of the ground's tone on the pane's own ground is clear,
+   a gutter hides what passes under it only while something does (below), and what sticks to a
+   scroller's edge keeps the frost: it stands still on the window. One that is a box of a tone of its
+   own (a decision's command, a well) keeps its tone. Not in the panel that floats (the acrylic), an
+   overlay or a plate of the dock, nor one over a drawing of the island's own that shows through it
+   (`data-ground-clear`: New chat's field of signs). */
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
+    .z-sticky,
+    [data-ground-clear],
+    [data-overlay],
+    [data-overlay] *,
+    [data-dock-plate] *
+  ) {
+  will-change: scroll-position;
+  &:not(.surface-ground, .surface-side, .surface-card) {
+    background-color: transparent;
+  }
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll)
+  .surface-ground:not(
+    :is(.surface-card, .surface-side, .glass-decision, [data-card]) .surface-ground,
+    .overflow-auto,
+    .overflow-y-auto,
+    .overflow-x-auto,
+    .overflow-y-scroll,
+    [data-gutter],
+    [data-overlay] *,
+    [data-dock-plate] *
+  ) {
+  background-color: transparent;
+  background-image: none;
+}
+/* A gutter that stays at the start of what scrolls sideways (the editor's numbers, a viewer's, a
+   table's first column: `.cm-gutters`, `data-gutter`) and moves with its rows: clear while its
+   scroller is at its start, nothing passing under it; scrolled sideways (`data-scrolled-x`,
+   `sideScroll`, which places it as it moves) the frost of the pane, or of the card it is in, which
+   hides the text under it. */
+:root[data-glass] [data-island] :is(.cm-gutters, [data-gutter]) {
+  background-color: transparent;
+  background-image: none;
+}
+:root[data-glass] [data-island]:not([data-panel-floating]) [data-scrolled-x] :is(.cm-gutters, [data-gutter]) {
+  background-color: var(--frame);
+  background-image: var(--pane-paint);
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
+  background-blend-mode: var(--pane-blend);
+}
+:root[data-glass] [data-island]:not([data-panel-floating]) .surface-card [data-scrolled-x] [data-gutter] {
+  background-image: var(--card-paint);
+  background-size: var(--card-size);
+  background-repeat: var(--card-repeat);
+  background-blend-mode: var(--card-blend);
+}
+/* A well sunk into a pane (the terminal, a viewer's side list): the denser veil of the well's own
+   tone over the frame's drawing, and so what stays in place in it. One that moves with what scrolls
+   (a command's output in the chat) is that tone as a veil over the pane's frost (`--well-on-pane`).
+   Not in what floats. */
+:root[data-glass] [data-island]:not([data-panel-floating]) .surface-side:not([data-overlay] *, .frost *) {
+  background-color: var(--frame);
+  background-image: var(--well-paint);
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--well-size);
+  background-repeat: var(--well-repeat);
+  background-blend-mode: var(--well-blend);
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  .surface-side:not([data-overlay] *, .frost *)
+  .surface-own:not(.z-sticky, [data-overlay] *, [data-dock-plate] *, [data-gutter]) {
+  background-image: var(--well-paint);
+  background-size: var(--well-size);
+  background-repeat: var(--well-repeat);
+  background-blend-mode: var(--well-blend);
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll)
+  .surface-side:not([data-overlay] *, .frost *) {
+  background-color: var(--well-on-pane);
+  background-image: none;
+}
+/* A card in a pane (a tool's card in the chat, a group of settings, a field that is a card) is a veil
+   of the light with its ring, the frost seen through it and through a scroller in it; what stays in
+   place in it while the rest scrolls under it, the same veil over the pane's paint. Not the cards of
+   the panels and Git's column, which are no box (their rows stand on the island's own ground), nor
+   what floats over the content (the composer, the dock's plates, a sticky head, a tip, a plate over
+   words), nor a decision, which stays opaque. */
+:root[data-glass]
+  [data-island]
+  .surface-card:not(
+    :is([data-panel], [data-git-column], [data-group-section]) [data-card]:not(:has(textarea[data-bare])),
+    .glass-composer,
+    .glass-decision,
+    .glass-solid,
+    .frost,
+    .frost-plate,
+    [data-dock-plate] *,
+    .z-sticky,
+    .z-tip
+  ) {
+  background-color: var(--card-veil);
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  .surface-card:not(
+    :is([data-panel], [data-git-column], [data-group-section]) [data-card]:not(:has(textarea[data-bare])),
+    .glass-composer,
+    .glass-decision,
+    .glass-solid,
+    .frost,
+    .frost-plate,
+    [data-dock-plate] *
+  )
+  .surface-own:not(.z-sticky, [data-overlay] *, [data-dock-plate] *, [data-gutter]) {
+  background-image: var(--card-paint);
+  background-size: var(--card-size);
+  background-repeat: var(--card-repeat);
+  background-blend-mode: var(--card-blend);
+}
+/* The unfolded part of a row in a pane: a fainter veil. */
+:root[data-glass] [data-island] .surface-detail {
+  background-color: var(--detail-veil);
+}
+/* What one is on in a pane is a plate of the light, which the light under the frost lights in turn:
+   a state's or a change's words there a step lighter, as on the frame. Its quiet words keep their own
+   tones: a row says in the secondary tone what it says in the faintest while it is not chosen. */
+:root[data-glass] [data-island] :is(.row-chosen, .band-chosen) {
+  --ok-text: var(--ok-text-frame);
+  --error-text: var(--error-text-frame);
+  --info-text: var(--info-text-frame);
+  --change-add: var(--ok-text-frame);
+  --change-del: var(--error-text-frame);
+  --change-mod: var(--change-mod-frame);
+}
+/* The rim lies on the pane itself, lit along its top: a ring of a flat tone under it would draw a
+   dark outline round the frost. */
+:root[data-glass] [data-island]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  border-radius: inherit;
+  box-shadow: var(--rim-island);
+  pointer-events: none;
+}
+/* The side bar's own pane (SideBar, `data-side-pane`), from the islands' top edge to 8 px over the
+   window's foot and 8 px in from the frame's edges, as the islands stand: thinner frost than theirs,
+   a veil of its tone over the frame's drawing (it is navigation: the side bar's rows keep the frame's
+   states), the same sheen of the light from the top, rim and shadow. Under forced colours it is
+   outlined, as the islands are. */
+:root[data-glass] [data-side-pane] {
+  background-color: var(--side-pane);
+  background-image: linear-gradient(180deg, var(--pane-sheen), transparent 35%);
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: 100vw 100vh;
+  background-repeat: no-repeat;
+  box-shadow: var(--rim-island), var(--drop-island);
+}
+@media (forced-colors: active) {
+  [data-side-pane] {
+    outline: 1px solid CanvasText;
+  }
+}
+
+/* The panel that floats over a narrow window: an island over the chat, the floating frost, its rim
+   on the island's `::after` on its own edge (no border), its shadow cast on the chat to its left.
+   The frost is its `::before`, under its view, not the panel itself: what a frost sees ends at the
+   nearest parent with a backdrop filter, so a glass head in a panel that blurred on itself would
+   blur nothing, the view's words sharp through it. */
+:root[data-glass] [data-panel-floating] {
+  border-width: 0;
+  box-shadow: var(--drop-panel);
+}
+:root[data-glass]:not([data-pane-live]) [data-panel-floating] {
+  background-color: transparent;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: var(--frost-plate-filter);
+    pointer-events: none;
+  }
+}
+/* The commit block's foot there is clear too, as a glass head over its view is at rest: nothing
+   scrolls under it (it sticks only while the lists over it scroll in their cards, else it stands in
+   the flow), and its own ground would be a band of a second tone on the frost. */
+:root[data-glass]:not([data-pane-live]) [data-panel-floating] [data-foot] {
+  background-color: transparent;
+}
+
+/* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone on an
+   `::after` over its rows, so a lit or chosen row ends under it and the lines between rows end on
+   it. Its light only where it falls on the ring's own row (Dusk): in Fog the light lies on the row
+   under the ring, which over a lit first row would be a white band between the two, and on the
+   white card it shows nowhere else. A card that is a field (it holds a bare text area: a commit message) has
+   a field's ring, which shows its focus. Inside the panels and the commit column there is no card. */
+:root[data-glass] [data-card] {
+  position: relative;
+  isolation: isolate;
+  border-width: 0;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--line);
+    pointer-events: none;
+  }
+  &:has(textarea[data-bare])::after {
+    box-shadow: var(--glass-edge);
+  }
+  &:has(textarea[data-bare]:focus)::after {
+    box-shadow: var(--edge-focus-ring);
+  }
+}
+:root[data-glass][data-keys] [data-card]:has(textarea[data-bare]:focus)::after {
+  box-shadow: var(--focus-ring);
+}
+:root[data-glass]
+  :is([data-panel], [data-git-column], [data-group-section])
+  [data-card]:not(:has(textarea[data-bare]))::after {
+  content: none;
+}
+
+/* A card on its own (a tile to choose, a note in a column, a decision): the same ring on itself. */
+@utility glass-card {
+  :root[data-glass] & {
+    border-width: 0;
+    box-shadow: var(--glass-card);
+  }
+}
+
+/* A tile to choose (ChoiceTiles): a card whose ring firms up under the pointer; the chosen one is
+   ringed by two pixels of the text's colour. */
+@utility glass-tile {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--card);
+    box-shadow: var(--glass-card);
+    &:hover:not(:disabled, [aria-disabled='true'], [aria-checked='true']) {
+      box-shadow: var(--line-strong-rim);
+    }
+    /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`), so it changes over. */
+    &[aria-checked='true'] {
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 2px var(--fg),
+        var(--lit-under-off);
+    }
+    /* Chosen but not to be changed now: the ring as dim as its words. */
+    &[aria-checked='true']:is(:disabled, [aria-disabled='true']) {
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 2px var(--fg-disabled),
+        var(--lit-under-off);
+    }
+  }
+}
+
+/* A decision that waits for the user (DecisionFrame): an opaque card ringed by the colour of what
+   waits (a plain one by the strong line), lit along its top. In the chat's dock it has the floating
+   composer's place over the transcript and floats as the composer does, its ground still opaque so
+   its words keep the sharpest rendering. */
+@utility glass-decision {
+  :root[data-glass] & {
+    border-width: 0;
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--attention-fill),
+      var(--lit-under);
+  }
+  :root[data-glass] &[data-tone='plain'] {
+    box-shadow: var(--line-strong-rim);
+  }
+  :root[data-glass] [data-dock-float] & {
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--attention-fill),
+      var(--lit-under),
+      var(--glass-float);
+  }
+  :root[data-glass] [data-dock-float] &[data-tone='plain'] {
+    box-shadow: var(--line-strong-rim), var(--glass-float);
+  }
+}
+
+/* A picture as a card (a draft's picture in the composer): the card's ring on an `::after` over it,
+   since an inset shadow of the box would be painted under the picture. */
+@utility glass-picture {
+  :root[data-glass] & {
+    position: relative;
+    border-width: 0;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--glass-card);
+      pointer-events: none;
+    }
+  }
+}
+
+/* What stands: a plate raised out of whatever it stands on (the frame, an island, a card, frost), lit
+   along its top, with a soft shadow; under the pointer and while its menu is open it lifts. Pressed,
+   it stands as under the pointer with the press's veil (`--pressed`, below). Latched on (a toggle
+   that stays on) it is the chosen plate, as the tab on screen, on the frame the frame's; the pointer
+   lights it, and pressed the press's veil comes over that plate. One that is off is half a plate,
+   never lighter than one that acts (`--plate-off`), with its ring only: seen as a button, not taken
+   for one that acts; latched on as well, the ground of what is off in the strong line, as a box that
+   is on and off has. A running one stays as it is. At rest, under the pointer and pressed the light
+   lies on its top half too, a sheen (`--plate-sheen`, Dusk's), which a latch and being off take
+   away: a colour of its own in the last of its layers, which every state keeps, so it fades as the
+   veils do. */
+@utility glass-plate {
+  :root[data-glass] & {
+    --sheen: var(--plate-sheen);
+    border-width: 0;
+    background-color: var(--plate);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under)),
+      linear-gradient(var(--sheen), transparent 55%);
+    /* Its shadows in every state of one shape (tokens.css `--sinks-off`). */
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']),
+    &[aria-expanded='true'] {
+      --veil: var(--hover);
+      background-color: var(--plate);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under)),
+        linear-gradient(var(--sheen), transparent 55%);
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
+    }
+    &[aria-pressed='true']:not(:disabled, [data-why]) {
+      --sheen: transparent;
+      background-color: var(--plate-chosen);
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+    }
+    &:is(:disabled, [data-why]) {
+      --veil: transparent;
+      --veil-under: transparent;
+      --sheen: transparent;
+      background-color: var(--plate-off);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
+    }
+    &[aria-pressed='true']:is(:disabled, [data-why]) {
+      background-color: var(--fill-disabled);
+      box-shadow:
+        var(--sinks-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
+      color: var(--fg-disabled);
+    }
+  }
+  :root[data-glass] [data-on-frame] &[aria-pressed='true']:not(:disabled, [data-why]) {
+    background-color: var(--chosen-frame);
+  }
+}
+
+/* A ghost: nothing at rest; under the pointer the plate, in the same box (it takes no room at rest
+   it does not have then); pressed, that plate with the press's veil over it (below).
+   Latched on (a toggle that stays on: the side bar's, a panel's, the terminal's) the chosen plate,
+   as the tab on screen, on the frame the frame's, with a plate's answers to the pointer. Off it is
+   nothing again, but latched on: then the ground of what is off in the strong line. */
+@utility glass-ghost {
+  :root[data-glass] & {
+    border-width: 0;
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
+      background-color: var(--plate);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+    }
+    &[aria-pressed='true']:not(:disabled, [data-why]) {
+      background-color: var(--plate-chosen);
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+    }
+    &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
+      --veil: var(--hover);
+    }
+    &[aria-pressed='true']:is(:disabled, [data-why]) {
+      --veil: transparent;
+      --veil-under: transparent;
+      background-color: var(--fill-disabled);
+      box-shadow:
+        var(--sinks-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
+      color: var(--fg-disabled);
+    }
+  }
+  :root[data-glass] [data-on-frame] &[aria-pressed='true']:not(:disabled, [data-why]) {
+    background-color: var(--chosen-frame);
+  }
+}
+/* A switch of its own inside a field that is on (FieldToggle): a small chosen plate, as a latched
+   ghost is, with no plate under the pointer while it is off. */
+@utility glass-latched {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--plate-chosen);
+    box-shadow: var(--rim-plate), var(--glass-seat);
+  }
+}
+/* A switch that is on among ghosts the pointer lights (Find's Aa and .*, its Filters while a filter
+   is set): a chip's tint of the ink and its ring, which no pointer gives, so on is never taken for
+   the pointer over it; under the pointer the veil over them too. Over `glass-ghost` and
+   `glass-latched` whatever their order: one `:not()` more. */
+@utility glass-toggled {
+  :root[data-glass] &[aria-pressed='true']:not(:disabled, [data-why]) {
+    --veil-under: var(--chip-tint);
+    background-color: var(--plate);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
+  }
+}
+/* A ghost whose menu is open stands as it does under the pointer (unless it keeps its look, steady). */
+@utility glass-open {
+  :root[data-glass] &[aria-expanded='true'] {
+    --veil: transparent;
+    background-color: var(--plate);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+  }
+}
+
+/* The main action: ink lit along its top, a gloss fading out above the words' middle, shaded along
+   its foot; it lifts under the pointer, and pressed as well, its gloss as under the pointer, with a
+   veil of its own a step further on (`--primary-pressed`, below). */
+@utility glass-ink {
+  :root[data-glass] & {
+    border-width: 0;
+    --gloss: var(--ink-gloss);
+    background-color: var(--primary);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
+    box-shadow: var(--ink-rim), var(--glass-raise-ink);
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &[aria-expanded='true'],
+    &:active:not(:disabled, [aria-disabled='true']) {
+      --gloss: var(--ink-gloss-hover);
+      background-color: var(--primary-hover);
+      box-shadow:
+        inset 0 1px 0 var(--ink-light-hover),
+        inset 0 -1px 0 var(--ink-shade),
+        var(--glass-lift-ink);
+    }
+    &:is(:disabled, [data-why]) {
+      --veil: transparent;
+      --gloss: transparent;
+      background-color: var(--plate-off);
+      box-shadow: inset 0 0 0 1px var(--rim);
+    }
+  }
+}
+
+/* What loses something: a plate with red words, its ring and ground red under the pointer
+   (`glass-danger`); a ghost of it (`glass-ghost-danger`); a dialog's answer that loses something, red
+   words on a soft red plate (`glass-soft-danger`). Pressed, each is as under the pointer with the
+   press's veil over it. A green plate of what was done (`glass-ok`). */
+@utility glass-danger {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--plate);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &[aria-expanded='true'] {
+      background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
+    }
+    &:is(:disabled, [data-why]) {
+      --veil: transparent;
+      background-color: var(--plate-off);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
+    }
+  }
+}
+@utility glass-ghost-danger {
+  :root[data-glass] & {
+    border-width: 0;
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &[aria-expanded='true'] {
+      background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
+    }
+  }
+}
+@utility glass-soft-danger {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--error-soft);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      --veil: var(--hover);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
+    }
+    &:is(:disabled, [data-why]) {
+      --veil: transparent;
+      --veil-under: transparent;
+      background-color: var(--plate-off);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
+    }
+  }
+}
+@utility glass-ok {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--ok-soft);
+    background-image: none;
+    box-shadow: var(--ok-rim), var(--glass-raise);
+  }
+}
+
+/* A plate over what is not its ground (IconButton `solid`: a file's remove mark on its picture, "to
+   the end" over the transcript's words): the card's tone under its veils, so nothing shows through
+   it and its edge is its ring alone. */
+@utility glass-solid {
+  :root[data-glass] &[data-icon-button] {
+    --veil-under: var(--plate);
+    background-color: var(--card);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      --veil: var(--hover);
+      background-color: var(--card);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    }
+    &:is(:disabled, [data-why]) {
+      --veil: transparent;
+      --veil-under: var(--plate-off);
+      background-color: var(--card);
+    }
+  }
+}
+
+/* What takes input: a plate that lies on its surface (no lift), ringed by the edge of a control and
+   lit along its top; its ring is its focus, a step brighter where the pointer put it, the ring's
+   colour where the keys did. A field that says what is wrong keeps its red ring, lit as every
+   other, the focus a ring round it then. One that is off: half the plate, the strong line, no
+   light. */
+@utility glass-field {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--plate);
+    background-image: none;
+    box-shadow: var(--glass-edge), var(--glass-seat);
+    transition-property: color, background-color, box-shadow;
+    transition-duration: var(--motion-hover);
+    transition-timing-function: var(--ease);
+  }
+  :root[data-glass] &:is(:focus, :has(:is(input, textarea):focus)) {
+    box-shadow: var(--edge-focus-ring), var(--glass-seat);
+  }
+  :root[data-glass][data-keys] &:is(:focus, :has(:is(input, textarea):focus)) {
+    box-shadow: var(--focus-ring), var(--glass-seat);
+  }
+  :root[data-glass] &:is([aria-invalid='true'], :has([aria-invalid='true'])) {
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--error-text),
+      var(--lit-under),
+      var(--glass-seat);
+  }
+  :root[data-glass]
+    &:is([aria-invalid='true'], :has([aria-invalid='true'])):is(:focus, :has(:is(input, textarea):focus)) {
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--error-text),
+      var(--lit-under),
+      var(--glass-seat);
+    outline: 1px solid var(--edge-focus);
+    outline-offset: 1px;
+  }
+  :root[data-glass][data-keys]
+    &:is([aria-invalid='true'], :has([aria-invalid='true'])):is(:focus, :has(:is(input, textarea):focus)) {
+    outline-color: var(--focus);
+  }
+  :root[data-glass] &:is(:disabled, :has(:is(input, textarea):disabled)) {
+    background-color: var(--plate-disabled);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+}
+
+/* The button of a select: a field among fields, the chevron its own; its ring lights while its menu
+   is open, and is the focus of the keys. */
+@utility glass-select {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--plate);
+    background-image: none;
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--glass-edge), var(--glass-seat);
+    transition-property: color, background-color, box-shadow, --veil;
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      --veil: var(--hover);
+      background-color: var(--plate);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    }
+    &:active:not(:disabled, [aria-disabled='true'], [aria-haspopup]) {
+      --veil: var(--pressed);
+      background-color: var(--plate);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    }
+    &[aria-expanded='true'] {
+      background-color: var(--plate);
+      box-shadow: var(--edge-focus-ring), var(--glass-seat);
+    }
+    /* One that says what is wrong keeps a field's red ring (glass-field), its menu open too. */
+    &[aria-invalid='true'] {
+      box-shadow:
+        var(--lit-over),
+        inset 0 0 0 1px var(--error-text),
+        var(--lit-under),
+        var(--glass-seat);
+    }
+    /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`). */
+    &:is(:disabled, [data-why]) {
+      background-color: var(--plate-disabled);
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off);
+    }
+  }
+  :root[data-glass][data-keys] &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring), var(--glass-seat);
+  }
+}
+
+/* A well sunk into what it stands on, ringed by a control's edge, its top in shade and its lower lip
+   catching the light: a switch, a box or a ring that is off; under the pointer its ring a step
+   brighter. A switch that is on is ink sunk in (`glass-ink-well`). */
+@utility glass-well {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--well);
+    box-shadow: var(--well-edge);
+    transition-property: background-color, box-shadow;
+  }
+  :root[data-glass] &:hover:not(:disabled, [aria-disabled='true']),
+  :root[data-glass] :is(button, label):hover:not(:disabled, [aria-disabled='true']) & {
+    box-shadow: var(--well-edge-focus);
+  }
+  :root[data-glass] &:is(:disabled, [data-why], :disabled *, [data-why] *) {
+    background-color: var(--fill-disabled);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  /* Inside the frost, which may stand over paper or a picture, its ring a step stronger. */
+  :root[data-glass] .frost & {
+    --well-edge: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-frost), var(--lip-under);
+    --well-edge-focus:
+      var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-frost-focus), var(--lip-under);
+  }
+}
+@utility glass-ink-well {
+  :root[data-glass] & {
+    border-width: 0;
+    box-shadow: var(--ink-well);
+    transition-property: background-color, box-shadow;
+  }
+  :root[data-glass] &:hover:not(:disabled, [aria-disabled='true']) {
+    background-color: var(--primary-hover);
+  }
+  :root[data-glass] &:is(:disabled, [data-why]) {
+    background-color: var(--fill-disabled);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+}
+/* A bead: a fill of its own colour (a switch's knob, a box or a ring that is on, the count of the
+   Inbox), glossed, lit along its top and shaded along its foot, a little shadow under it. Off, it is
+   flat: the colour of what is off, nothing over it. A press leaves it as it is. */
+@utility glass-bead {
+  :root[data-glass] & {
+    border-width: 0;
+    background-image: linear-gradient(to bottom, var(--ink-gloss), transparent 60%);
+    box-shadow:
+      var(--ink-rim),
+      0 1px 2px var(--rim-drop);
+  }
+  :root[data-glass] &:is(:disabled *, [data-why] *) {
+    background-color: var(--fill-disabled);
+    background-image: none;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  /* A switch's knob that is off: the colour of what is off, flat on its track. */
+  :root[data-glass] &[data-knob]:is(:disabled *, [data-why] *) {
+    background-color: var(--fg-disabled);
+    box-shadow: none;
+  }
+}
+
+/* The groove of a segmented control: a well ringed by the rim. Its chosen segment is a plate on it,
+   lit, ringed and raised (`glass-segment`); the others are words, lit by a veil under the pointer. */
+@utility glass-groove {
+  :root[data-glass] & {
+    background-color: var(--well);
+    box-shadow: var(--well-rim);
+  }
+  :root[data-glass] &[data-disabled] {
+    background-color: var(--fill-disabled);
+    box-shadow: inset 0 0 0 1px var(--rim);
+  }
+  /* The chosen segment's plate drawn by the groove where `slidingPlate` (components/ui/slide.ts) says
+     the segment stands, sliding to the next one chosen; the segment draws none of its own then. The
+     segments are positioned, so they are painted after it, over it. */
+  :root[data-glass] &[data-slide] {
+    &::before {
+      content: '';
+      position: absolute;
+      top: var(--plate-y);
+      left: var(--plate-x);
+      width: var(--plate-w);
+      height: var(--plate-h);
+      border-radius: var(--plate-r);
+      background-color: var(--plate-chosen);
+      box-shadow:
+        var(--rim-plate),
+        0 1px 3px var(--rim-drop);
+      /* Its place and width, never a transform: it stays in its groove's layer. */
+      transition-property: left, width;
+      transition-duration: var(--motion-move);
+      transition-timing-function: var(--ease);
+      pointer-events: none;
+    }
+    & .glass-segment[aria-checked='true'] {
+      background-color: transparent;
+      box-shadow: none;
+    }
+  }
+}
+@utility glass-segment {
+  :root[data-glass] & {
+    transition-property: color, background-color, box-shadow;
+    &:hover:not(:disabled, [aria-disabled='true'], [aria-checked='true']) {
+      background-color: var(--hover);
+    }
+    &:active:not(:disabled, [aria-disabled='true'], [aria-checked='true']) {
+      background-color: var(--pressed);
+    }
+    &[aria-checked='true'] {
+      background-color: var(--plate-chosen);
+      box-shadow:
+        var(--rim-plate),
+        0 1px 3px var(--rim-drop);
+    }
+    /* The chosen one of a control that is off: no plate, the strong line round it, as round a box
+       that is on and off; its words those of what is off. */
+    &[aria-checked='true']:is(:disabled, [data-disabled], [aria-disabled='true'], [data-why]) {
+      background-color: transparent;
+      box-shadow: inset 0 0 0 1px var(--line-strong);
+      color: var(--fg-disabled);
+    }
+  }
+}
+
+/* A chip: a plate that lies on its surface, calm in dense rows; under the pointer its ring firms up;
+   on, a tint of the ink and its ring (its words say it too), which stay under the pointer with the
+   veil over them; pressed, the press's veil over it, its ring and tint as they are. Off, its ring
+   only; on and off, the ground of what is off in the strong line, so that it is still seen to be
+   on. */
+@utility glass-chip {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--plate);
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-seat);
+    &:hover:not(:disabled, [aria-disabled='true'], .glass-chip-on, [aria-expanded='true']) {
+      --veil: var(--hover);
+      background-color: var(--plate);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+      box-shadow: var(--sinks-off), var(--line-strong-rim), var(--glass-seat);
+    }
+    &:is(.glass-chip-on, [aria-expanded='true']) {
+      --veil-under: var(--chip-tint);
+      background-image:
+        linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
+      box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
+    }
+    /* As heavy as the rule before it, so that pressed and off still come after it. */
+    &:is(.glass-chip-on, [aria-expanded='true']):where(:hover) {
+      --veil: var(--hover);
+    }
+    &:is(:disabled, [data-why], [data-disabled]) {
+      --veil: transparent;
+      --veil-under: transparent;
+      background-color: transparent;
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
+    }
+    &.glass-chip-on:is(:disabled, [data-why], [data-disabled]) {
+      background-color: var(--fill-disabled);
+      box-shadow:
+        var(--sinks-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
+    }
+  }
+}
+/* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
+   lights while its text has the focus, the denser frost, 16 round. A file dragged over it: the hover
+   tint, its edge dashed in the focus colour in place of its ring (an outline: a shadow cannot dash;
+   over a ring of its own colour the dashes would not show), and no light: lit, the top row would
+   fill the gaps there and read solid beside dashed sides. One that is off: a field that is off,
+   the strong line with no light, still floating. */
+@utility glass-composer {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--card);
+    box-shadow: var(--glass-edge), var(--glass-float);
+    transition-property: background-color, box-shadow;
+    transition-duration: var(--motion-hover);
+    transition-timing-function: var(--ease);
+  }
+  :root[data-glass]:not([data-pane-live]) & {
+    background-color: var(--frost-plate);
+    backdrop-filter: var(--frost-plate-filter);
+  }
+  :root[data-glass] &:has(textarea:focus):not([data-dragging]) {
+    box-shadow: var(--edge-focus-ring), var(--glass-float);
+  }
+  :root[data-glass][data-keys] &:has(textarea:focus):not([data-dragging]) {
+    box-shadow: var(--focus-ring), var(--glass-float);
+  }
+  :root[data-glass] &[data-dragging] {
+    background-image: linear-gradient(var(--hover), var(--hover));
+    box-shadow: var(--glass-float);
+    outline: 1px dashed var(--focus);
+    outline-offset: -1px;
+  }
+  :root[data-glass] &[data-disabled] {
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--glass-float);
+  }
+}
+
+/* Under the dock that floats over the transcript's foot, in its column: the island's ground under
+   the composer, and over it the rows fading into that ground behind the composer's foot, so no row
+   is cut by the island's edge under it. Under the composer's rail the ground reaches up to the
+   card's foot (the dock's 12 px, the rail's 28 and the 6 between): its plates stand on the island's
+   ground, never over a row passing under them. Beside the column the transcript is seen as it is. */
+[data-dock-float] > [data-dock] {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: -1;
+    height: calc(var(--spacing) * 9);
+    background-image: linear-gradient(to top, var(--surface) 16px, transparent);
+    pointer-events: none;
+  }
+  &:has([data-composer-rail])::before {
+    height: calc(var(--spacing) * 16.5);
+    background-image: linear-gradient(to top, var(--surface) 46px, transparent);
+  }
+}
+/* Forced colours drop a gradient's paint: the ground is the system's own there, faded by a mask, so
+   no row passes under the rail's plates either. */
+@media (forced-colors: active) {
+  [data-dock-float] > [data-dock]::before {
+    background-color: Canvas;
+    mask-image: linear-gradient(to top, black 16px, transparent);
+  }
+  [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
+    mask-image: linear-gradient(to top, black 46px, transparent);
+  }
+}
+/* Under glass that ground is the pane's frost, the rows fading into it by a mask: the frost covers the
+   dock's whole box, whose place on the window it takes (lib/frost.ts), the mask clear above the fade's
+   36 px (66 with the rail). The place is the dock's own: the dock turns it into a position, which it
+   paints nothing with, and the ground takes that position by a plain `inherit`, which every engine
+   hands to a pseudo-element. `--frost-x` is registered as not inherited: an `inherit` of it on the
+   pseudo-element that an engine drops leaves it at 0, the ground standing the drawing at the
+   window's corner, a lighter band of the frame's light over the island (seen on macOS). */
+:root[data-glass] [data-dock-float] > [data-dock] {
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+}
+:root[data-glass] [data-dock-float] > [data-dock]::before {
+  top: 0;
+  height: auto;
+  background-color: var(--frame);
+  background-image: var(--pane-paint);
+  background-origin: border-box;
+  background-position: inherit;
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
+  background-blend-mode: var(--pane-blend);
+  mask-image: linear-gradient(to top, black 16px, transparent 36px);
+}
+:root[data-glass] [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
+  mask-image: linear-gradient(to top, black 46px, transparent 66px);
+}
+
+/* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
+   composer's place) float over the transcript as the composer does: the denser frost, 10 round,
+   with the rim. A notice or the bar carries it on itself; a card of rows (the queue, the goal) on
+   its `::after`, over its rows, so a row scrolled under its edge ends on it. That ring is
+   see-through, so the lines between the rows stop on its inner side (QueueList's rows stand a pixel
+   in), not under it. What a card in the composer's place holds (a question's options) is not one of
+   them. */
+:root[data-glass]
+  [data-dock]
+  :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
+  border-width: 0;
+  border-radius: var(--radius-pop);
+  box-shadow: var(--rim-plate), var(--glass-float);
+}
+:root[data-glass] [data-dock] [data-dock-plate] > [data-card] {
+  box-shadow: var(--glass-float);
+  &::after {
+    box-shadow: var(--rim-plate);
+  }
+}
+:root[data-glass]:not([data-pane-live])
+  [data-dock]
+  :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
+  background-color: var(--frost-plate);
+  backdrop-filter: var(--frost-plate-filter);
+}
+
+/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred
+   less than a floating plate, so what passes under it is seen through it. */
+:root[data-glass]:not([data-pane-live]) [data-pane][data-scrolled] [data-pane-head][data-over] {
+  background-color: color-mix(in srgb, var(--surface) var(--frost-head-cover), transparent);
+  backdrop-filter: var(--frost-head-filter);
+}
+
+/* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a
+   dialog, the Settings window, the command bar. The card's tone not quite covering the page blurred
+   under it, clamped, so its words read over white and black alike (what a menu, a pick list or a
+   tooltip says quietly in the secondary tone, which keeps 4.5:1 there, never the faintest), a clear
+   step denser than the panes' frost under it, the light on its top a sheen; its rim lit along
+   its top on itself, its shadow (`shadow-pop`, `shadow-window`, `shadow-float`) after it. A row lit on
+   it is lit by `--hover-glass`, a row pressed on it shaded by `--pressed-glass` (`--row-pressed`).
+   Seen through a hole in the live browser page (`data-over-page`, which lib/browser/pane.svelte.ts
+   sets on what floats over the page alone), or where the engine has no backdrop filter, it is the card
+   itself; through the hole it is there at once, and throws no shadow the page would cut. Its words
+   are grey-smoothed on Windows: no ground under them is opaque. */
+@utility frost {
+  :root[data-glass] & {
+    --hover: var(--hover-glass);
+    --hover-row: var(--hover-glass);
+    --row-pressed: var(--pressed-glass);
+    border-width: 0;
+    background-color: var(--card);
+    box-shadow: var(--rim-plate), var(--tw-shadow, 0 0 transparent);
+  }
+  :root[data-glass] &:not([data-over-page]) {
+    background-color: var(--frost);
+    background-image: linear-gradient(180deg, var(--frost-specular), transparent 30%);
+    backdrop-filter: var(--frost-filter);
+  }
+  :root &[data-over-page] {
+    animation: none;
+  }
+  :root[data-glass] &[data-over-page] {
+    box-shadow: var(--rim-plate);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    :root[data-glass] &:not([data-over-page]) {
+      background-color: var(--card);
+    }
+  }
+}
+/* A menu and a popover (`menuPanel`: a pick list's, a select's, the project switcher's too) are frost
+   one sees through (with `frost`): about half of what is under it shows, blurred to its colour and
+   light and folded darker in Dusk (`--pop`, `--pop-filter`), the frame's grain between two layers of
+   the card's tone (`--pop-paint`), its rim and the shadow of what floats (`--pop-rim`, `--pop-drop`).
+   What is set into it is frosted too: a menu's card a plate of the light ringed by the rim, a group
+   of segments a well, a meter's track in the card a well of its own. Through the hole in a live page
+   it is the card, as the frost is; under more contrast or reduced transparency it is the frost,
+   which is the card there and blurs nothing. */
+@utility frost-pop {
+  :root[data-glass] &.frost {
+    box-shadow: var(--pop-rim), var(--pop-drop);
+  }
+  :root[data-glass] &.frost:not([data-over-page]) {
+    background-color: var(--pop);
+    background-image: var(--pop-paint);
+    backdrop-filter: var(--pop-filter);
+  }
+  :root[data-glass] &.frost [data-menu-card] {
+    background-color: var(--pop-inner);
+    box-shadow: inset 0 0 0 1px var(--rim);
+  }
+  :root[data-glass] &.frost [data-menu-card] [role='meter'] {
+    background-color: var(--pop-track);
+  }
+  :root[data-glass] &.frost [data-menu-segments]:not([data-disabled]) {
+    background-color: var(--pop-well);
+  }
+  :root[data-glass] &.frost[data-over-page] {
+    box-shadow: var(--pop-rim);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    :root[data-glass] &.frost:not([data-over-page]) {
+      background-color: var(--card);
+    }
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    :root[data-glass] &.frost:not([data-over-page]) {
+      background-color: var(--frost);
+      background-image: none;
+      backdrop-filter: var(--frost-filter);
+    }
+  }
+}
+/* What floats over moving content in an island (the composer, the Git tools, a find bar, a toast of
+   the dock): denser frost. Its ring is the rim; a field's (the composer) sets its own. */
+@utility frost-plate {
+  :root[data-glass] & {
+    border-width: 0;
+    background-color: var(--card);
+    box-shadow: var(--rim-plate), var(--tw-shadow, 0 0 transparent);
+  }
+  :root[data-glass]:not([data-pane-live]) & {
+    background-color: var(--frost-plate);
+    backdrop-filter: var(--frost-plate-filter);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    :root[data-glass]:not([data-pane-live]) & {
+      background-color: var(--card);
+    }
+  }
+}
+/* Under every modal (a dialog, Search's command bar, the Settings window): the app dimmed, one tone
+   (`--scrim-glass`), never blurred. The layer is the panel's parent, and what a frost sees ends at
+   the nearest parent with an opacity under 1: there the panel would show the page as the scrim has
+   it, not blurred by its own frost. So under glass the layer itself paints nothing; its `::before`
+   paints the scrim under the panel, and a fade (`scrim-fade`) fades that, never the layer. */
+@utility scrim-glass {
+  :root[data-glass] & {
+    background-color: transparent;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-color: var(--scrim-glass);
+      pointer-events: none;
+    }
+  }
+}
+/* A scrim that comes and goes with its dialog, as fast (`--motion-dialog`, `--motion-exit`). Under
+   glass its `::before` fades, and the layer only holds as long (an animation of nothing it draws):
+   what removes it waits for the layer's own animations, and the panel in it fades on its own. One
+   that goes takes no click: what the pointer meant for the app under it reaches the app (bits-ui
+   keeps it mounted, and its pointer events on, while it fades). */
+@utility scrim-fade {
+  &[data-state='open'] {
+    animation: scrim-in var(--motion-dialog) var(--ease-enter);
+  }
+  &[data-state='closed'] {
+    animation: scrim-out var(--motion-exit) var(--ease-exit) forwards;
+    pointer-events: none !important;
+  }
+  :root[data-glass] &[data-state='open'] {
+    animation-name: scrim-hold-in;
+    &::before {
+      animation: scrim-in var(--motion-dialog) var(--ease-enter);
+    }
+  }
+  :root[data-glass] &[data-state='closed'] {
+    animation-name: scrim-hold-out;
+    &::before {
+      animation: scrim-out var(--motion-exit) var(--ease-exit) forwards;
+    }
+  }
+}
+/* A menu or a popover stands in bits-ui's wrapper, which takes the pointer by its own style: while
+   what it holds goes, the wrapper lets the pointer through to what is under it too. */
+[data-bits-floating-content-wrapper]:has(> [data-state='closed']) {
+  pointer-events: none !important;
+}
+@property --scrim-hold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes scrim-hold-in {
+  to {
+    --scrim-hold: 1;
+  }
+}
+@keyframes scrim-hold-out {
+  to {
+    --scrim-hold: 1;
+  }
+}
+
+/* What slides in its place (a switch's bead and its track's fill) takes the time of a move. */
+@utility motion-move {
+  --tw-duration: var(--motion-move);
+  transition-duration: var(--motion-move);
+}
+/* A chevron that says whether what it opens is open, turning between the two in a move's time (an
+   icon with no words, so it may turn in an island). A disclosure's (`chevron-turn`) points right
+   while it is closed and down while it is open. A dropdown's, the chevron down of whatever opens a
+   menu, a popover or a select's list (every one: an icon's own `lucide-chevron-down` in a button),
+   flips while it is open. Open is the button's `aria-expanded`, which bits-ui's triggers set as a
+   disclosure does, or a disclosure chevron's own `data-open` where it stands outside its button. */
+@utility chevron-turn {
+  transition: rotate var(--motion-move) var(--ease);
+  &[data-open],
+  :is(button, [role='button'])[aria-expanded='true'] & {
+    rotate: 90deg;
+  }
+}
+:is(button, [role='button']) .lucide-chevron-down {
+  transition: rotate var(--motion-move) var(--ease);
+}
+:is(button, [role='button'])[aria-expanded='true'] .lucide-chevron-down {
+  rotate: 180deg;
+}
+/* A pane of the right column chosen in place of another: its view comes up from the island's ground,
+   briefly, and stands opaque again at once after (its words keep their sharpest rendering). */
+@utility pane-in {
+  animation: pane-in var(--motion-exit) var(--ease);
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The column that floats over a narrow view slides in from the window's edge, its frost with it. It
+   is moved, never faded: a frost under a parent fading sees nothing through it. */
+@utility float-in {
+  animation: float-in var(--motion-panel) var(--ease);
+}
+@keyframes float-in {
+  from {
+    translate: calc(100% + 8px) 0;
+  }
+}
+
+/* The veils a glass material lays over its ground (the hover's, the press's, a chip's tint) and the
+   gloss of the ink are colours of their own, in layers every state of the material keeps: a veil
+   that comes or goes fades as the ground and the shadow do, where a layer that came or went would
+   snap. Transparent where a state lays none. */
+@property --veil {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --veil-under {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --gloss {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+/* A plate's sheen (`glass-plate`, tokens.css `--plate-sheen`): kept pressed, gone latched on or off,
+   fading out and back as its veils do. */
+@property --sheen {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+/* What a row of the Git graph lays over its ground (GraphRow: its veil under the pointer, the chosen
+   plate), which what of it stands over the lanes on a ground of its own (a name shown whole) takes
+   from it as it fades. */
+@property --row-veil {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+/* A glass button pressed: as it stands under the pointer (its plate, its rim, its shadow, its sheen,
+   where it is), a step deeper, at once: the press's veil (`--press-veil`) over what the pointer
+   gives it, never back past rest. A plate keeps the hover's veil under it; a ghost its plate and in
+   Fog its faint shade; a red one its red ground. What the pointer lights with a veil over a ground of
+   its own (a chip on or off, a latched ghost, a solid mark) takes the press's veil in the hover's
+   place (`--pressed`); the main button a veil of its own (`--primary-pressed`); what opens a menu
+   or a popover none (`down`). Nothing moves,
+   nothing lifts or sinks, nothing is lit: no light, no scale, no shadow of its own. Unlayered, so no
+   utility a button carries lays another press under it. */
+:root[data-glass]
+  :is(.glass-plate, .glass-soft-danger):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why],
+    [aria-haspopup],
+    .glass-toggled
+  ) {
+  --veil-under: var(--hover);
+  --veil: var(--press-veil);
+}
+:root[data-glass]
+  :is(.glass-ghost:not([aria-pressed='true']), .glass-danger, .glass-ghost-danger):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why],
+    [aria-haspopup]
+  ) {
+  --veil: var(--press-veil);
+}
+:root[data-glass]
+  .glass-ghost:not([aria-pressed='true']):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why],
+    [aria-haspopup]
+  ) {
+  --veil-under: var(--hover-shade);
+}
+:root[data-glass]
+  :is(.glass-chip, .glass-solid, .glass-ghost[aria-pressed='true']):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    [data-why],
+    [aria-haspopup]
+  ) {
+  --veil: var(--pressed);
+}
+/* The main button keeps its gloss pressed: the press's utility (`veil-pressed-primary`) lays the
+   veils of a plate, which have none, so the ink's layers are said again here. */
+:root[data-glass] .glass-ink:active:not(:disabled, [aria-disabled='true'], [data-why], [aria-haspopup]) {
+  --veil: var(--primary-pressed);
+  background-image:
+    linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
+}
+/* A ghost's plate is as white as the paper in Fog: under the pointer it takes a faint shade there
+   (`--hover-shade`). */
+:root[data-glass]
+  .glass-ghost:hover:not(:active, :disabled, [aria-disabled='true'], [data-why], [aria-pressed='true']) {
+  --veil: var(--hover-shade);
+}
+
+/* Pressed comes at once (`--motion-press`), whatever the utility says that moves, and goes in the
+   hover's time. What is chosen, current, lit or open comes at once and goes in the hover's time, for
+   the pointer as for the keys: what a click chose, a list's cursor the keys move or a menu's lit row
+   never trails behind them, and what was chosen before goes as a row the pointer leaves does. */
+:where(
+  button,
+  summary,
+  a[href],
+  [role='button'],
+  [role='link'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option'],
+  [role='treeitem'],
+  [role='row'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='switch'],
+  [data-press],
+  .row-hover,
+  .row-press
+):active {
+  transition-duration: var(--motion-press);
+}
+:where(
+  .row-chosen,
+  .band-chosen,
+  [aria-selected='true'],
+  [aria-current]:not([aria-current='false']),
+  [data-highlighted],
+  [aria-haspopup]:is([aria-expanded='true'], [data-state='open'])
+) {
+  transition-duration: 0s;
+}
+
+/* What a glass material moves, every material's alike and unlayered, so no utility's list cuts a
+   part out of it: its colours, shadows and veils, a plate's sheen, the ink's gloss, the veil a Git row
+   lays under what stands over its lanes (`--row-veil`). Pressed at once, back in the hover's time;
+   chosen, current, lit or open at once (above). Nothing on them is ever scaled, turned or moved: a
+   press changes their colours alone. */
+:root[data-glass]
+  :is(
+    .row-press,
+    .tab[data-tab-id],
+    .glass-plate,
+    .glass-ghost,
+    .glass-ink,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  ) {
+  --tint-time: var(--motion-hover);
+  transition-property:
+    color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under, --sheen,
+    --gloss, --row-veil;
+  transition-duration: var(--tint-time);
+  transition-timing-function: var(--ease);
+}
+:root[data-glass]
+  :is(
+    .row-press,
+    .tab[data-tab-id],
+    .glass-plate,
+    .glass-ghost,
+    .glass-ink,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  ):active {
+  --tint-time: var(--motion-press);
+}
+:root[data-glass]
+  :is(
+    .row-press,
+    .tab[data-tab-id],
+    .glass-plate,
+    .glass-ghost,
+    .glass-ink,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  ):is(
+    .row-chosen,
+    .band-chosen,
+    [aria-selected='true'],
+    [aria-current]:not([aria-current='false']),
+    [data-highlighted],
+    [aria-haspopup]:is([aria-expanded='true'], [data-state='open'])
+  ) {
+  --tint-time: 0s;
+}
+
+/* A new theme or size of the text (lib/theme.svelte.ts) is there at once: for its first frames
+   nothing fades from the last one's colours. */
+:root.look-changes,
+:root.look-changes *,
+:root.look-changes ::before,
+:root.look-changes ::after {
+  transition: none !important;
+}
+
+/* Reduced motion: every transition and animation ends at once (Svelte's ask `lib/motion`). A spinner
+   stands still with its quarter lit, a skeleton stays at rest. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    /* Not 1 ms: that would start one on every property of every element. */
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* Forced colours: the focus ring, the selected row and the colours that are the meaning stay. The
+   neutral colours among them are the system's, so a mark shows in every palette. A picture of a
+   theme (`data-picture`, Appearance) keeps the theme's own colours: it is what the choice is about. */
+@media (forced-colors: active) {
+  [data-theme]:not([data-picture] [data-theme]) {
+    --frame: Canvas;
+    --ground: Canvas;
+    --side: Canvas;
+    --card: Canvas;
+    --control: Canvas;
+    --detail: Canvas;
+    --line: CanvasText;
+    --line-strong: CanvasText;
+    --line-frame: CanvasText;
+    --edge: CanvasText;
+    --edge-focus: CanvasText;
+    --focus: CanvasText;
+    --fg: CanvasText;
+    --fg-muted: CanvasText;
+    --fg-faint: CanvasText;
+    --fg-disabled: GrayText;
+    --fill-disabled: Canvas;
+    --primary: CanvasText;
+    --primary-hover: Highlight;
+    --on-primary: Canvas;
+    --accent-text: LinkText;
+  }
+  :root[data-keys]
+    :focus-visible:not([data-row-ring][aria-activedescendant], [data-field-box] input, textarea[data-bare]) {
+    outline: 2px solid CanvasText !important;
+  }
+  /* A field's focus is round its box, not round the text in it, and from the pointer too: elsewhere
+     its edge's colour says it, and here every edge has the same. A bare text area's box is the card
+     it stands in (the composer, a commit message). */
+  [data-field-box]:has(input:focus),
+  textarea:not([data-bare]):focus,
+  [data-composer-card]:has(textarea:focus),
+  [data-card]:has(textarea[data-bare]:focus) {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
+  /* What is selected, pressed or current, unless the focus ring is drawn on it: a focus that the
+     keys did not move draws none, so there the mark stays. */
+  [aria-selected='true']:not(:root[data-keys] :focus-visible),
+  [aria-pressed='true']:not(:root[data-keys] :focus-visible),
+  [aria-current]:not([aria-current='false'], :root[data-keys] :focus-visible) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  /* Over a button's own edge: twice as thick. */
+  [aria-pressed='true']:not(:root[data-keys] :focus-visible) {
+    outline-width: 2px;
+  }
+  [data-mark],
+  [data-identity],
+  [data-picture],
+  [role='switch'],
+  [role='meter'] *,
+  /* A dot, a switch's knob, a bar's fill. */
+  .rounded-full:empty {
+    forced-color-adjust: none;
+  }
+}

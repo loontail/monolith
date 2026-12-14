@@ -1,34 +1,24 @@
 <script lang="ts">
   // What a checkout has to say, with what can be done about it: in the Git tab a card in the
   // graph's corner (what runs, with its phase, its bar and Cancel; a failure until it is closed; for
-  // a moment how a long operation ended), in the panel a notice. What is unfinished is the banner's
+  // a moment how a long operation ended), in the panel a notice. What a pill or a node of the graph
+  // shows where it was started (`repo.live`) the card leaves to it, and says it to a screen reader
+  // alone; scrolled out of view, the card says it again. What is unfinished is the banner's
   // over the commit panel (OpBanner).
-  import { Button, Notice, StatusCard, type IconComponent, type Tone } from '$lib/components/ui';
-  import { Ban, CircleCheck, Info, TriangleAlert } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
-  import { git, gitDialogs, gitOps } from '$lib/git';
-  import { gitProfiles } from '$lib/git-profiles';
-  import type { GitFailure, GitOp } from '$lib/git/api';
-  import { openConflict, openRepo, openWorktree } from '$lib/git/open';
+  import { Button, Notice, StatusCard, type IconComponent, type Tone } from '@monolith/design-system';
+  import { Ban, CircleCheck, Info, TriangleAlert } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { gitOps } from '$lib/git';
+  import { openRepo } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { pushRemote, signIn } from '$lib/git/signin';
   import { DONE_MS, type StripState } from '$lib/git/strip';
   import { gitUi } from '$lib/git/ui.svelte';
-  import {
-    ACTION_WORDS,
-    doneText,
-    failureCode,
-    FAILURES,
-    failureText,
-    runText,
-    worktreeAt,
-    type FailureAction,
-  } from '$lib/git/words';
+  import { ACTION_WORDS, doneText, failureText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { outMs } from '$lib/motion';
-  import { links } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { outMs } from '@monolith/design-system/motion';
+  import { cn } from '@monolith/design-system/utils';
+  import { FailureActs } from './failureActs.svelte';
   import Working from './Working.svelte';
 
   interface Props {
@@ -42,7 +32,6 @@
 
   let { projectId, repo, look, class: className }: Props = $props();
   const t = i18n.t;
-  const LFS = 'https://git-lfs.com';
 
   /** The panel says nothing of what went well; what is unfinished is the banner's. */
   let strip = $derived.by(() => {
@@ -80,125 +69,12 @@
   // ---- A failure's button ----
 
   let failed = $derived(strip?.kind === 'failed' ? strip : null);
-  /** The failure whose sign-in was opened: what comes next is the user's to start. */
-  let signedIn = $state.raw<GitFailure | null>(null);
-  let action = $derived.by((): FailureAction => {
-    if (!failed) return 'none';
-    if (failed.failure === signedIn) return 'retry';
-    const does: FailureAction = FAILURES[failureCode(failed.failure.code)].action;
-    if (does === 'download' && !repo.centre) return 'none';
-    if (does === 'output') return failed.failure.output ? 'output' : 'none';
-    // A worktree whose folder is gone cannot be opened: it is forgotten instead.
-    if (does === 'openWorktree')
-      return !worktree
-        ? 'none'
-        : worktree.missing
-          ? 'forgetWorktree'
-          : worktree.repo === null
-            ? 'none'
-            : does;
-    if (does === 'editAddress' && !remote) return 'none';
-    return does;
-  });
-  let worktree = $derived.by(() => {
-    const path = failed?.failure.subject;
-    return path
-      ? worktreeAt([...(repo.refs?.worktrees ?? []), ...git.worktrees(projectId)], path)
-      : undefined;
-  });
-  let remote = $derived(pushRemote(repo));
-
-  function again(op: GitOp) {
-    // A commit again is the commit button's: its push after it too, where the button pushes.
-    if (op.op === 'commit') void repo.send(op.skipHooks);
-    else void repo.act(op);
-  }
-
-  function act() {
-    if (!failed) return;
-    const { failure, op } = failed;
-    // What was pressed: the button turns into "Try again" below.
-    const pressed = action;
-    switch (pressed) {
-      case 'signIn':
-      case 'connect':
-        // The Connect dialog for the repository's profile, with its host filled in.
-        signedIn = failure;
-        signIn(repo, remote, pressed === 'connect' ? { step: 'hostKey' } : {});
-        break;
-      case 'choose':
-        gitProfiles.pickerFor = repo.id;
-        break;
-      case 'output':
-        showOutput();
-        break;
-      case 'editAddress':
-        if (remote)
-          gitDialogs.open({ kind: 'editAddress', repo, remote: remote.name, address: remote.address });
-        break;
-      case 'retry':
-        again(op);
-        break;
-      case 'pull':
-        // A branch that is not checked out is pulled as itself, never HEAD's.
-        if (op.op === 'branchPush') void repo.act({ op: 'branchPull', name: op.name });
-        else repo.pull();
-        break;
-      case 'fetch':
-        repo.fetch();
-        break;
-      case 'removeLock':
-        void repo.act({ op: 'removeLock' });
-        break;
-      case 'openWorktree':
-        if (worktree) openWorktree(projectId, worktree);
-        break;
-      case 'forgetWorktree':
-        if (worktree) void repo.act({ op: 'worktreeForget', path: worktree.path });
-        break;
-      case 'skip':
-        void repo.act({ op: 'skip' });
-        break;
-      case 'showConflicts': {
-        const [first] = repo.groups.conflicts;
-        repo.select({ kind: 'work' });
-        repo.dismiss();
-        // From the panel the file's tab shows its conflicts beside the chat; from the card, the Git tab.
-        if (first) openConflict(projectId, repo, first.path, look === 'notice' ? 'panel' : 'tab');
-        break;
-      }
-      case 'longPaths':
-        void repo.act({ op: 'allowLongPaths' });
-        break;
-      case 'installLfs':
-        links.request(LFS);
-        break;
-      case 'download':
-        if (repo.centre) void repo.act({ op: 'download', source: repo.centre.source });
-        break;
-      case 'trust':
-        void git.trust(projectId, failure.subject ?? repo.view.path);
-        break;
-      case 'refresh':
-        repo.dismiss();
-        void repo.refresh();
-        break;
-      case 'none':
-        break;
-    }
-  }
-
-  function showOutput() {
-    if (!failed) return;
-    const { failure, op } = failed;
-    gitDialogs.open({
-      kind: 'output',
-      repo,
-      op: failure.op,
-      of: op,
-      hook: failureCode(failure.code) === 'hookFailed',
-    });
-  }
+  const acts = new FailureActs(() => ({
+    projectId,
+    repo,
+    failed,
+    where: look === 'notice' ? 'panel' : 'tab',
+  }));
 
   async function showStash() {
     repo.dismiss();
@@ -271,6 +147,16 @@
     strip !== null && ['failed', 'waiting', 'submodules', 'detached'].includes(strip.kind),
   );
 
+  /** What a pill or a node of the graph shows: the card leaves it to them. */
+  let inPlace = $derived.by(() => {
+    if (look !== 'card') return false;
+    if (strip?.kind === 'running') return repo.live.shown(strip.run.op);
+    if (strip?.kind === 'failed') return repo.live.shown(strip.op);
+    // What it says beyond "done" (a branch brought up to its remote's) only the card says.
+    if (strip?.kind === 'done') return !strip.note && repo.live.shown(strip.op);
+    return false;
+  });
+
   /** What went well fades out as its time ends. */
   let leaving = $state(false);
   $effect(() => {
@@ -311,9 +197,11 @@
 
 {#snippet actions()}
   {#if strip?.kind === 'failed'}
-    {#if action !== 'none'}{@render button(t(ACTION_WORDS[action]), act, { quiet: true })}{/if}
-    {#if strip.failure.output && action !== 'output'}
-      {@render button(t('git.strip.output'), showOutput)}
+    {#if acts.action !== 'none'}{@render button(t(ACTION_WORDS[acts.action]), () => acts.act(), {
+        quiet: true,
+      })}{/if}
+    {#if strip.failure.output && acts.action !== 'output'}
+      {@render button(t('git.strip.output'), () => acts.showOutput())}
     {/if}
   {:else if strip?.kind === 'running'}
     {@const running = strip.run}
@@ -345,7 +233,10 @@
   {/if}
 {/snippet}
 
-{#if strip && look === 'card'}
+{#if strip && inPlace}
+  <!-- Seen where it runs; heard from here. A failure is told by its popup. -->
+  {#if strip.kind !== 'failed'}<span class="sr-only" role="status" data-git-said>{title}</span>{/if}
+{:else if strip && look === 'card'}
   <!-- It fades in as a whole; another state is another card, so that a failure is told. -->
   <div
     class={cn(

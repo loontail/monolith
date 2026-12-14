@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TabRef } from '$lib/layout/strip';
 import { app, ui } from '$lib/stores';
 import { project } from '$lib/testing';
-import { all, cleanup, settle, show } from '../../ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import TabOf from './NewTab.svelte';
 
 const NewTab = TabOf as unknown as Component<Record<string, unknown>>;

@@ -11,7 +11,7 @@ import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
 import { LspStore } from '$lib/lsp/store.svelte';
-import { overlays } from '$lib/overlays.svelte';
+import { overlays } from '@monolith/design-system/overlays';
 import { runtime } from '$lib/runtime';
 import { toolsPort } from '$lib/tools/port';
 import { ToolsStore } from '$lib/tools/store.svelte';

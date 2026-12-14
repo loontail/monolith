@@ -2,7 +2,7 @@
   // A text the model said between the steps of its work, on their line: the sign of a message beside
   // its first line, its words set quieter than the answer's, and under them the line every message
   // has (its reply's tokens and time, Copy, and Fork where the chat can go on from it).
-  import { MessageSquareText } from '$lib/components/ui/icons';
+  import { MessageSquareText } from '@monolith/design-system/icons';
   import { answerMeta } from '$lib/chat/messages';
   import type { TextItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

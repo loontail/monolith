@@ -1,7 +1,7 @@
 <script lang="ts">
   // Block markdown nodes as plain elements and text; the look lives in app.css (.md).
   // `caret` puts the streaming caret right after the last character of the last block.
-  import { Check } from '$lib/components/ui/icons';
+  import { Check } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Block } from '$lib/markdown';
   import Blocks from './Blocks.svelte';

@@ -1,5 +1,5 @@
-// The Date row of Find's Filters in a DOM, over the dev mocks' long history of atlas: its menu
-// opens with the focus in From over two months of the app's own calendar (no field of the
+// The Date chip of Find in a DOM, over the dev mocks' long history of atlas: its menu (from
+// `date:`'s Pick days, or the chip once a time is set) opens with the focus in From over two months of the app's own calendar (no field of the
 // browser's); two days are a range, the first leaving the filter as it was, the pointer between
 // them a preview that To shows; a typed date moves the months and Enter goes on to To; what is no
 // date says so; the keys walk the days and pick both ends; Rolling sets times that move with today
@@ -13,10 +13,10 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { scopeOf } from '$lib/git/solo';
-import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
-import WindowOf from './FindWindow.svelte';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
+import BarOf from './FindBar.svelte';
 
-const FindWindow = WindowOf as unknown as Component<Record<string, unknown>>;
+const FindBar = BarOf as unknown as Component<Record<string, unknown>>;
 
 let repo: RepoState;
 
@@ -35,9 +35,18 @@ async function type(side: 'from' | 'to', text: string) {
   await settle();
 }
 
+/** The Date chip's menu: the chip where a time is set, else `date:` in the field and Pick days. */
 async function open() {
-  if (document.querySelector('[data-find-filters]') === null) await click('[data-find-filters-button]');
-  await click('button[data-find-chip="date"]');
+  if (document.querySelector('button[data-find-chip="date"]') !== null)
+    await click('button[data-find-chip="date"]');
+  else {
+    const input = $('input[data-find-text]') as HTMLInputElement;
+    input.focus();
+    input.value = 'date:';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    await click('[data-find-list="date"] [data-pick-row][data-value="days"]');
+  }
   for (let i = 0; i < 20 && document.querySelector('[data-find-when]') === null; i++) await settle();
 }
 
@@ -56,7 +65,7 @@ beforeEach(async () => {
   repo.find.open(false);
   repo.find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
   for (let i = 0; i < 40 && repo.find.days.counts.length === 0; i++) await settle();
-  show(FindWindow, { projectId: ATLAS, repo });
+  show(FindBar, { projectId: ATLAS, repo, narrow: false });
   await settle();
 });
 afterEach(async () => {

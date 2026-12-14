@@ -2,7 +2,7 @@
 // pinned chats (app/project_meta.rs). With `ref` the picture's projects have the looks it draws.
 
 import type { ProjectLookStored, ProjectMeta } from '$lib/ipc/client';
-import { checkedSign, paletteColor } from '$lib/identity';
+import { checkedSign, paletteColor } from '@monolith/design-system/identity';
 import { okData, type MockArea } from './registry';
 import { ADMIN, ATLAS, BILLING, CHAT, LOONTAIL } from './reference';
 import type { MockWorld } from './world';

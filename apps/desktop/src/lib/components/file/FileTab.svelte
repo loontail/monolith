@@ -47,7 +47,7 @@
   // or History. An unsaved new file is text only: no folder and no pills until Ctrl+S gives it a place.
   // Another pill picked: what shows stays until the next body has something to show (Handover).
   import { untrack } from 'svelte';
-  import { Handover, LoadingState } from '$lib/components/ui';
+  import { Handover, LoadingState } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { seemsInHead } from '$lib/git/marks';
@@ -66,7 +66,6 @@
   import { loadBlameCode } from './blameCode';
   import FileHeader from './FileHeader.svelte';
   import FileStrip from './FileStrip.svelte';
-  import { scrollsUnder } from './pane';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -236,7 +235,7 @@
 <svelte:window {onkeydown} />
 
 {#if doc}
-  <!-- A pane (./pane.ts): its head's line closes what scrolls under it, and meets the split of a
+  <!-- A pane (`data-pane`): its head's line closes what scrolls under it, and meets the split of a
        view that stands in columns. -->
   <div
     class="flex h-full min-h-0 flex-col surface-ground"
@@ -265,7 +264,6 @@
       role={modes.length > 1 ? 'tabpanel' : undefined}
       aria-label={modes.length > 1 ? labels[mode] : undefined}
       data-file-body
-      {@attach scrollsUnder}
     >
       <!-- Another mode: the body that shows stays until the next one has read what it shows. -->
       <Handover key="{kind}:{attempt}" value={{ kind, mode }} data-file-bodies>

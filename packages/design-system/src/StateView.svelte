@@ -1,0 +1,129 @@
+<script lang="ts" module>
+  import { tv } from './tv';
+
+  const look = tv({
+    slots: { root: '', title: '', text: 'text-muted', actions: 'flex flex-wrap items-center gap-2' },
+    variants: {
+      scale: {
+        page: {
+          // Where it does not fit it scrolls from its title on.
+          root: 'flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-state-lift text-center',
+          title: 'max-w-full text-page leading-normal wrap-anywhere',
+          text: 'max-w-state wrap-anywhere',
+          actions: 'justify-center',
+        },
+        panel: {
+          root: 'flex flex-col items-start px-4 pt-3 pb-4 text-left',
+          title: 'mb-1 font-semibold wrap-anywhere',
+          text: 'mb-3 wrap-anywhere',
+        },
+        row: {
+          // A row of a card, a plain line elsewhere.
+          root: 'flex min-w-0 items-center gap-icon text-muted in-data-card:min-h-row-card in-data-card:px-[var(--row-x,var(--space-card-in))]',
+          text: 'min-w-0 truncate',
+        },
+      },
+    },
+  });
+</script>
+
+<script lang="ts">
+  // What stands where there is nothing to show: the title says what is the
+  // case, the text why, and a button does the one thing. Empty and failed share it; what is on its
+  // way is LoadingState's.
+  import { kitText } from './words';
+  import { cn } from './base/utils';
+  import Button from './Button.svelte';
+  import CopyButton from './CopyButton.svelte';
+  import { ChevronRight } from './icons';
+  import Pressable from './Pressable.svelte';
+  import { fullText } from './text';
+  import type { StateViewProps } from './types';
+
+  let {
+    of,
+    scale = 'panel',
+    title,
+    text,
+    details,
+    actions = [],
+    live = true,
+    wrap = false,
+    class: className,
+    ...rest
+  }: StateViewProps & { of: 'empty' | 'error' } = $props();
+
+  const t = kitText.t;
+  const id = $props.id();
+
+  let s = $derived(look({ scale }));
+  let unfolded = $state(false);
+  let role = $derived(!live ? undefined : of === 'error' ? ('alert' as const) : ('status' as const));
+  let words = $derived(text);
+  /** The first button does the one thing; a lone one on a page is quiet. */
+  function variant(i: number): 'primary' | 'quiet' | 'ghost' {
+    if (scale === 'page') return i === 0 && actions.length > 1 ? 'primary' : 'quiet';
+    return i === 0 && scale === 'panel' ? 'quiet' : 'ghost';
+  }
+</script>
+
+<div {...rest} {role} data-state-view={of} class={cn(s.root(), wrap && 'flex-wrap', className)}>
+  {#if title}<div class={s.title()}>{title}</div>{/if}
+  {#if words}
+    <div
+      class={cn(
+        s.text(),
+        of === 'error' && scale === 'row' && 'text-error',
+        wrap && 'whitespace-normal text-pretty wrap-anywhere',
+      )}
+      use:fullText
+    >
+      {@render say()}
+    </div>
+  {/if}
+  {#if details}
+    <div class={cn('min-w-0', scale === 'page' ? 'w-full max-w-state-details' : 'mb-3 w-full')}>
+      <Pressable
+        class="inline-flex h-control-sm items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
+        aria-expanded={unfolded}
+        aria-controls={unfolded ? `${id}-details` : undefined}
+        onclick={() => (unfolded = !unfolded)}
+      >
+        <ChevronRight size={14} class="chevron-turn" />
+        {t('ui.details')}
+      </Pressable>
+      {#if unfolded}
+        <div id="{id}-details" class="relative mt-1 rounded-md border border-line surface-card text-left">
+          <pre
+            class="max-h-details overflow-auto px-card-in py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
+          <span class="absolute top-1 right-1">
+            <CopyButton text={details} words="ghost" size="sm" />
+          </span>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if actions.length > 0}
+    <div
+      class={cn(
+        s.actions(),
+        scale === 'row' && 'ml-auto shrink-0',
+        scale === 'panel' && !words && !details && 'mt-3',
+      )}
+    >
+      {#each actions as action, i (action.label)}
+        <Button
+          size={scale === 'page' ? 'md' : 'sm'}
+          variant={variant(i)}
+          busy={action.busy}
+          why={action.why}
+          onclick={action.onclick}
+        >
+          {action.label}
+        </Button>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+{#snippet say()}{#if typeof words === 'string'}{words}{:else}{@render words?.()}{/if}{/snippet}

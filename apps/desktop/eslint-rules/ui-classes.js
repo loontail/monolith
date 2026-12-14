@@ -1,5 +1,5 @@
 // `monolith/ui-classes`: what only the primitives
-// (src/lib/components/ui) may draw or decide. It holds for every other component, beside the rules
+// (@monolith/design-system) may draw or decide. It holds for every other component, beside the rules
 // of ./primitives.js.
 
 import { utilityOf } from './utility.js';
@@ -90,7 +90,9 @@ function* strings(node) {
 export default {
   meta: {
     type: 'problem',
-    docs: { description: 'Pills, spinners, surfaces and tooltips are the primitives’ (components/ui).' },
+    docs: {
+      description: 'Pills, spinners, surfaces and tooltips are the primitives’ (@monolith/design-system).',
+    },
     schema: [],
     messages: {
       pill: '"{{name}}": pills, dots and rings are primitives (Chips, StateMark, AccountAvatar, ProfileRing, CountBadge).',
@@ -98,7 +100,7 @@ export default {
       type: '"{{name}}": line height, tracking and weight come with the named text sizes (400, 500 and 600).',
       surface: '"{{name}}": a ground is painted with surface-{{surface}}, which sets what is selected on it.',
       scroll:
-        '"{{name}}": scroll bars are drawn over the content (lib/scrollbars.ts); a component neither styles one nor keeps room for one.',
+        '"{{name}}": scroll bars are drawn over the content (the design system’s scrollbars.ts); a component neither styles one nor keeps room for one.',
       outline: '"{{name}}" hides the focus: use focus-inset, or leave the ring.',
       stroke: 'Icons have one stroke: no strokeWidth.',
       tooltip:
@@ -108,7 +110,7 @@ export default {
     },
   },
   create(context) {
-    /** Local names of what $lib/components/ui exports. */
+    /** Local names of what @monolith/design-system exports. */
     const primitives = new Map();
 
     function classes(node, text) {
@@ -134,7 +136,7 @@ export default {
 
     return {
       ImportDeclaration(node) {
-        if (node.source.value !== '$lib/components/ui') return;
+        if (node.source.value !== '@monolith/design-system') return;
         for (const s of node.specifiers)
           if (s.type === 'ImportSpecifier') primitives.set(s.local.name, s.imported.name ?? s.imported.value);
       },

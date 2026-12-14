@@ -3,8 +3,8 @@
   // 64 px; a PDF or a text file as a chip with its name and size, both cards in the composer (under
   // glass the picture's ring over it). Each has its close button on its corner, a plate of its own
   // ground over the picture. The tooltip says how it is sent.
-  import { CutText, IconButton, Tip } from '$lib/components/ui';
-  import { FileTypeIcon, X } from '$lib/components/ui/icons';
+  import { CutText, IconButton, Tip } from '@monolith/design-system';
+  import { FileTypeIcon, X } from '@monolith/design-system/icons';
   import { formatBytes, type DraftAttachment } from '$lib/chat/composer';
   import { kindOf } from '$lib/chat/drafts';
   import { i18n } from '$lib/i18n/index.svelte';

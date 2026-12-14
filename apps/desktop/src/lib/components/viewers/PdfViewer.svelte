@@ -6,8 +6,16 @@
   // frame reports, never its strings. The page count goes to the file popover. A new version on disk
   // opens again at the page the tab was on. One that cannot be shown offers Show in Explorer.
   import { onDestroy } from 'svelte';
-  import { Button, IconButton, Input, LoadingState, Menu } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, Minus, PanelLeft, Plus, RotateCw, Search } from '$lib/components/ui/icons';
+  import { Button, IconButton, Input, LoadingState, Menu } from '@monolith/design-system';
+  import {
+    ChevronDown,
+    ChevronUp,
+    Minus,
+    PanelLeft,
+    Plus,
+    RotateCw,
+    Search,
+  } from '@monolith/design-system/icons';
   import type { RootInfo, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
@@ -28,7 +36,6 @@
   import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
-  import { keepsLine } from '../file/pane';
   import ViewerFrame from './ViewerFrame.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
@@ -218,8 +225,7 @@
       data-viewer-unavailable={available.reason}
     />
   {:else}
-    <!-- The pages scroll in their frame, where the app cannot see: the head keeps its line. -->
-    <div class="relative min-h-0 flex-1 surface-card" {@attach available ? keepsLine : null}>
+    <div class="relative min-h-0 flex-1 surface-card">
       {#if available}
         <ViewerFrame page="pdf" {owner} onmessage={(m) => frame.message(m)} {onlease} />
       {/if}

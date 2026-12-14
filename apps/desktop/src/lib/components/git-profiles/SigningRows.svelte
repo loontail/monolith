@@ -15,8 +15,8 @@
     Switch,
     Tip,
     type Choice,
-  } from '$lib/components/ui';
-  import { ExternalLink, KeyRound, Plus } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ExternalLink, KeyRound, Plus } from '@monolith/design-system/icons';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';
   import { firstLine, hostTitle, refusalText } from '$lib/git-profiles/model';
@@ -166,10 +166,10 @@
   }
 </script>
 
-<!-- A tile at the row's start: 24 high, as the controls at its end, 8 from the card's edge as they
-     are (its padding out), 6 round. -->
+<!-- A tile at the row's start, as an integration's logo stands in the card over it: 26 px, where the
+     card's words start, so the words beside it start where theirs do. -->
 {#snippet keyMark()}
-  <span class="-ml-1.5 grid size-6 shrink-0 place-items-center rounded-sm bg-selected text-muted">
+  <span class="grid size-control-sm shrink-0 place-items-center rounded-sm bg-selected text-muted">
     <KeyRound size={14} />
   </span>
 {/snippet}

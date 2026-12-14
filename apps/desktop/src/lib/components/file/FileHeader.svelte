@@ -6,15 +6,15 @@
   // folders (a database's table). A narrow header leaves out the layout, then all pills but the one
   // that is on; the folders give way in FileCrumbs, as far as the room asks. An HTML file has a
   // button that opens its page in the browser.
-  import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
-  import { CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
+  import { Chips, IconButton, Pressable, Segmented, Tip } from '@monolith/design-system';
+  import { CircleX, Globe, TriangleAlert } from '@monolith/design-system/icons';
   import { setSplit } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainTitle } from '$lib/layout/title';
   import { layout } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { crumbsOf, folderOf } from '$lib/workspace/fileFacts';
   import { filesPanel } from '$lib/workspace/filesPanel.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
@@ -56,9 +56,14 @@
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
   /** The folders, each a step of the Files panel's tree; none for a file that is its own root. */
   let crumbs = $derived(tab.target ? crumbsOf(tab.target, doc.root) : []);
-  /** What is not text has its preview, and nothing to choose. */
+  /**
+   * What is not text has its preview, and nothing to choose; nor has a text too large to edit, which
+   * shows line by line and read-only: a lone Edit there would say what it does not do.
+   */
   let items = $derived(
-    modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: labels[value] })) : [],
+    modes.length > 1 || (modes[0] === 'edit' && doc.status !== 'tooLarge')
+      ? modes.map((value) => ({ value, label: labels[value] }))
+      : [],
   );
   let one = $derived(width < ONE_CHIP);
   /**

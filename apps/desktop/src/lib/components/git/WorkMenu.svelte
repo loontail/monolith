@@ -1,7 +1,7 @@
 <script lang="ts">
   // The menu of the uncommitted changes, each row with its mark.
-  import { ContextMenu } from '$lib/components/ui';
-  import { Minus, Plus, Stash, Trash2 } from '$lib/components/ui/icons';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Minus, Plus, Stash, Trash2 } from '@monolith/design-system/icons';
   import { gitDialogs } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

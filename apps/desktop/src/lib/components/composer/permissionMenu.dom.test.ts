@@ -4,7 +4,7 @@
 // picks it at once.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { all, cleanup, click, show } from '$lib/components/ui/dom';
+import { all, cleanup, click, show } from '@monolith/design-system/dom';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { BypassRow } from '$lib/bypass/model';
 import { BYPASS_MODE } from '$lib/runtime/types';

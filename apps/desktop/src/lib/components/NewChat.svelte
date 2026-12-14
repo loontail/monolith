@@ -32,8 +32,8 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, ConfirmDialog, IconButton, Notice } from '$lib/components/ui';
-  import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
+  import { Button, ConfirmDialog, IconButton, Notice } from '@monolith/design-system';
+  import { ArrowUp, CircleAlert, Folder, Info } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import { oneRepository } from '$lib/projects/folder';
@@ -341,8 +341,11 @@
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col surface-ground"
   aria-labelledby="new-chat-title"
   data-new-chat
+  data-pane={account ? '' : undefined}
 >
-  <!-- A chat's head as its chat will have it: its account alone, where the chat shows it after Send. -->
+  <!-- A chat's head as its chat will have it: its account alone, where the chat shows it after Send,
+       on the line at its foot that every pane's head ends on (the page is a pane, as a chat's view is).
+       With no account yet the head is empty, and no line closes an empty row. -->
   <ChatHead />
   <!-- The page over the field of signs, which follows the pointer anywhere on it: the tab and the
        frame's switcher say what a title would. -->

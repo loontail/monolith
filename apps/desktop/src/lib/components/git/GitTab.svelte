@@ -1,12 +1,12 @@
 <script lang="ts">
-  // "Git: <project>": the graph of one checkout, an island of the window's row
+  // "Git: <repository>": the graph of one checkout, an island of the window's row
   // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head of tools:
   // Filters (the refs in popovers: Alt+F) first, the sync ones, Branch (and the branch menu: Alt+B) and
-  // the rest, and Find at its end; or why there is none, one island. Which repository it shows is
-  // picked in the right column's head (Changes). The right panel stands beside it, the row's last island, with what the graph selects
-  // (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
+  // the rest, and Find at its end; or why there is none, one island. Each repository has a tab of its
+  // own: another one picked at the start of the graph's head opens its tab (lib/git/tabs.ts). The
+  // right panel stands beside it, the row's last island, with what the graph selects (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
   // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
-  // its head ends on a line there (`scrollEdge`).
+  // its head ends on its head's line.
   // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays for a moment, then gives way to a spinner in the middle of the graph's island
@@ -15,17 +15,19 @@
   // head of tools too, its own head at the island's top, and closed it gives the head and the graph
   // back as they were (GraphView keeps where its rows were).
   import { tick, untrack } from 'svelte';
-  import { Island, LoadingState, Steady } from '$lib/components/ui';
+  import { Island, LoadingState, Steady } from '@monolith/design-system';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { dayOf } from '$lib/days';
+  import { dayOf } from '@monolith/design-system/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { headCommit, paneOf } from '$lib/git/pane';
   import { closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
-  import { checkOut } from '$lib/git/open';
+  import { checkOut, whenRead } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { comeBack, keepShown, mainOf, openRepoTab, ownRepo, repoTab } from '$lib/git/tabs';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
@@ -39,7 +41,7 @@
   import { BRANCHES_CHORD, FILTERS_CHORD, pressed } from './toolbar';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keysMoveFocus } from '$lib/keys/modality';
-  import { islands } from '$lib/layout/island.svelte';
+  import { islands } from '@monolith/design-system/islands';
   import { layout } from '$lib/stores';
   import { GIT_GRAPH_LEAST } from '$lib/stores/layout.svelte';
 
@@ -47,11 +49,65 @@
   const t = i18n.t;
 
   let projectId = $derived(tab.projectId ?? '');
+
+  // ---- Its repository (lib/git/tabs.ts) ----
+
+  /** The repository it is the tab of; null until the project's list has it, or for none of its own. */
+  let own = $derived(ownRepo(tab));
+  /** The repository of what the project's Git shows in its tab (a worktree's own repository). */
+  let picked = $derived(mainOf(projectId, git.view(projectId, 'tab'))?.key ?? null);
+  /** It shows its own repository, not the project's pick: behind another tab, or before it is picked. */
+  let apart = $derived(own !== null && (!visible || picked !== own.key));
+
+  /** Its repository came on screen with it and was picked. */
+  let came = false;
+  /** The repository the project's Git showed when this tab last looked, while it is on screen. */
+  let last: string | null = null;
+  // On screen it shows its own checkout: what the project's Git shows in its tab where that is of its
+  // repository, else what it showed when it was last on screen, else its repository. One picked while
+  // it shows has a tab of its own, and this one keeps its own. A tab of no repository takes the one
+  // it shows as its own.
+  $effect.pre(() => {
+    const [on, mine, now] = [visible, own, picked];
+    // A worktree of its repository shown in it is kept too.
+    void git.view(projectId, 'tab')?.id;
+    untrack(() => {
+      if (!on || !projectId || tab.kind !== 'git') {
+        came = false;
+        last = null;
+        return;
+      }
+      if (tab.repo === undefined) {
+        const main = mainOf(projectId, git.view(projectId, 'tab'));
+        if (main) layout.patch(tab.id, { repo: main.key, title: repoTab(projectId, main).title });
+        return;
+      }
+      const view = git.view(projectId, 'tab');
+      if (!came) {
+        if (mine === null) return;
+        came = true;
+        last = mine.key;
+        if (now !== mine.key) git.showInTab(projectId, comeBack(projectId, tab.id, mine));
+        else if (view) keepShown(tab.id, view.id);
+        return;
+      }
+      if (now !== null && now !== last && now !== tab.repo && view) openRepoTab(projectId, view);
+      else if (now === mine?.key && view) keepShown(tab.id, view.id);
+      last = now;
+    });
+  });
+
+  /** The checkout it shows: its own repository apart, else what the project's Git shows in its tab. */
+  function shownHere(): RepoState | null {
+    if (own !== null && apart) return own.problem === null ? (git.repo(own.id) ?? null) : null;
+    return git.shown(projectId, 'tab');
+  }
+
   // A tab that opens shows the graph with the uncommitted changes selected and the right column as
   // the user left it, unless the click that opened it asked for a commit or a file of it: a commit or
   // a stash it asked for shows in Commit details.
   untrack(() => {
-    const opened = git.shown(tab.projectId ?? '', 'tab');
+    const opened = shownHere();
     const aimed = opened !== null && gitUi.aimed === opened.id;
     if (opened && !aimed) {
       opened.select({ kind: 'work' });
@@ -64,9 +120,9 @@
     if (visible && projectId) return git.attach(projectId);
   });
 
-  let view = $derived(git.view(projectId, 'tab'));
+  let view = $derived(own !== null && apart ? own : git.view(projectId, 'tab'));
   /** The checkout picked: it is read, and shows once its first reads are here. */
-  let asked = $derived(git.shown(projectId, 'tab'));
+  let asked = $derived(shownHere());
   const onScreen = new OnScreen(() => asked, 'tab');
   let repo = $derived(onScreen.repo);
   let several = $derived(git.repositories(projectId).length > 1);
@@ -89,7 +145,7 @@
     paneSeen = now;
     if (!visible || !repo || now === null) return;
     untrack(() => {
-      if (before !== null && before !== now) layout.followColumn(before, now);
+      if (before !== null && before !== now) whenRead(repo, () => layout.followColumn(before, now));
       if (shown !== 'commit' || now !== 'changes' || layout.panelShown !== 'commit') return;
       if (head !== null) repo.show(head);
       else if (known) layout.followColumn('commit', 'changes');
@@ -146,8 +202,9 @@
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
   /**
-   * "Check out a branch", Alt+B: the branch menu at the head's Branch tool, else at its ⋯ that holds
-   * it, else, a file in the graph's place, under that file's head.
+   * "Check out a branch", Alt+B or the branch in the Changes window's head: the branch menu under that
+   * branch while the window shows, else at the head's Branch tool, else at its ⋯ that holds it, else,
+   * a file in the graph's place, under that file's head.
    */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -157,6 +214,7 @@
       return;
     }
     switchAt =
+      document.querySelector<HTMLElement>('aside[data-panel="changes"] [data-git-branch="button"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="branch"]') ??
       root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-tool="more"]') ??
       root.querySelector<HTMLElement>('[data-git-middle] [data-pane-head]');
@@ -200,11 +258,16 @@
     else if (pressed(event, BRANCHES_CHORD)) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
     else if (pressed(event, FILTERS_CHORD)) gitUi.refs = gitUi.refs === repo.id ? null : repo.id;
     else if (event.key === 'Escape') {
-      // The right column standing over the graph gives way first. The key moved the focus: the
+      // The right column standing over the graph gives way first; then what runs on a pill or a
+      // node stops, as its × would; then the selection goes back. The key moved the focus: the
       // rows' ring shows, after a click too.
-      if (!closeOverView() && !repo.back()) return;
-      keysMoveFocus();
-      void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
+      const run = repo.live.stoppable;
+      const over = closeOverView();
+      if (!over && run) repo.cancel(run);
+      else if (over || repo.back()) {
+        keysMoveFocus();
+        void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
+      } else return;
     } else if (ctrl && event.code === 'KeyZ') {
       if (event.shiftKey) redo();
       else undo();
@@ -246,7 +309,7 @@
                under them until it is read, then takes their place. -->
           <Island main class="flex-1" data-git-graph-island>
             <div
-              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'invisible']}
+              class={['relative flex min-h-0 min-w-0 flex-1 flex-col', away && 'give-way']}
               data-git-middle
               data-pane
             >

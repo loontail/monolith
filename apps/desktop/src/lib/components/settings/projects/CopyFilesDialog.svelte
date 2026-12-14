@@ -4,8 +4,8 @@
   // (Ctrl+Enter) writes the file at the checkout root from the version it was read at: when it changed
   // on disk meanwhile, nothing is written and the dialog offers the new file or to save anyway.
   // An empty list removes the file.
-  import { Button, Dialog, Textarea } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog, Textarea } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { otherKey, primaryKey } from '$lib/platform';
   import type { ProjectId, ProjectWorktree } from '$lib/ipc/client';

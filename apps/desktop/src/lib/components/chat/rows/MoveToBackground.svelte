@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Run in background" on a command or an agent that has run for two seconds: the turn goes on
   // without it. Busy until the CLI says that it moved; a refusal is a notice.
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import { canMoveToBackground } from '$lib/chat/live';
   import type { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

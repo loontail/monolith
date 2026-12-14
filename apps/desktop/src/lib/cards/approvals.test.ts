@@ -20,7 +20,7 @@ import {
   subagentCard,
 } from '$lib/dev/mocks/cards';
 import { handle } from '$lib/diff/worker';
-import { Gate } from '$lib/gate.svelte';
+import { Gate } from '@monolith/design-system/gate';
 import type { InteractionRequest, PolicyView, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { app, policy } from '$lib/stores';

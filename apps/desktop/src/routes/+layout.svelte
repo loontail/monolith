@@ -1,12 +1,11 @@
 <script lang="ts">
   // Geist Sans and Geist Mono ship with the app (the CSP allows only same-origin fonts).
-  import '@fontsource-variable/geist';
-  import '@fontsource-variable/geist-mono';
+  import '@monolith/design-system/fonts';
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { followModality } from '$lib/keys/modality';
   import { quietPageMenu } from '$lib/pageMenu';
-  import { followScrollbars } from '$lib/scrollbars';
+  import { followScrollbars } from '@monolith/design-system/scrollbars';
 
   let { children }: { children: Snippet } = $props();
 

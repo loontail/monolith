@@ -10,7 +10,7 @@
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
 //   answers by itself, and no error offers another identity or account.
 
-import { PLAIN_SIGN, type MarkSign } from '$lib/identity';
+import { PLAIN_SIGN, type MarkSign } from '@monolith/design-system/identity';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
 import { targetId, type OpenOptions, type TabRef, type TabTarget } from '$lib/layout/strip';

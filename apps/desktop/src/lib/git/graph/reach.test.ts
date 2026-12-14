@@ -33,3 +33,23 @@ describe('one commit among the ancestors of another', () => {
     expect(reaches(graph, 'm2', 'nowhere', 2)).toBeNull();
   });
 });
+
+describe('in date order', () => {
+  /** The rows as git gives them with --date-order; `deep`'s parent is on a page not read yet. */
+  const ordered = { ...graph, ordered: true };
+
+  it('says no where the walk passes the ancestor’s row, though older commits are not read', () => {
+    expect(reaches(ordered, 'deep', 'm0')).toBe(false);
+    expect(reaches(graph, 'deep', 'm0')).toBeNull();
+    expect(reaches(ordered, 'm2', 's2')).toBe(false);
+    expect(reaches(ordered, 'm2', 's1')).toBe(true);
+  });
+
+  it('walks from several commits at once: one of them is enough', () => {
+    expect(reaches(ordered, ['s2', 'm0'], 's1')).toBe(true);
+    expect(reaches(ordered, ['root', 'm0'], 's1')).toBe(false);
+    // A start that was never read: nothing is known of it.
+    expect(reaches(ordered, ['never read', 'm0'], 's1')).toBeNull();
+    expect(reaches(ordered, ['never read', 'm2'], 's1')).toBe(true);
+  });
+});

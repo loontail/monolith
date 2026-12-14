@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
@@ -99,6 +99,20 @@ describe('the buttons', () => {
     expect($('[data-panel]').hasAttribute('data-island')).toBe(true);
     expect($('[data-panel]').classList).toContain('surface-sheet');
     expect($('[data-panel]').previousElementSibling?.hasAttribute('data-island-gap')).toBe(true);
+  });
+
+  it('leave the panel’s name whole: what follows it, and what stands at its end, give way', async () => {
+    layout.openPanel('changes');
+    show(Frame, {});
+    await settle();
+    const head = $('[data-panel] [data-pane-head]');
+    // The head is the container its narrow look asks.
+    expect(head.className).toContain('@container/head');
+    expect(head.querySelector('[data-panel-title]')?.textContent?.trim()).toBe('Changes');
+    expect(head.querySelector('[data-panel-title]')?.classList).toContain('shrink-0');
+    // Its page grows to its end part, which stands before its actions.
+    expect(head.querySelector('[data-crumbs]')?.classList).toContain('grow');
+    expect(PANELS.find((p) => p.id === 'changes')?.end).toBeDefined();
   });
 
   it('carry the marks of their panels, in their names too', async () => {

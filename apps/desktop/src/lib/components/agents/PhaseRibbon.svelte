@@ -11,7 +11,7 @@
   import { phaseFacts } from '$lib/agents/words';
   import type { WorkflowAgentRow } from '$lib/chat/events';
   import { formatSpan } from '$lib/chat/format';
-  import { CardList } from '$lib/components/ui';
+  import { CardList } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { kTokens } from '$lib/usage/tokens';
   import { PHASE_MARK, RUN_AGENT_MARK } from './marks';

@@ -2,8 +2,8 @@
   // "Save your changes?": a file's tab with edits that could not save by
   // themselves (a conflict, an agent writes it, a read-only file, a failed save) is closing. Nothing
   // is written without the click.
-  import { Button, CardList, Dialog } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { Button, CardList, Dialog } from '@monolith/design-system';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
   import { files } from '$lib/workspace/files';

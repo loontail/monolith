@@ -2,8 +2,8 @@
   // The dialogs of Git, mounted once over the window: what SSH asks for a
   // running operation stands over everything, then the core's question, then the dialog a click asked for.
   // One that closes stays for the end of its motion.
-  import { ConfirmDialog } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { ConfirmDialog } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitDialogs, gitOps } from '$lib/git';
   import type { GitDialog } from '$lib/git/dialogs.svelte';
   import { validName } from '$lib/git/names';

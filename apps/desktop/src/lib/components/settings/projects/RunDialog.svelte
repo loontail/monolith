@@ -2,7 +2,7 @@
   // "Run": the one command line a new worktree's first chat
   // runs in a terminal tab, after the worktree's own trust. Monolith keeps it; the repository never
   // sets it, and this dialog's Save is the only way it changes. An empty line is none.
-  import { Button, Dialog, Input } from '$lib/components/ui';
+  import { Button, Dialog, Input } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import { worktreeSetup } from '$lib/stores';

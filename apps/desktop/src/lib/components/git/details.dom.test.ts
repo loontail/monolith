@@ -12,7 +12,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, setFilesTree } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
-import { $, AFTER_SECTION, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, AFTER_SECTION, all, cleanup, press, settle, show } from '@monolith/design-system/dom';
 import DetailsOf from './CommitDetails.svelte';
 import SummaryOf from './CommitsSummary.svelte';
 import StashOf from './StashDetails.svelte';

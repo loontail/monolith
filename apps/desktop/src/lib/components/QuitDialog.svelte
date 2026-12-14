@@ -5,8 +5,8 @@
   // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also
   // while the files are being saved, so a save that hangs holds nobody. Before a restart into the
   // app's update it is "Restart to update?", with the same lists.
-  import { Button, CardList, Dialog, ItemRow, Tip, type MarkState } from '$lib/components/ui';
-  import { Clock } from '$lib/components/ui/icons';
+  import { Button, CardList, Dialog, ItemRow, Tip, type MarkState } from '@monolith/design-system';
+  import { Clock } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { quitFlow } from '$lib/quit';
   import { quitReason, unsavedState, type QuitReason as Reason, type UnsavedState } from '$lib/quit/model';

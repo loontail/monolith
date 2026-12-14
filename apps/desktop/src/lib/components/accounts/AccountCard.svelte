@@ -5,11 +5,12 @@
   // its tooltip), and when the figures came. Only this account's figures stand here; the other
   // accounts' rows say a word at most, so the menu never compares what is left (hard constraint 5).
   // Choosing the card opens the account's page in Settings; a removed account has no page there,
-  // and its card only shows.
+  // and its card only shows. What it says quietly is in the secondary tone, as a menu's words are:
+  // the card is a veil of the light over the menu's frost, where the faintest tone would not hold.
   import { cardFoot, cardWindows, LOW } from '$lib/accounts/limits';
   import { conditionOf } from '$lib/accounts/state.svelte';
-  import { CutText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '$lib/components/ui';
-  import { Settings } from '$lib/components/ui/icons';
+  import { CutText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '@monolith/design-system';
+  import { Settings } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { limits, ui } from '$lib/stores';
@@ -67,7 +68,7 @@
   {#if windows.length > 0}
     <!-- The whole width of the card: a name ("Week, Fable"), its bar, its figure, its reset. -->
     <span
-      class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-2 text-caption tabular-nums"
+      class="grid grid-cols-[76px_minmax(0,1fr)_36px_auto] items-center gap-x-2.5 gap-y-2 text-caption tabular-nums"
       data-account-limits
     >
       {#each windows as w (w.id)}
@@ -85,7 +86,7 @@
           {#snippet children({ props })}
             <span
               {...props}
-              class={['min-w-0', w.reached ? 'text-attention' : 'text-faint']}
+              class={['min-w-0', w.reached ? 'text-attention' : 'text-muted']}
               data-limit-resets={w.reached ? 'until' : 'resets'}
             >
               <CutText text={w.resets ?? ''} aria-hidden="true" />
@@ -95,6 +96,6 @@
         </Tip>
       {/each}
     </span>
-    {#if foot}<span class="text-caption text-faint" data-account-limits-foot>{foot}</span>{/if}
+    {#if foot}<span class="text-caption text-muted" data-account-limits-foot>{foot}</span>{/if}
   {/if}
 </Menu.Card>

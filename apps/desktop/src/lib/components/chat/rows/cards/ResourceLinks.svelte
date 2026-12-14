@@ -2,8 +2,8 @@
   // An MCP call's resource links, each with its type and size. A `file:` link on a local
   // drive is a path link (it opens only when it is in the chat's roots), a web link goes through the
   // confirm dialog, anything else stays text.
-  import { Pressable, Tip } from '$lib/components/ui';
-  import { File as FileIcon, FileTypeIcon, Globe } from '$lib/components/ui/icons';
+  import { Pressable, Tip } from '@monolith/design-system';
+  import { File as FileIcon, FileTypeIcon, Globe } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ResourceLink } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';

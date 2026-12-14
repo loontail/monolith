@@ -10,12 +10,12 @@ import { git } from '$lib/git';
 import { openCommit } from '$lib/git/open';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
-import { islands } from '$lib/layout/island.svelte';
+import { islands } from '@monolith/design-system/islands';
 import { gitId } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
 import { runAction } from '../shell/actions';
-import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import Harness from './fixtures/GitColumn.svelte';
 
 // Where it stands and what it does, not how it moves: what moves ends at once (lib/motion).

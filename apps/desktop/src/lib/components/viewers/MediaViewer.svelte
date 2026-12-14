@@ -22,7 +22,7 @@
     setLayerRoot,
     Slider,
     Timeline,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     FileTypeIcon,
     Info,
@@ -34,10 +34,10 @@
     Volume1,
     Volume2,
     VolumeX,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import {
     bitrate,
     clock,
@@ -455,12 +455,14 @@
           <Popover.Content
             side="top"
             align="center"
-            width={48}
+            width={42}
             class="min-w-0"
             label={t('preview.media.volume')}
             data-media-volumes
           >
-            <div class="flex flex-col items-center gap-1.5 py-1">
+            <!-- The slider and Mute, 26 wide and 6 round, stand 8 px into the panel's 14 round on
+                 every side: one curve with its corners. -->
+            <div class="flex flex-col items-center gap-1.5">
               <Slider
                 vertical
                 label={t('preview.media.volume')}
@@ -541,7 +543,7 @@
             label={t('preview.media.info')}
             data-media-facts
           >
-            <CutText text={name} tip class="pb-2 text-label text-faint" />
+            <CutText text={name} tip class="pb-2 text-label text-muted caps-top" />
             <CardList>
               {#each facts as fact (fact.name)}
                 <KeyValueRow name={fact.name} value={fact.value} data-media-fact />

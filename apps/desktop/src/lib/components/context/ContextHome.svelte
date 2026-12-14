@@ -19,7 +19,7 @@
     StateMark,
     Tip,
     type MarkState,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import { baseName, share } from '$lib/context/format';
   import { needsProcess, serverButtons, type ServerItem } from '$lib/context/model';

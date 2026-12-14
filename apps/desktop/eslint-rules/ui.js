@@ -1,6 +1,6 @@
-// The design system's lint rules. `ui-tokens` holds
+// The design system’s lint rules. `ui-tokens` holds
 // everywhere, without exceptions: colours, text sizes, radii, layers, shadows and times have
-// names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-colours`
+// names (the design system’s tokens.css and theme.css), and nothing is under 12 px. `ui-colours`
 // keeps every colour in the palette, in components, scripts and stylesheets (./colours.js).
 // `ui-classes` keeps what the primitives draw in the primitives (./primitives.js). `ui-space` keeps
 // space, sizes and type to their tokens too (./space.js).
@@ -64,7 +64,7 @@ const uiTokens = {
     docs: { description: 'Design tokens only: named colours, sizes, radii, layers, shadows and times.' },
     schema: [],
     messages: {
-      colour: '"{{name}}" is a fixed colour: use a token (src/styles/theme.css).',
+      colour: '"{{name}}" is a fixed colour: use a token (the design system’s theme.css).',
       alpha: '"{{name}}": a colour at a share of its own; use a named token (a soft ground: --*-soft).',
       old: '"{{name}}" is a name from before the redesign (design-system.md 5.9 has the new one).',
       size: '"{{name}}": use a named text size (text-caption to text-hero, text-code).',
@@ -72,7 +72,7 @@ const uiTokens = {
       layer: '"{{name}}": use a named layer (z-over to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',
-      unknown: '"{{name}}" builds no CSS: the colours are the tokens of src/styles/theme.css.',
+      unknown: '"{{name}}" builds no CSS: the colours are the tokens of the design system’s theme.css.',
       small: 'Text under 12 px ({{name}}).',
     },
   },

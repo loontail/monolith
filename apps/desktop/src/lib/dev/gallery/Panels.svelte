@@ -20,8 +20,8 @@
     StickyFoot,
     Tabs,
     Textarea,
-  } from '$lib/components/ui';
-  import { Branch, Clock, Minus, Plus } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, Clock, Minus, Plus } from '@monolith/design-system/icons';
   import { ACCOUNTS, RINGS } from './colors';
 
   let tab = $state('loaded');
@@ -43,6 +43,7 @@
 <div class="flex flex-wrap gap-6">
   <aside
     class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+    data-pane
   >
     <Bar inset="panel" title="Context" />
     <Tabs
@@ -166,6 +167,7 @@
 
   <aside
     class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+    data-pane
   >
     <Bar inset="panel" title="Changes" />
     <div class="flex shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[5px]">
@@ -236,6 +238,7 @@
 
   <aside
     class="flex h-[560px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+    data-pane
     data-panel="work"
   >
     <Bar inset="panel" title="Agents" ends>

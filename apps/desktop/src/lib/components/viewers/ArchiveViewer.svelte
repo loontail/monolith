@@ -46,12 +46,12 @@
     SearchField,
     Tag,
     TreeRow,
-  } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
-  import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '@monolith/design-system/icons';
   import type { ArchiveEdit, ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { notices } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
@@ -75,7 +75,6 @@
     type ArchiveRow,
   } from '$lib/workspace/previewData';
   import { nameProblem } from '$lib/workspace/tree';
-  import { keepsLine } from '../file/pane';
   import ArchiveCard from '../files/ArchiveCard.svelte';
   import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
   import ArchiveTreeMenu, {
@@ -246,6 +245,9 @@
       shownAt(archiveOps.card, place),
   );
 
+  /** Px the header gives the summary; under `SUMMARY_LEAST` it is left out. */
+  let summaryRoom = $state(Infinity);
+  const SUMMARY_LEAST = 64;
   /** The header's words: the format, the files and the sizes. */
   let summary = $derived.by(() => {
     const l = listing;
@@ -866,8 +868,16 @@
 </script>
 
 {#snippet head()}
-  <!-- What the archive holds gives way before the name and the folders it is in. -->
-  <CutText text={summary} tip class="shrink-[99999] text-label text-faint" data-file-head />
+  <!-- What the archive holds gives way before the name and the folders it is in; with less room
+       than a few words it is left out, never a letter or two of it. -->
+  <span class="flex min-w-0 shrink-[99999]" bind:clientWidth={summaryRoom}>
+    <CutText
+      text={summary}
+      tip
+      class={['text-label text-faint', summaryRoom < SUMMARY_LEAST && 'invisible']}
+      data-file-head
+    />
+  </span>
   {#if listing && !writable(listing.write)}
     <Tag text={t('preview.archive.readOnly')} data-file-head-badge />
   {/if}
@@ -903,6 +913,8 @@
   </span>
 {/snippet}
 
+<!-- A row's chevron stands under the filter's glyph in the head (12 px into the field, the field
+     and the rows 6 into the pane), as the Files panel's under its field's. -->
 {#snippet rowView(row: ArchiveRow, at: number)}
   {@const entry = row.node.entry}
   {@const link = entry && entry.link !== null && entry.link !== undefined}
@@ -911,7 +923,7 @@
     <TreeRow
       id={domId(row)}
       class="absolute inset-x-0"
-      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      style="top: {at * ROW}px; padding-left: {12 + 15 * row.depth}px"
       depth={row.depth}
       kind={entry ? 'file' : 'folder'}
       name={nameValue}
@@ -932,7 +944,7 @@
     <TreeRow
       id={domId(row)}
       class="absolute inset-x-0"
-      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      style="top: {at * ROW}px; padding-left: {12 + 15 * row.depth}px"
       depth={row.depth}
       kind={entry ? 'file' : 'folder'}
       open={row.open}
@@ -987,12 +999,7 @@
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1">
       <!-- The tree: an island of its own beside the file's, its filter in its head. -->
-      <IslandSide
-        rest={VIEW}
-        {...paneSide('previewSide', t('viewer.sideWidth'))}
-        data-archive-side
-        {@attach keepsLine}
-      >
+      <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))} data-archive-side>
         <Bar inset="browser" gap={8}>
           {#if listing}
             <SearchField

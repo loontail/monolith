@@ -46,7 +46,7 @@
   // weight each ($lib/workspace/ansi: the theme gives the 16 colours their values and keeps every
   // other colour readable). With `links`, its web addresses and paths are links, as the chat's.
   import type { Component } from 'svelte';
-  import { look } from '$lib/theme.svelte';
+  import { look } from '@monolith/design-system/theme';
   import { ansiInk } from '$lib/workspace/ansi';
 
   interface Props {

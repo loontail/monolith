@@ -5,8 +5,8 @@
   // the text, the undo history and the scroll position. A text that cannot be read says so and
   // offers Show in Explorer.
   import { untrack } from 'svelte';
-  import { Button, EmptyState, LoadingState, Strip } from '$lib/components/ui';
-  import { CircleX } from '$lib/components/ui/icons';
+  import { Button, EmptyState, LoadingState, Strip } from '@monolith/design-system';
+  import { CircleX } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsStat } from '$lib/ipc/bindings';
   import { layout } from '$lib/stores';

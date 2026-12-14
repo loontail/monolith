@@ -6,11 +6,11 @@
   // confirm. A form this build cannot show in full offers only Decline. What is typed into the form
   // goes to the server alone: it is in no event, log or record.
   import { untrack } from 'svelte';
-  import { Button, DecisionBox, DecisionFrame } from '$lib/components/ui';
+  import { Button, DecisionBox, DecisionFrame } from '@monolith/design-system';
   import { serverName } from '$lib/cards/decision';
   import { answerFor, elicitationPayload, optionGroups } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, links, sessions } from '$lib/stores';
   import type { CardProps } from './frame';
@@ -128,7 +128,7 @@
         label={t(url ? 'card.elicitation.open' : 'card.elicitation.submit')}
         variant="primary"
         keys={caps}
-        disabled={!gate.armed || (sending && pressed !== 'submit')}
+        disabled={gate.shut || (sending && pressed !== 'submit')}
         busy={pressed === 'submit'}
         onclick={(ev: MouseEvent) => {
           if (gate.takes(ev)) void send();
@@ -140,7 +140,7 @@
     {#if decline}
       <Button
         variant="ghost"
-        disabled={!gate.armed || (sending && pressed !== 'decline')}
+        disabled={gate.shut || (sending && pressed !== 'decline')}
         busy={pressed === 'decline'}
         onclick={(ev: MouseEvent) => {
           if (gate.takes(ev)) refuse();

@@ -2,7 +2,7 @@
 // those that stay as they are, with Replace as the answer Enter gives; Cancel answers no.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, settle, show } from '$lib/components/ui/dom';
+import { cleanup, settle, show } from '@monolith/design-system/dom';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { type Answer, archiveOps, type Question } from '$lib/workspace/archiveOps.svelte';
 import ArchiveQuestion from './ArchiveQuestion.svelte';

@@ -4,7 +4,7 @@
   // whether the installed ones update themselves, and the shell of new terminals. Opening it makes
   // no request.
   import { onMount } from 'svelte';
-  import { CardList, LoadingState } from '$lib/components/ui';
+  import { CardList, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorText } from '$lib/lsp/store.svelte';
   import { lsp } from '$lib/stores';
@@ -13,6 +13,7 @@
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import SettingSwitch from '../SettingSwitch.svelte';
+  import { ROW_STATE } from '../states';
   import InstallDialog from './InstallDialog.svelte';
   import LanguageRow from './LanguageRow.svelte';
   import ShellRow from './ShellRow.svelte';
@@ -63,7 +64,7 @@
         onretry={() => void lsp.load()}
       />
     {:else}
-      <div data-languages-loading><LoadingState scale="row" /></div>
+      <div data-languages-loading><LoadingState scale="row" class={ROW_STATE} /></div>
     {/if}
     <SettingSwitch setting="lsp.autoUpdate" row="lsp-auto-update" label={t('settings.editor.autoUpdate')} />
   </CardList>

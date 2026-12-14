@@ -3,7 +3,7 @@
 // named. Its e-mail stands beside them only where the core knows it (its view's `email`, from the
 // CLI's own `auth status` in this run).
 
-import { hasHidden } from '$lib/cards/visibleText';
+import { hasHidden } from '@monolith/design-system/visibleText';
 import type { ProfileView } from '$lib/runtime/types';
 
 /** The agent in prose and in account names. */

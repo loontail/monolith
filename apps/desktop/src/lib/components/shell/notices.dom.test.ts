@@ -2,11 +2,11 @@
 // them, where they stand, and that their stack never grows past its place.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
-import { overlays } from '$lib/overlays.svelte';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
+import { overlays } from '@monolith/design-system/overlays';
 import { layout, notices, updates } from '$lib/stores';
 import { NOTICE_MS } from '$lib/stores/notices.svelte';
-import Settling from '../ui/fixtures/Settling.svelte';
+import Settling from '@monolith/design-system/fixtures/Settling.svelte';
 import Notices from './Notices.svelte';
 import {
   keepClear,

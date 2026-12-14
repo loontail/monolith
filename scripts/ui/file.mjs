@@ -2,7 +2,7 @@
 // its header and its folders, popover, status line, strips, find bar, menu, modes (Blame, History)
 // and states, over the dev mocks' world `ref`.
 
-import { mock, pause, ref, same } from './lib.mjs';
+import { checked, expectCapsAtPadding, handoverBlinks, mock, pause, ref, same, watchHandover } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
 // Its name stands 18 px in from the sheet's edge, over the editor's gutter; its chips end 16 from the
@@ -114,6 +114,8 @@ export const scenes = {
     if (await page.locator('[data-file-popover] [data-fact], [data-file-popover] [role="switch"]').count())
       throw new Error('the popover of a text lists its facts');
     same('its actions', await doing(page), ['path', 'relative', 'explorer', 'reload']);
+    // The name's capitals 14 under its top, where its padding puts its words.
+    await expectCapsAtPadding(page, '[data-file-popover]', 'its name');
     await pause(page, 300);
   }),
   'file-popover-preview': mock(at('README.md'), async (page) => {
@@ -253,6 +255,8 @@ export const scenes = {
     await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
+    // Its title's capitals as far under its top as its words stand from its side.
+    await expectCapsAtPadding(page, '[data-git-blame-card]', 'its title');
     await shot('hover');
     // The keys' way: the text's menu shows the commit of the caret's line, the focus in its card.
     await page.mouse.move(700, 500);
@@ -371,6 +375,24 @@ export const scenes = {
     // Its details in Commit details, the right column beside the tab.
     await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
+  }),
+  // Edit to History, the history answering at once, while the spinner fades in, and right after it
+  // did: no frame shows neither the file nor a spinner, and a spinner left alone stays its time.
+  'file-history-steady': checked('file-history-steady', FLAGS, async (page) => {
+    for (const ms of [60, 180, 280, 600]) {
+      const url = new URL(page.url());
+      const flags = (url.searchParams.get('devMocks') ?? '').split(',').filter((f) => !f.startsWith('git-history-ms'));
+      url.searchParams.set('devMocks', [...flags, `git-history-ms:${ms}`].join(','));
+      await page.goto(url.href);
+      await editor(page);
+      await watchHandover(page, '[data-file-tab] [data-file-bodies]');
+      await page.getByRole('tab', { name: 'History' }).click();
+      await page.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 10_000 });
+      await pause(page, 700);
+      const { frames, out } = await handoverBlinks(page, 240);
+      if (frames < 20) throw new Error(`answered in ${ms} ms: only ${frames} frames were drawn`);
+      if (out.length > 0) throw new Error(`answered in ${ms} ms: ${out.slice(0, 4).join('; ')}`);
+    }
   }),
   // The folders of the header: one opens in the Files panel, open and in view.
   'file-crumbs': mock(FLAGS, async (page) => {
@@ -517,6 +539,9 @@ export const scenes = {
       .locator('[data-file-strip="large"] [data-strip-do]')
       .evaluateAll((all) => all.map((el) => `${el.dataset.stripDo}:${el.innerText.trim()}`));
     if (actions.join() !== 'reveal:Show in Explorer') throw new Error(`the strip offers ${actions.join()}`);
+    // Read-only, line by line: no lone Edit pill says otherwise.
+    const pills = await page.locator('[data-file-tab] [data-measure="chips"]').count();
+    if (pills !== 0) throw new Error('a text too large to edit has a pill');
     await pause(page, 300);
   }),
   // A text that cannot be read: why, then Try again, then Show in Explorer.

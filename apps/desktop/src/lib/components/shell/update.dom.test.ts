@@ -3,7 +3,7 @@
 // cross that puts it away. It stands after the other notices, nearest Settings.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import type { Result } from '$lib/runtime/types';
 import { layout, notices, updates } from '$lib/stores';
 import { updatesPort, useUpdatesPort, type UpdateState, type UpdatesPort } from '$lib/updates/port';

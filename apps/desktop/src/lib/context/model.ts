@@ -15,7 +15,7 @@ import type {
 import { isConnector, serverRows } from '$lib/extensions/model';
 import type { ContextFileProblem, ContextFiles, ContextHook, ToolScope } from '$lib/ipc/bindings';
 import type { SessionListItem } from '$lib/ipc/client';
-import type { MarkState, Tone } from '$lib/components/ui';
+import type { MarkState, Tone } from '@monolith/design-system';
 import type { PanelContext, PanelMark } from '$lib/components/shell/registry';
 import { baseName, clock, hookTime, logClock, seconds, share, type Translate } from './format';
 

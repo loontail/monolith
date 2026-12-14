@@ -3,8 +3,8 @@
   // with Rename and Remove, and the author its commits carry with Edit author; then what is not
   // written yet, its integrations, and signing.
   import { tick } from 'svelte';
-  import { Button, CardList, Menu, Notice, Tip } from '$lib/components/ui';
-  import { PenLine, TriangleAlert } from '$lib/components/ui/icons';
+  import { Button, CardList, Menu, Notice, Tip } from '@monolith/design-system';
+  import { PenLine, TriangleAlert } from '@monolith/design-system/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import { codeWords, FIELD_WORDS, labelProblem, LIMITS, refusalText } from '$lib/git-profiles/model';

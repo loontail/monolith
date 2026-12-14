@@ -1,4 +1,4 @@
-// What Tailwind builds from the app's stylesheet (src/app.css): `known(token)` says whether a class
+// What Tailwind builds from the app's stylesheet (src/app.css, with the design system's): `known(token)` says whether a class
 // has CSS. With the colours cleared to the tokens (`--color-*: initial`), a
 // colour class of another name builds nothing and would vanish without a word; `monolith/ui-tokens`
 // asks here.
@@ -18,6 +18,15 @@ const { __unstable__loadDesignSystem: loadDesignSystem } = await import(
 const PACKAGES = {
   tailwindcss: join(dirname(require.resolve('tailwindcss/package.json')), 'index.css'),
   'tw-animate-css': join(app, 'node_modules', 'tw-animate-css', 'dist', 'tw-animate.css'),
+  '@monolith/design-system/styles.css': join(
+    app,
+    'node_modules',
+    '@monolith',
+    'design-system',
+    'src',
+    'styles',
+    'index.css',
+  ),
 };
 
 const entry = join(app, 'src', 'app.css');

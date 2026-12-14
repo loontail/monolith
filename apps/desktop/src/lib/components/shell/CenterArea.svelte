@@ -21,13 +21,13 @@
   import { untrack } from 'svelte';
   import { afterPaint } from '$lib/afterPaint';
   import { chatWidth } from '$lib/browser/split';
-  import { Island, IslandGap, LoadingState } from '$lib/components/ui';
+  import { Island, IslandGap, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
+  import { ISLAND_GAP, islands } from '@monolith/design-system/islands';
   import type { TabKind, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
   import { KeptViews } from './kept';
   import { TABS, tabLabel } from './registry';
@@ -116,7 +116,10 @@
     if (layout.beside) return islands.claim({ left: column + ISLAND_GAP, right: 0 });
   });
 
-  /** A view kept behind another tab: unseen, untouched, and skipped by the engine. */
+  /**
+   * A view kept behind another tab: unseen, untouched, and skipped by the engine; marked `data-kept`,
+   * so what measures in it waits until it shows (ui/keptView.ts).
+   */
   const HIDDEN = 'pointer-events-none invisible [content-visibility:hidden]';
 
   /** On screen: the active tab (or the one that stays through a press's frame), and the chat beside a page. */
@@ -152,6 +155,7 @@
         style={on ? place(tab) : undefined}
         inert={!on}
         aria-hidden={!on}
+        data-kept={on ? undefined : ''}
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}
@@ -171,6 +175,7 @@
         style={on ? place(tab) : undefined}
         inert={!on}
         aria-hidden={!on}
+        data-kept={on ? undefined : ''}
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}

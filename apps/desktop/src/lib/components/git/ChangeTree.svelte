@@ -8,7 +8,7 @@
   // and the keys' ring are as wide as the card, rounded only where the card rounds them. In a section
   // (`PanelBody` `sections`) a row is a plate 2 px in from its sides, as the list's rows are.
   import type { Snippet } from 'svelte';
-  import { CardList, sectioned, TreeRow } from '$lib/components/ui';
+  import { CardList, sectioned, TreeRow } from '@monolith/design-system';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, letterOf } from '$lib/git/changes';
   import { treeLines, type TreeLine } from '$lib/git/fileTree';

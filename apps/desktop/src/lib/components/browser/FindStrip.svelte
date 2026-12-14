@@ -4,8 +4,8 @@
   import { untrack } from 'svelte';
   import { MAX_FIND } from '$lib/browser/model';
   import type { Find, Page } from '$lib/browser/store.svelte';
-  import { IconButton, Input } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, Search, X } from '$lib/components/ui/icons';
+  import { IconButton, Input } from '@monolith/design-system';
+  import { ChevronDown, ChevronUp, Search, X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
 

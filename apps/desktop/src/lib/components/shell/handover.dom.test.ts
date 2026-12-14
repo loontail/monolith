@@ -7,7 +7,8 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { tabRename } from '$lib/chat/titleEdit.svelte';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';
@@ -161,7 +162,7 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     }
   });
 
-  it('a double click makes the title in its tab the field itself, all of it selected', async () => {
+  it('Rename makes the title in its tab the field itself, all of it selected; a double click does not', async () => {
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     ui.openChat('a', 'p1');
     show(Centre, {});
@@ -172,6 +173,9 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     const title = $('[data-tab-head] [data-chat-title]');
     const text = title.textContent?.trim() ?? '';
     title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(title.querySelector('input')).toBeNull();
+    tabRename.ask('a');
     await settle();
     // In the title's own place, with its look: no box around it.
     const field = title.querySelector<HTMLInputElement>('input[aria-label="Chat title"]');

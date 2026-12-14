@@ -6,7 +6,7 @@
   // new version on disk is loaded again, its glyphs taking the old ones' place once they are in. A
   // font inside an archive is loaded from its bytes.
   import { onDestroy } from 'svelte';
-  import { Button, CutText, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
+  import { Button, CutText, Input, LoadingState, Slider, Tip } from '@monolith/design-system';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl, workspace } from '$lib/workspace';

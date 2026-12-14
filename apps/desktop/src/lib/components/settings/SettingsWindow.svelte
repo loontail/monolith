@@ -10,7 +10,7 @@
   import type { Component } from 'svelte';
   import { tick, untrack } from 'svelte';
   import { afterPaint } from '$lib/afterPaint';
-  import { ErrorState, Held, Steady, Window } from '$lib/components/ui';
+  import { ErrorState, Held, Steady, Window } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, settingsAccount, ui } from '$lib/stores';
   import type { SettingsSection } from '$lib/settings/sections';

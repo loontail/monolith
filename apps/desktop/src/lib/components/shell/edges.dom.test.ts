@@ -6,7 +6,7 @@ import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { layout } from '$lib/stores';
 import { PANES } from '$lib/stores/layout.svelte';
-import { $, cleanup, press, settle, show } from '../ui/dom';
+import { $, cleanup, press, settle, show } from '@monolith/design-system/dom';
 import EdgeOf from './PaneEdge.svelte';
 
 const PaneEdge = EdgeOf as unknown as Component<Record<string, unknown>>;

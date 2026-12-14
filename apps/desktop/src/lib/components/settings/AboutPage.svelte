@@ -3,7 +3,7 @@
   // click, Restart to update once a newer one is known, and the switch of the automatic checks), the
   // programs Monolith works with, the folders it keeps, and what is wrong with the app.
   import { onMount, tick } from 'svelte';
-  import { BrandMark, Button, CardList, SettingRow } from '$lib/components/ui';
+  import { BrandMark, Button, CardList, SettingRow } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { api, type ProgramRow as Program } from '$lib/ipc/client';
   import { ABOUT_PROGRAMS } from '$lib/settings/about';

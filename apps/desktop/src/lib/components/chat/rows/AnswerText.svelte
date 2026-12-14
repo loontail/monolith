@@ -3,8 +3,8 @@
   // its own blocks (complete ones once), so a frame only touches the growing tail. A typed
   // `/context` or `/usage` answer shows its structured copy. Between the steps of opened work it is
   // set quieter (`muted`).
-  import { ContextMenu } from '$lib/components/ui';
-  import { Copy } from '$lib/components/ui/icons';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Copy } from '@monolith/design-system/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
   import type { TextItem } from '$lib/chat/timeline.svelte';

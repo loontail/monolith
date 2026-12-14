@@ -17,14 +17,15 @@
 </script>
 
 <script lang="ts">
-  // Choosing a repository: a menu that picks among `repoRows`, each its name over its branch (or what
-  // is wrong with it), the one that shows checked. Nothing else: worktrees are made and shown from
-  // Filters, the Worktrees panel and the refs' menus. Opening it reads the list again for the
-  // branches, as their HEAD files say: nothing of their changes is read for it.
+  // Choosing a repository: a menu that picks among `repoRows`, each by its name alone (the branch is
+  // the Changes window's own button), a second line only where something is wrong with it ("Sign in
+  // to GitLab"), the one that shows checked; in Git another repository is another tab. Nothing else:
+  // worktrees are made and shown from Filters, the Worktrees panel and the refs' menus. Opening it
+  // reads the list again, for what is wrong: nothing of their changes is read for it.
   import type { Snippet } from 'svelte';
-  import { Menu } from '$lib/components/ui';
-  import { FolderGit2, Git } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Menu } from '@monolith/design-system';
+  import { BookBookmark, FolderGit2 } from '@monolith/design-system/icons';
+  import { openRepoTab } from '$lib/git/tabs';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -50,11 +51,18 @@
   }
 
   /**
-   * The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen
-   * says, else its HEAD and tag files.
+   * In Git each repository has a tab of its own: another one opens its tab, or shows it (a worktree
+   * shows in its repository's), and the panel beside a chat keeps its own; beside a chat the panel
+   * shows it.
    */
-  const label = (view: RepoView): string =>
-    visibleText(git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '');
+  function choose(id: string): void {
+    const view = rows.find((row) => row.id === id);
+    if (where === 'panel') git.pick(projectId, id, chat);
+    else if (view) {
+      git.showInTab(projectId, id);
+      openRepoTab(projectId, view);
+    }
+  }
 
   function problem(view: RepoView): string | undefined {
     const host = git.signIn(view);
@@ -68,19 +76,15 @@
     {#snippet child({ props })}{@render trigger({ props })}{/snippet}
   </Menu.Trigger>
   <Menu.Content width={340} maxPicks={10} {offset} {alignOffset} label={t('git.repository')}>
-    <Menu.Picks
-      value={current?.id ?? null}
-      label={t('git.repository')}
-      onchange={(id) => git.pick(projectId, id, where === 'panel' ? chat : null)}
-    >
+    <Menu.Picks value={current?.id ?? null} label={t('git.repository')} onchange={choose}>
       {#each rows as view (view.id)}
         {@const wrong = problem(view)}
         <Menu.Pick
           value={view.id}
-          icon={view.kind === 'worktree' ? FolderGit2 : Git}
+          icon={view.kind === 'worktree' ? FolderGit2 : BookBookmark}
           iconSize={16}
-          detail={wrong ?? (label(view) || undefined)}
-          tone={wrong ? 'error' : 'faint'}
+          detail={wrong}
+          tone="error"
         >
           {git.nameOf(projectId, view)}
         </Menu.Pick>

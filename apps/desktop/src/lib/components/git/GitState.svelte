@@ -2,8 +2,8 @@
   // Why a folder or a repository shows no changes, and what can be done: the same states fill the panel
   // and the tab (where a folder without a repository is `GitCreate`). None of them hides itself.
   import { isMac } from '$lib/platform';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { EmptyState, ErrorState, LoadingState } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import type { FolderState, RepoProblem, RepoView } from '$lib/git/api';
   import { failureCode, failureText, refusedText } from '$lib/git/words';

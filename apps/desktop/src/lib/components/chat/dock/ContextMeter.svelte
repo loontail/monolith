@@ -9,7 +9,7 @@
   // says the figures: how full it is (what is left, while it is low), where it compacts once a
   // report said it, and the chat's tokens and what they are made of. In a narrow composer the figure is the share used only. The figures are the
   // ones that came; it asks the CLI nothing.
-  import { Button, PieMeter, Tip } from '$lib/components/ui';
+  import { Button, PieMeter, Tip } from '@monolith/design-system';
   import { contextUse, meterCard, meterParts, meterTip, meterWords, usageOf } from '$lib/context/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';

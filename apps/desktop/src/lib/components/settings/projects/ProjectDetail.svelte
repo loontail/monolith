@@ -12,8 +12,8 @@
     Menu,
     ProjectMark,
     SettingRow,
-  } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { projectEditor } from '$lib/projects/editor';

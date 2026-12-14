@@ -3,8 +3,8 @@
 // update of xterm.js means `fixContrast` no longer finds the renderer's function.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANSI, contrast, dimmed, mix, parseHex, TOKENS, type Rgb } from '$lib/palette';
-import { applyLook, type LookSettings, type Theme } from '$lib/theme.svelte';
+import { ANSI, contrast, dimmed, mix, parseHex, TOKENS, type Rgb } from '@monolith/design-system/palette';
+import { applyLook, type LookSettings, type Theme } from '@monolith/design-system/theme';
 import { openTerminal, type OpenTerminal } from './testing';
 
 const apply = (theme: Theme) =>

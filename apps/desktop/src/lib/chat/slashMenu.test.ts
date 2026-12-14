@@ -5,7 +5,7 @@
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import SlashList from '$lib/components/composer/SlashList.svelte';
-import { PickControl } from '$lib/components/ui';
+import { PickControl } from '@monolith/design-system';
 import {
   COMMANDS_96,
   COMMAND_COUNTS,

@@ -4,9 +4,9 @@
   // tokens; why it failed on a second line. The rows of a phase that stand for several agents ("5
   // finished", "3 more") are drawn the same way, muted.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
-  import { ChevronRight } from '$lib/components/ui/icons';
-  import { cn } from '$lib/utils';
+  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '@monolith/design-system';
+  import { ChevronRight } from '@monolith/design-system/icons';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props extends Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> {
     mark: MarkState;

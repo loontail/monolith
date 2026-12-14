@@ -1,7 +1,7 @@
 <script lang="ts">
   // A Read of a PDF: the file, which opens in its viewer, its size and pages, and the page
   // images the result carried (stored by hash, so a replayed chat shows them too).
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';

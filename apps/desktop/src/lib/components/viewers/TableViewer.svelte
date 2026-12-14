@@ -5,7 +5,7 @@
   // delimiter and encoding go to the file popover; cells cut at the core's caps are a note. A new
   // version on disk is read again at the same scroll.
   import { untrack } from 'svelte';
-  import { LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TablePage } from '$lib/ipc/bindings';
   import { workspace } from '$lib/workspace';

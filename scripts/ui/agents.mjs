@@ -9,6 +9,7 @@
 import {
   chatBox,
   checked,
+  cutFlips,
   framesP95,
   mock,
   openWork,
@@ -16,6 +17,7 @@ import {
   ref,
   same,
   typeInComposer,
+  watchCuts,
 } from "./lib.mjs";
 import { WINDOW } from "./reference.mjs";
 
@@ -29,11 +31,16 @@ const LIST = {
     h: 30,
   },
   // A panel's rows reach 8 px from its edges and keep 8 of their own: their marks on the panel's
-  // line, 16 px in, their words 10 past the mark.
+  // line, 16 px in, their words 10 past the mark. One of two lines keeps the scale's 8 too: its
+  // words' 20 and 18 stand in the middle of its 56, 9 over them and 9 under.
   "an agent of two lines": {
     at: `${PANEL} [data-agent-row="ref_trace"]`,
     h: 56,
-    pad: "9px 8px",
+    pad: "8px",
+  },
+  "the words of an agent of two lines": {
+    at: `${PANEL} [data-agent-row="ref_trace"] [data-item-text]`,
+    h: 38,
   },
   // Its mark on the words of the agent that started it.
   "an agent it started": {
@@ -116,6 +123,29 @@ const fail = (what) => {
   throw new Error(what);
 };
 
+/**
+ * The rows of each group of the panel stand on one edge, with no line between them: a row after
+ * the first is no other than the first.
+ */
+const rowsOnOneEdge = async (page) => {
+  await pause(page, 900);
+  const off = await page.evaluate((panel) => {
+    const out = [];
+    for (const card of document.querySelectorAll(`${panel} [data-card]`)) {
+      const rows = [...card.children].filter((row) => row.getBoundingClientRect().height > 0);
+      const edge = rows[0]?.getBoundingClientRect().left;
+      for (const row of rows) {
+        const name = (row.textContent ?? "").trim().slice(0, 24);
+        const left = row.getBoundingClientRect().left;
+        if (Math.abs(left - edge) > 0.5) out.push(`"${name}" stands at ${left}, its group's first row at ${edge}`);
+        if (parseFloat(getComputedStyle(row).borderTopWidth) > 0) out.push(`a line over "${name}"`);
+      }
+    }
+    return out;
+  }, PANEL);
+  if (off.length > 0) fail(off.join("; "));
+};
+
 /** The 95th percentile of what a frame's work takes: from its start until its picture is done. */
 const frameWork = (page, count) =>
   page.evaluate(
@@ -145,7 +175,7 @@ export const scenes = {
   ...ref("work", { sizes: LIST }),
   ...ref("one", { sizes: ONE }),
 
-  ...both("agents-list", AT.list),
+  ...both("agents-list", AT.list, rowsOnOneEdge),
   ...both("agents-one", AT.one),
   // Newest first on its line: what it does now on top, what it was asked at the very end; a step
   // opened in place.
@@ -177,7 +207,7 @@ export const scenes = {
     await page.locator(`${PANEL} [data-agent-output-text]`).hover();
     await pause(page, 600);
   }),
-  ...both("agents-schedule", AT.schedule),
+  ...both("agents-schedule", AT.schedule, rowsOnOneEdge),
   // Its phases on one line: the first done, the second at work and open (its three agents at work,
   // the one that waits, "2 finished"), the last waits.
   ...both("agents-workflow", AT.workflow, async (page) => {
@@ -291,6 +321,25 @@ export const scenes = {
   ...both("agents-error", AT.error, async (page) => {
     await page.locator(`${PANEL} [data-agents-state="error"]`).waitFor();
     await pause(page, 400);
+  }),
+  // An agent opened from its row and the list again: no cut text is cut for a frame as the view lays
+  // out and then whole (a count or a time in `tabular-nums`, its box as wide as itself).
+  "agents-steady-cuts": checked("agents-steady-cuts", AT.list, async (page, tools) => {
+    await tools.resize(WINDOW.width, WINDOW.height);
+    await page.locator(`${PANEL} [data-agent-row]`).first().waitFor();
+    await pause(page, 900);
+    await watchCuts(page);
+    await page.locator(`${PANEL} [data-agent-row]`).first().click();
+    await page.locator(`${PANEL} [data-agents-back]`).waitFor();
+    await pause(page, 900);
+    const opened = await cutFlips(page);
+    if (opened.length > 0) fail(`cut, then whole, as an agent opened: ${opened.join("; ")}`);
+    await watchCuts(page);
+    await page.locator(`${PANEL} [data-agents-back]`).click();
+    await page.locator(`${PANEL} [data-agent-row]`).first().waitFor();
+    await pause(page, 900);
+    const back = await cutFlips(page);
+    if (back.length > 0) fail(`cut, then whole, as the list came back: ${back.join("; ")}`);
   }),
   // "Stop all": the question lists what stops; nothing is written before the click.
   ...both("agents-stop-all", AT.list, async (page) => {
@@ -426,13 +475,13 @@ export const scenes = {
     },
   ),
 
-  // The live line while things run: a foreground `cargo test` and "Run in background".
+  // The live line while things run: Working, its clock and tokens over a foreground `cargo test`.
   "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
     pause(page, 5600),
   ),
-  // The same at the window's smallest: the command shows whole in the column the sheet gives it;
-  // where it does not fit it gives way with its ellipsis against its words, and what is cut off
-  // stays unseen under the shimmer.
+  // The same at the window's smallest: its words show whole in the column the sheet gives them;
+  // where they do not fit they give way with an ellipsis, and what is cut off stays unseen under
+  // the shimmer.
   "chat-live-line-narrow": checked(
     "chat-live-line-narrow",
     "demo,act,act-turn,open:m1,narrow",

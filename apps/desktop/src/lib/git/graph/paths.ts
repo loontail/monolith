@@ -6,7 +6,7 @@
 // reach the node it joins, not to run on into the lane above it. A line that steps aside beside a
 // stash draws an S inside its row.
 
-import type { ColumnSpec } from '$lib/components/ui';
+import type { ColumnSpec } from '@monolith/design-system';
 import { HUES, type CellRow, type Piece } from './layout';
 
 export const ROW = 32;

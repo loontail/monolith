@@ -6,7 +6,7 @@
 // - apps/desktop/static/emoji/3d/<id>.webp: the 3D picture, 64 px, for marks of every size and for
 //   the editor's grid. A skin tone is `<id>-<tone>`. The repository's licence beside them (static/emoji/LICENSE), which
 //   scripts/third-party.mjs lists under "Files of the UI".
-// - apps/desktop/src/lib/emoji/table.json: by group, each emoji's id, name, the words search finds
+// - packages/design-system/src/base/emoji/table.json: by group, each emoji's id, name, the words search finds
 //   it by and whether it has skin tones. The editor loads it the first time it opens (a chunk of
 //   its own: the window's CSP lets no page fetch a file).
 // - crates/monolith-core/src/emoji.txt: the ids, one a line, `*` after one with skin tones; the core
@@ -31,7 +31,7 @@ import { isMainModule } from './lib/main-module.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(root, 'apps', 'desktop', 'static', 'emoji');
-const TABLE = join(root, 'apps', 'desktop', 'src', 'lib', 'emoji', 'table.json');
+const TABLE = join(root, 'packages', 'design-system', 'src', 'base', 'emoji', 'table.json');
 const CORE_LIST = join(root, 'crates', 'monolith-core', 'src', 'emoji.txt');
 
 /** The repository and the commit everything comes from. */

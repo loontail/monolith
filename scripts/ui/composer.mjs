@@ -55,17 +55,19 @@ const NEW = {
     h: 32,
     radius: 8,
   },
-  "start-plate": { h: 28, radius: 8, text: true },
+  // Their words 10 from their start, their chevron 8 from their end: the end of a plate decided this
+  // round, a pixel in from the 9 it was (the model plate 145.8 from 146.8).
+  "start-plate": { h: 28, radius: 8, text: true, pad: "0px 8px 0px 10px" },
   "the model plate": {
     at: `${IN_NEW} [data-chip="model"]`,
-    w: 146.8,
+    w: 145.8,
     h: 28,
     radius: 8,
     text: true,
   },
   "the mode plate": {
     at: `${IN_NEW} [data-chip="mode"]`,
-    w: 84.8,
+    w: 83.8,
     h: 28,
     radius: 8,
     text: true,
@@ -303,7 +305,7 @@ export const scenes = {
       same(
         "the model rows are two lines",
         [...new Set(said.map(({ height }) => height))],
-        [50],
+        [48],
       );
       same(
         "a model's tooltip",
@@ -746,8 +748,8 @@ export const scenes = {
     await pause(page, 500);
   }),
   // The project is not picked here (the side bar's switcher switches it): where in it the chat starts
-  // is the first plate under the card, "Starts in: main", and its list over the card: its folder and
-  // New worktree, no projects. The page's head is a chat's: the account alone, no project.
+  // is the first plate under the card, "Starts in: main", and its list over that plate, as every
+  // plate's: its folder and New worktree, no projects. The page's head is a chat's: the account alone, no project.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {
     same(
       "a project plate",
@@ -785,7 +787,6 @@ export const scenes = {
       besidePlate({
         menu: await box('[data-overlay="popover"]'),
         plate: await box(`${IN_NEW} [data-chip="start"]`),
-        card: await box(`${IN_NEW} [data-composer-root]`),
       }),
       "over",
     );
@@ -1499,6 +1500,45 @@ export const scenes = {
     await openChip(page, "Starts in");
     await page.getByRole("option", { name: "New worktree" }).click();
     await pause(page, 900);
+  }),
+  // The Folder's path cut at its start stands where the From select's words do, the ellipsis first,
+  // and the worktree's own name right after its parent's words; at a narrow window too.
+  "new-worktree-folder": checked("new-worktree-folder", "worktree", async (page, tools) => {
+    await openChip(page, "Starts in");
+    await page.getByRole("option", { name: "New worktree" }).click();
+    await page.locator("[data-worktree-folder]").waitFor();
+    for (const [width, height] of [
+      [1280, 820],
+      [900, 560],
+    ]) {
+      await tools.resize(width, height);
+      await pause(page, 600);
+      const at = await page.evaluate(() => {
+        const field = document.querySelector("[data-worktree-folder]");
+        const icon = field.querySelector("svg").getBoundingClientRect();
+        const mark = field.querySelector("[data-cut-align] .mark");
+        // The From select: the trigger before the Folder's label, its glyph and its words.
+        const from = [...document.querySelectorAll("[data-worktree-create] button")].find(
+          (b) => b.textContent.trim() === "main",
+        );
+        const glyph = from.querySelector("svg").getBoundingClientRect();
+        const range = document.createRange();
+        const words = [...from.querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent.trim() === "main");
+        range.selectNodeContents(words);
+        const parent = field.querySelector("[data-worktree-path] > [data-cut-text]");
+        const own = field.querySelector("[data-worktree-path] > span:last-child");
+        return {
+          cut: parent.getAttribute("data-cut"),
+          gap: mark ? mark.getBoundingClientRect().left - icon.right : null,
+          from: range.getBoundingClientRect().left - glyph.right,
+          between: own.getBoundingClientRect().left - parent.getBoundingClientRect().right,
+        };
+      });
+      if (at.cut !== "start") throw new Error(`the path is not cut at ${width} px: ${JSON.stringify(at)}`);
+      if (Math.abs(at.gap - at.from) > 0.5)
+        throw new Error(`at ${width} px its ellipsis stands ${at.gap} px from the icon, From's words ${at.from}`);
+      if (Math.abs(at.between) > 0.5) throw new Error(`at ${width} px its own name stands ${at.between} px after it`);
+    }
   }),
   "new-worktree-picked": mock("worktree", async (page) => {
     await openChip(page, "Starts in");

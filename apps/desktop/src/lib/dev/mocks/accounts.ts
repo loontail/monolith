@@ -2,7 +2,7 @@
 // out, remove, sign in again), linking a new one in every way that can go. Nothing here is real
 // data; paths use placeholders.
 
-import { AVATAR_COLORS, checkedSign, paletteColor, PLAIN_SIGN } from '$lib/identity';
+import { AVATAR_COLORS, checkedSign, paletteColor, PLAIN_SIGN } from '@monolith/design-system/identity';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';

@@ -12,7 +12,7 @@ import type { OpResult, RepoDetail } from '$lib/git/api';
 import { RunningOp } from '$lib/git/ops.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { DONE_MS } from '$lib/git/strip';
-import { all, cleanup, settle, show } from '../ui/dom';
+import { all, cleanup, settle, show } from '@monolith/design-system/dom';
 import StatusOf from './OpStatus.svelte';
 
 const OpStatus = StatusOf as unknown as Component<Record<string, unknown>>;

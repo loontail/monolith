@@ -1,7 +1,7 @@
 <script lang="ts">
   // The card "Integrations" of a Git profile: one row per host,
   // one open at a time, and the row that connects another.
-  import { AddRow, CardList } from '$lib/components/ui';
+  import { AddRow, CardList } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -43,7 +43,9 @@
       ontoggle={() => (opened = opened === host.id ? null : host.id)}
     />
   {/each}
+  <!-- Its plus in the logos' column, its words where the hosts' start. -->
   <AddRow
+    lead={26}
     label={t('gitProfiles.connectHost')}
     disabled={gitProfiles.gitMissing}
     data-setting-row="git-connect-host"

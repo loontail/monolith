@@ -29,11 +29,12 @@
 .monolith-terminal .xterm:focus-within {
   outline: none;
 }
-/* xterm.js draws its own scroll bar over its edge, as the app draws its own (lib/scrollbars.ts, which
-   leaves the terminal alone): a 4 px round thumb, 6 px under the pointer and while dragged, shown
-   while the pointer is over the terminal and while it scrolls, then faded (xterm's own timing). Its
-   8 px are kept clear of the text by the fit (`overviewRuler`, lib/terminal/theme.ts), so a line's
-   end is never under it. Nothing is marked on it. */
+/* xterm.js draws its own scroll bar over its edge (lib/scrollbars.ts leaves the terminal alone), made
+   to look as the app's (styles/scrollbars.css): a round thumb 2 px from the edge, 4 px thick, 6 px
+   under the pointer and while dragged, widening inward, in the app's `--thumb` colours (lib/
+   palette.ts), shown while the pointer is over the terminal and while it scrolls, then faded
+   (xterm's own timing). Its 8 px are kept clear of the text by the fit (`overviewRuler`, lib/
+   terminal/theme.ts), so a line's end is never under it. Nothing is marked on it. */
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
   border: 2px solid transparent;
   border-radius: var(--radius-md);
@@ -41,7 +42,7 @@
 }
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider.active {
-  border-width: 1px;
+  border-left-width: 0;
 }
 .monolith-terminal .xterm .xterm-decoration-overview-ruler {
   display: none;

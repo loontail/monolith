@@ -10,8 +10,8 @@
   // redacted) it is one quiet row that says so, with the same facts over its end, likewise under the
   // pointer. An agent's thought (its page in the Agents panel) comes whole and untimed: it says when
   // it came, from the agent's start, and an estimate of its words instead.
-  import { CutText, FADE_PX, fadeUnder } from '$lib/components/ui';
-  import { Brain } from '$lib/components/ui/icons';
+  import { CutText, FADE_PX, fadeUnder } from '@monolith/design-system';
+  import { Brain } from '@monolith/design-system/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan, formatTook } from '$lib/chat/format';

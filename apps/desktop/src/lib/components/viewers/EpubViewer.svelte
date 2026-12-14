@@ -8,12 +8,20 @@
   // while the next is drawn (the frame keeps it meanwhile), then a spinner covers it until the next
   // shows; the first one waits with a spinner after its own moment.
   import { onDestroy } from 'svelte';
-  import { Bar, CutText, IconButton, IslandSide, LoadingState, Overdue, Pressable } from '$lib/components/ui';
-  import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
+  import {
+    Bar,
+    CutText,
+    IconButton,
+    IslandSide,
+    LoadingState,
+    Overdue,
+    Pressable,
+  } from '@monolith/design-system';
+  import { ChevronLeft, ChevronRight, ListTree } from '@monolith/design-system/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { resolveResource, viewerStatus } from '$lib/viewers/files';
   import { appLook, type Lease } from '$lib/viewers/frames.svelte';
@@ -22,7 +30,6 @@
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
-  import { keepsLine } from '../file/pane';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
@@ -189,9 +196,8 @@
         <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
           <Bar inset="panel" title={t('preview.epub.contents')} />
           <nav
-            class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
+            class="min-h-0 flex-1 overflow-auto px-2 pt-1.5 pb-float-room"
             aria-label={t('preview.epub.contents')}
-            {@attach keepsLine}
           >
             {#each book.chapters as item, i (i)}
               <Pressable
@@ -210,8 +216,7 @@
           </nav>
         </IslandSide>
       {/if}
-      <!-- The book's page scrolls in its frame, where the app cannot see: the head keeps its line. -->
-      <div class="relative min-w-0 flex-1 bg-paper" {@attach available?.available ? keepsLine : null}>
+      <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}
           <ViewerFrame
             page="html"

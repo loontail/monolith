@@ -21,8 +21,16 @@
   import { agentFactsLine, agentTitle, endedText, nowText, workflowFacts } from '$lib/agents/words';
   import { workflowPlan } from '$lib/activity/workflow';
   import { modelName } from '$lib/chat/models';
-  import { Button, CutText, Notice, PanelBody, scrollEdge, Spinner, StateMark } from '$lib/components/ui';
-  import { ChevronDown, CircleAlert, CircleCheck } from '$lib/components/ui/icons';
+  import {
+    Button,
+    CutText,
+    Notice,
+    PanelBody,
+    scrollEdge,
+    Spinner,
+    StateMark,
+  } from '@monolith/design-system';
+  import { ChevronDown, CircleAlert, CircleCheck } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

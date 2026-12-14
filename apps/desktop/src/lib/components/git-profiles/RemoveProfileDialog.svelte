@@ -3,7 +3,7 @@
   // their own Git settings, and for a profile with sign-ins of its own whether they go too (the
   // addresses the core lists). The machine profile's sign-ins belong to the user's other tools and
   // are never offered.
-  import { Checkbox, ConfirmDialog } from '$lib/components/ui';
+  import { Checkbox, ConfirmDialog } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import { listNames, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';

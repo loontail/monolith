@@ -8,8 +8,8 @@
   // that could not be set says so. A plan with hidden characters, or one the CLI advises against,
   // opens on Keep planning and no key approves it.
   import { untrack } from 'svelte';
-  import { Button, DecisionFrame, Menu, Pressable } from '$lib/components/ui';
-  import { ChevronRight, ClipboardList } from '$lib/components/ui/icons';
+  import { Button, DecisionFrame, Menu, Pressable } from '@monolith/design-system';
+  import { ChevronRight, ClipboardList } from '@monolith/design-system/icons';
   import { cardLines, guardText } from '$lib/cards/decision';
   import {
     answerFor,
@@ -22,14 +22,24 @@
   } from '$lib/cards/model';
   import { autoAvailable, findModel, modelTitle } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { app, keymap, layout, policy, sessions } from '$lib/stores';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardProps } from './frame';
   import KeyedButton from './KeyedButton.svelte';
   import ReasonInput from './ReasonInput.svelte';
 
-  let { entry, gate, context, before, after }: CardProps = $props();
+  let {
+    entry,
+    gate,
+    context,
+    before,
+    after,
+    excerpt = true,
+  }: CardProps & {
+    /** Its first lines and Open the plan; not under the plan's own document, which shows it whole. */
+    excerpt?: boolean;
+  } = $props();
   const t = i18n.t;
 
   let request = $derived(entry.request);
@@ -132,42 +142,42 @@
   role="group"
   tabindex={-1}
   class="min-h-0"
-  aria-describedby={id}
+  aria-describedby={excerpt ? id : undefined}
   sub={lines.length > 0 ? lineRows : undefined}
   data-decision="plan"
   data-measure="decision"
 >
-  <div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
-    <div
-      class="relative max-h-excerpt overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
-      inert
-    >
-      <Markdown text={plan} />
+  {#if excerpt}<div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
       <div
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
-      ></div>
-    </div>
-    <div class="flex min-h-control-sm items-center gap-icon text-muted group-hover/plan:text-fg">
-      <ClipboardList size={16} class="shrink-0" />
-      <span>{t('card.plan.open')}</span>
-      <ChevronRight size={14} class="shrink-0" />
-    </div>
-    <!-- The whole of it opens the plan; its ring is inside it, where the card's body cannot cut it. -->
-    <Pressable
-      inset
-      class="absolute inset-0 rounded-md"
-      aria-label={t('card.plan.open')}
-      onclick={openPlan}
-      data-plan-open
-    ></Pressable>
-  </div>
+        class="relative max-h-excerpt overflow-hidden rounded-md border border-line surface-ground px-card-in py-2.5"
+        inert
+      >
+        <Markdown text={plan} />
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
+        ></div>
+      </div>
+      <div class="flex min-h-control-sm items-center gap-icon text-muted group-hover/plan:text-fg">
+        <ClipboardList size={16} class="shrink-0" />
+        <span>{t('card.plan.open')}</span>
+        <ChevronRight size={14} class="shrink-0" />
+      </div>
+      <!-- The whole of it opens the plan; its ring is inside it, where the card's body cannot cut it. -->
+      <Pressable
+        inset
+        class="absolute inset-0 rounded-md"
+        aria-label={t('card.plan.open')}
+        onclick={openPlan}
+        data-plan-open
+      ></Pressable>
+    </div>{/if}
 
   {#snippet actions()}
     <KeyedButton
       label={t('card.plan.approve')}
       variant={guard.denyFirst ? 'quiet' : 'primary'}
       keys={guard.denyFirst ? undefined : caps}
-      disabled={!gate.armed || (sending && pressed !== 'approve')}
+      disabled={gate.shut || (sending && pressed !== 'approve')}
       busy={pressed === 'approve'}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) void approve();
@@ -202,23 +212,23 @@
       onenter={() => {
         if (gate.armed) refuse();
       }}
-    />
-    {#if keep}
-      <!-- At the right, also where it wraps to a row of its own. -->
-      <Button
-        variant="outline"
-        class="ml-auto"
-        disabled={!gate.armed || (sending && pressed !== 'keep')}
-        busy={pressed === 'keep'}
-        onclick={(e: MouseEvent) => {
-          if (gate.takes(e)) refuse();
-        }}
-        data-card-deny
-        data-card-focus={guard.denyFirst ? '' : undefined}
-      >
-        {t('card.plan.keep')}
-      </Button>
-    {/if}
+    >
+      {#if keep}
+        <Button
+          variant="outline"
+          class="ml-auto"
+          disabled={gate.shut || (sending && pressed !== 'keep')}
+          busy={pressed === 'keep'}
+          onclick={(e: MouseEvent) => {
+            if (gate.takes(e)) refuse();
+          }}
+          data-card-deny
+          data-card-focus={guard.denyFirst ? '' : undefined}
+        >
+          {t('card.plan.keep')}
+        </Button>
+      {/if}
+    </ReasonInput>
     {#if entry.error}
       <p class="basis-full text-label text-error select-text" role="alert" data-card-error>
         {t('card.error', { message: entry.error.message })}

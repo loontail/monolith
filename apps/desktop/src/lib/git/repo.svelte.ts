@@ -32,6 +32,7 @@ import {
   type SwitchTarget,
 } from './api';
 import { groupsOf, withMoves, type Move } from './changes';
+import { RepoLive } from './live.svelte';
 import { errorOf, isStale } from './errors';
 import { FindState } from './find.svelte';
 import { GraphStore } from './graph/store.svelte';
@@ -263,6 +264,17 @@ export class RepoState implements OpTarget {
       this.#askingInHead.delete(key);
     }
   }
+
+  /** What runs, failed or went well, where it was started from (its pill, its node). */
+  readonly live = new RepoLive(() => ({
+    running: this.running,
+    failure: this.failure,
+    head: {
+      branch: this.head?.kind === 'branch' ? (this.head.branch ?? null) : null,
+      oid: this.head?.oid ?? null,
+    },
+    locals: this.refs?.locals ?? [],
+  }));
 
   /** What the strip says: one thing at a time. */
   readonly strip: StripState | null = $derived.by(() => stripOf(this));
@@ -587,6 +599,7 @@ export class RepoState implements OpTarget {
     this.failure = null;
     this.note = null;
     this.#told(null);
+    this.live.begun(run);
     this.running = [...this.running, run];
   }
 
@@ -599,6 +612,7 @@ export class RepoState implements OpTarget {
     const note = result.kind === 'done' ? result.note : null;
     if (result.kind === 'done' && (run.slow || note?.kind === 'tracking') && note?.kind !== 'stopped')
       this.#told({ op: run.op, before, note });
+    if (note?.kind !== 'stopped') this.live.ended(run, result);
     this.running = this.running.filter((r) => r !== run);
     const held = [...this.#held];
     const last = this.running.length === 0;

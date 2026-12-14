@@ -615,6 +615,31 @@ describe('storage', () => {
     expect(restore({ ...stored, open: [], closed: many }, known).closed).toHaveLength(MAX_CLOSED);
   });
 
+  it('brings back a Git tab of each repository, and the project’s one with the repository it took', () => {
+    const [own, web] = ['c:/src/p1/.git', 'c:/src/p1/web/.git'];
+    const repoTab = (key: string): TabRef => ({
+      id: gitId('p1', key),
+      kind: 'git',
+      title: 'web',
+      projectId: 'p1',
+      repo: key,
+    });
+    const back = restore(
+      {
+        chatId: 'm1',
+        // The last names a repository its id does not: it is the project's own tab, there already.
+        open: [{ ...git('p1'), repo: own }, repoTab(web), { ...repoTab('c:/x'), id: 'git:p1|y' }],
+        active: gitId('p1', web),
+      },
+      known,
+    );
+    expect(back.open.map((t) => [t.id, t.repo, t.title])).toEqual([
+      [gitId('p1'), own, ''],
+      [`git:p1|${web}`, web, 'web'],
+    ]);
+    expect(back.active).toBe(gitId('p1', web));
+  });
+
   it('reads a broken record without end', () => {
     const open = Array.from({ length: 5000 }, (_, i) => file(`f${i}.rs`));
     expect(ids(restore({ chatId: 'm1', open }, known)).length).toBeLessThan(1000);

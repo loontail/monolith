@@ -3,6 +3,7 @@
 // another language is one more dictionary with the same keys.
 // `i18n.t` is reactive: reading it in a template or $derived re-runs when the locale changes.
 
+import { useWords } from '@monolith/design-system/words';
 import { isMac } from '$lib/platform';
 import { en, type Dictionary, type MessageKey } from './en';
 import { MAC_WORDS } from './mac';
@@ -40,3 +41,7 @@ class I18n {
 }
 
 export const i18n = new I18n();
+
+// The kit's own words (@monolith/design-system/words) are this dictionary's too: through `i18n` they
+// follow the language and the macOS words as every other string does.
+useWords({ t: (key, params) => i18n.t(key, params), locale: () => i18n.locale });

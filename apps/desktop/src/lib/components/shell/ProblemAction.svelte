@@ -1,7 +1,7 @@
 <script lang="ts">
   // The one thing a problem of the app offers (`stores/problems`): the logs' folder in Explorer,
   // everything the core did not answer read again, or the settings that were not saved saved again.
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, settings } from '$lib/stores';
   import type { ProblemAction } from '$lib/stores/problems.svelte';

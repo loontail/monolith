@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
-  import type { IconComponent } from '$lib/components/ui';
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '@monolith/design-system/icons';
+  import type { IconComponent } from '@monolith/design-system';
   import type { GroupId } from '$lib/git/refs';
 
   /** Each group's icon: its tab in the Filters popover's rail, and its rows' when nothing marks them. */
@@ -29,18 +29,18 @@
   // unseen and its words fade before them where they reach that far; at rest they are clipped away
   // whole and take no room. They are the pointer's: the keys have Space and Shift+Space in the list,
   // which their tooltips say.
-  import { CutParts, CutText, FADE_PX, fadeUnder, pressPick, Spinner, Tip } from '$lib/components/ui';
-  import { Check, Eye, EyeOff, Focus, Lock, Plus } from '$lib/components/ui/icons';
+  import { CutParts, CutText, FADE_PX, fadeUnder, pressPick, Spinner, Tip } from '@monolith/design-system';
+  import { Check, Eye, EyeOff, Focus, Lock, Plus } from '@monolith/design-system/icons';
   import { capsOf } from '$lib/keys/chord';
   import { fullTime, shortAge } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
   import { minute } from '$lib/git/minute.svelte';
   import { nameParts, worktreeName, type RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import SyncCount from './SyncCount.svelte';
   import WorktreeChats from './WorktreeChats.svelte';
 

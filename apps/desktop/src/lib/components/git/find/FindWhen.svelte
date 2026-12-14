@@ -9,10 +9,10 @@
   // focus starts in From, Enter there goes to To, ↓ goes into the days; Tab goes on to Rolling (↑ ↓
   // Enter) and to Last, whose number ↑ and ↓ change; Esc closes it.
   import { tick, untrack } from 'svelte';
-  import { Calendar, Input, PickList, Pressable, Select } from '$lib/components/ui';
-  import { Check } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
-  import { dayOf, monthOf, monthsAfter } from '$lib/days';
+  import { Calendar, Input, PickList, Pressable, Select } from '@monolith/design-system';
+  import { Check } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { dayOf, monthOf, monthsAfter } from '@monolith/design-system/days';
   import {
     commitsInMonth,
     commitsOn,

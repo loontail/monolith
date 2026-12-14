@@ -3,7 +3,7 @@
   // prefilled with the first profile's (or the repository's own, from the commit menu). The new
   // profile is shown, and is Clone's pick when Clone asked for it. Mounted once over the window
   // (shell/dialogs.ts), over Settings and over Clone alike.
-  import { Button, Dialog, Field, Input } from '$lib/components/ui';
+  import { Button, Dialog, Field, Input } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import {
     codeWords,

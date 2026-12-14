@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gitOps } from '$lib/git';
 import type { GitOp } from '$lib/git/api';
 import type { Ask } from '$lib/git/ops.svelte';
-import { $, all, cleanup, click, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import AskDialog from './AskDialog.svelte';
 
 afterEach(async () => {

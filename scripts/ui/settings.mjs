@@ -617,6 +617,13 @@ export const scenes = {
         .getByRole("button", { name: "Restart to update" })
         .waitFor();
       await pause(page, 200);
+      // The mark stands on the page's edge, under its title's start, its box the slab's own.
+      const off = await page.locator("[data-about-head]").evaluate((head) => {
+        const drawn = [...head.querySelector("svg").querySelectorAll("polygon")];
+        const left = Math.min(...drawn.map((p) => p.getBoundingClientRect().left));
+        return Math.round(left - head.getBoundingClientRect().left);
+      });
+      if (off !== 0) throw new Error(`About's mark stands ${off} px in from the page's edge`);
     },
   ),
   "settings-about-missing": at(
@@ -691,9 +698,8 @@ export const scenes = {
 
   // Projects.
   ...both("settings-project-menu", "projects", "", (page) => projectMenu(page)),
-  // A ghost button the pointer leaves goes back as anywhere else: the light under the pointer
-  // (`data-lit`) stays on it a moment, and the page paints only the row it was opened at
-  // (`data-sought`) with the chosen tone, never that button.
+  // A ghost button the pointer leaves goes back as anywhere else: the page paints only the row it
+  // was opened at (`data-sought`) with the chosen tone, never that button.
   ...both("settings-ghost-left", "projects", "", async (page) => {
     const more = page
       .locator("[data-detail-head]")
@@ -707,11 +713,10 @@ export const scenes = {
       el.parentElement.append(probe);
       const chosen = getComputedStyle(probe).backgroundColor;
       probe.remove();
-      window.__left = { chosen, seen: [], lit: false };
+      window.__left = { chosen, seen: [], lit: getComputedStyle(el).backgroundColor };
       const start = performance.now();
       const look = () => {
         window.__left.seen.push(getComputedStyle(el).backgroundColor);
-        window.__left.lit ||= el.hasAttribute("data-lit");
         if (performance.now() - start < 450) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
@@ -720,7 +725,7 @@ export const scenes = {
     await pause(page, 600);
     await expectThat(page, "the button left fades as anywhere", () => {
       const { chosen, seen, lit } = window.__left;
-      if (!lit) return "the pointer did not light it";
+      if (seen[0] !== lit) return "the pointer did not light it";
       const flashed = seen.filter((tone) => tone === chosen).length;
       return flashed === 0 || `${flashed} of ${seen.length} frames paint the chosen tone ${chosen}`;
     });

@@ -2,6 +2,7 @@
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import { afterPaint } from '$lib/afterPaint';
+import { GRACE_MS } from '@monolith/design-system/hold.svelte';
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
@@ -22,22 +23,24 @@ import {
   type WorktreeRef,
 } from './api';
 import { liveSource, sameSource, sourceOf } from './changes';
+import { selectionKey } from './pane';
 import { HEAD_SOURCE, type DiffSourceKind, type TabSource } from './projects.svelte';
 import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 import { pathIn } from './names';
+import { openRepoTab } from './tabs';
 import { gitUi } from './ui.svelte';
 import { pageOnHost } from './urls';
 
 /**
- * The project's Git tab, at this checkout. A tab that opens shows the uncommitted changes (2.5); `aimed`:
+ * The Git tab of this checkout's repository. A tab that opens shows the uncommitted changes (2.5); `aimed`:
  * the caller selected or opened something in it, which stays.
  */
 export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): void {
   if (git.view(projectId, 'tab')?.id !== repo.id) git.showInTab(projectId, repo.id);
   gitUi.aimed = aimed ? repo.id : null;
-  layout.openGit(projectId);
+  openRepoTab(projectId, repo.view);
   // A tab that opens takes it as it mounts, which is once the frame of the press that opened it is
   // on screen (CenterArea); one that was open already has no use for it, a frame after that.
   if (aimed)
@@ -203,7 +206,9 @@ export function openCommit(projectId: ProjectId, repoId: string, id: string): vo
 /** A worktree in the Git tab. */
 export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
   git.showWorktree(projectId, ref);
-  layout.openGit(projectId);
+  const view = git.view(projectId, 'tab');
+  if (view) openRepoTab(projectId, view);
+  else layout.openGit(projectId);
 }
 
 /**
@@ -401,3 +406,27 @@ export async function showInExplorer(target: TabTarget): Promise<void> {
 
 /** The whole path of a file of a checkout, as the system spells it (as the checkout's path is). */
 export const fullPath = (view: RepoView, path: string): string => pathIn(view.path, path);
+
+/**
+ * `then` once what the graph selected (a commit or a stash) is read, or past a moment
+ * (`GRACE_MS`), while it is still selected: Commit details laid over Changes for a commit not read
+ * yet would show its empty pane in between. A commit read already, or several, at once.
+ */
+export function whenRead(repo: RepoState, then: () => void): void {
+  const selection = repo.selection;
+  const id = selection.kind === 'commit' ? selection.id : selection.kind === 'stash' ? selection.oid : null;
+  const read = id === null ? null : repo.commitOf(id);
+  if (id === null || read?.view || read?.error) {
+    then();
+    return;
+  }
+  const key = selectionKey(selection);
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    if (selectionKey(repo.selection) === key) then();
+  };
+  void repo.needCommit(id).then(go, go);
+  setTimeout(go, GRACE_MS);
+}

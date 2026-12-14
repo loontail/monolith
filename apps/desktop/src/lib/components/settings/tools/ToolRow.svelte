@@ -3,15 +3,15 @@
   // menu. The switch moves at once and comes back when the change failed; the row then says why, with
   // "Try again". The organization's rows keep their switch, off, with the reason. A row without a switch
   // or a menu keeps their places, so every row's columns and height are the same.
-  import { Button, IconButton, Menu, SettingRow, Switch } from '$lib/components/ui';
-  import { Booklet, Ellipsis, Plug, Servers, Terminal } from '$lib/components/ui/icons';
-  import { visibleLine } from '$lib/cards/visibleText';
+  import { Button, IconButton, Menu, SettingRow, Switch } from '@monolith/design-system';
+  import { Booklet, Ellipsis, Plug, Servers, Terminal } from '@monolith/design-system/icons';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { tools } from '$lib/stores';
   import { failureText } from '$lib/tools/errors';
   import { hookTip, lockWhy, menuLabel, menuName, rowName, scopeText, twins } from '$lib/tools/model';
   import type { ToolMenu, ToolRow } from '$lib/tools/port';
-  import type { UserEvent } from '$lib/gate.svelte';
+  import type { UserEvent } from '@monolith/design-system/gate';
 
   let { row, rows }: { row: ToolRow; rows: readonly ToolRow[] } = $props();
 

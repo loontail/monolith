@@ -2,9 +2,9 @@
   // The menu of the Remote group's label, each row with its mark: Fetch and Prune of each remote, Add
   // a remote, then what changes a remote: its rows with one remote, a submenu per remote with several.
   // Remove, the dangerous one, stands last.
-  import { ContextMenu } from '$lib/components/ui';
-  import { Cloud, Eraser, Link2, Pencil, Plus, RotateCw, Trash2 } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Cloud, Eraser, Link2, Pencil, Plus, RotateCw, Trash2 } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { gitDialogs } from '$lib/git';
   import type { RemoteView } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';

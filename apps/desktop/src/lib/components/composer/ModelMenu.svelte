@@ -24,8 +24,8 @@
   // pick of it is never shown as on there, but its switch holds a dot and a click takes the pick
   // back, so it does not come on unseen with a model that has it. A narrow row drops the level, then
   // says Ultracode's short name ("Ultra"); the tooltip says the whole.
-  import { CutText, Menu, Plate, Tip } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, Workflow } from '$lib/components/ui/icons';
+  import { CutText, Menu, Plate, Tip } from '@monolith/design-system';
+  import { ChevronDown, ChevronUp, Workflow } from '@monolith/design-system/icons';
   import { EFFORT_HINT, EFFORT_LABEL, EFFORTS } from '$lib/chat/composer';
   import {
     billsCredits,
@@ -41,7 +41,7 @@
   } from '$lib/chat/models';
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
   import { composerWidth, NARROW } from './width';
 
@@ -265,8 +265,8 @@
     why={value === row.value ? undefined : wait}
   >
     <!-- After the name, each in its own colour: whether it is the default, and what limits it. Centred
-    on the name's line and no higher than it, so every model's row is 50 high; the spaces between them
-    are only for what reads the row's words, the gap sets them apart. -->
+    on the name's line and no higher than it, so every model's row is 48 high, a menu's row of two
+    lines; the spaces between them are only for what reads the row's words, the gap sets them apart. -->
     <span class="flex items-center gap-2.5">
       <CutText text={modelTitle(row)} tip class="min-w-0" />
       {#if row === standard && rows.length > 1}

@@ -5,7 +5,7 @@
   // open again, try again and the system browser, each the user's click. A blank tab shows nothing.
   import { errorKey, hostOf, LOAD_ERROR } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { ErrorState, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, links } from '$lib/stores';
   import { identityName } from './identity';

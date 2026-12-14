@@ -2,7 +2,7 @@
   // Context, Session: the chat's account, model, effort and permissions, its folders, Claude Code's
   // version, when it started and where its settings came from; and its Claude Code session id, to
   // copy whole.
-  import { CardList, CopyButton, CutText, KeyValueRow } from '$lib/components/ui';
+  import { CardList, CopyButton, CutText, KeyValueRow } from '@monolith/design-system';
   import { cliSessionId } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';

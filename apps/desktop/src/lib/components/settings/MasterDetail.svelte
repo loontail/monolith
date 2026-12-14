@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Snippet } from 'svelte';
-  import type { IconComponent } from '$lib/components/ui';
+  import type { IconComponent } from '@monolith/design-system';
 
   /** How a thing looks in the list. */
   export interface MasterItem {
@@ -25,6 +25,7 @@
   // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
   import { untrack } from 'svelte';
   import {
+    CardList,
     Held,
     islandRoom,
     IslandSide,
@@ -33,8 +34,8 @@
     Menu,
     Popover,
     Steady,
-  } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronDown } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import RowState from './RowState.svelte';
@@ -95,6 +96,9 @@
   let open = $state(false);
   let list = $state<HTMLElement>();
   let page = $state<HTMLElement>();
+  /** The list as one row, narrow: its border. */
+  let current = $state<HTMLElement>();
+  let currentWidth = $state(0);
   let chosen = $derived(items.find((i) => i.id === selected) ?? items[0]);
   /** The last thing whose page was ready, by its id. */
   const lastReady = new Held(() => {
@@ -217,6 +221,8 @@
   {#if narrow}
     <!-- The page's head: where its title stands on other pages, its end clear of the close button. -->
     <div
+      bind:this={current}
+      bind:offsetWidth={currentWidth}
       class="mt-page-gap mr-[calc(var(--space-page-x)+--spacing(10))] ml-page-x shrink-0 rounded-sm border border-line"
     >
       <Popover.Root bind:open>
@@ -236,7 +242,12 @@
             </MasterRow>
           {/snippet}
         </Popover.Trigger>
-        <Popover.Content width="anchor" {label}>
+        <!-- As wide as the row's border, its edges on the border's. -->
+        <Popover.Content
+          width={currentWidth}
+          over={() => current?.getBoundingClientRect() ?? new DOMRect()}
+          {label}
+        >
           <!-- In the panel's padding too, so the add row's line meets the panel's edges. -->
           <Menu.Scroll>{@render rows(true)}</Menu.Scroll>
         </Popover.Content>
@@ -270,7 +281,11 @@
     <!-- Under the list's row, narrow, it scrolls clear of the close button. -->
     <SettingsPage under={!narrow}>
       {#if failed !== null}
-        <RowState {label} {failed} {onretry} />
+        <!-- In a card, as every row of Settings that says why it could not be read. At the page's
+             top beside the list, its end clear of the close button, as a page head's actions are. -->
+        <CardList density="settings" class={narrow ? undefined : 'mr-10'} data-master-failed>
+          <RowState {label} {failed} {onretry} />
+        </CardList>
       {:else if shown && ready}
         <!-- The page that shows stays, out of reach, while the chosen one's is read. -->
         <Steady

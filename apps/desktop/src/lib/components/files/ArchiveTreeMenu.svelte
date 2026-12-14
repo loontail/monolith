@@ -25,8 +25,8 @@
   // always; where the archive takes changes (a zip, a tar, a 7z; a compressed tar written again whole)
   // New folder, Rename (F2) and Delete (Del, after a question). Every item works on the user's click
   // only.
-  import { ContextMenu } from '$lib/components/ui';
-  import { Copy, Download, FolderPlus, Pen, Trash2 } from '$lib/components/ui/icons';
+  import { ContextMenu } from '@monolith/design-system';
+  import { Copy, Download, FolderPlus, Pen, Trash2 } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let { target, actions: a }: { target: ArchiveMenuTarget | null; actions: ArchiveMenuActions } = $props();

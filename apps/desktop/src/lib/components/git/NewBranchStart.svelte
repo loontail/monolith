@@ -13,11 +13,11 @@
   // The list "From" opens in New branch: where you are (HEAD, the commit selected in the graph), the
   // branches here and on the remotes, the tags, and a commit whose digits are typed. Each group draws
   // its first rows; typing finds the others.
-  import { PickList, Popover } from '$lib/components/ui';
-  import { Branch, Check, Cloud, GitCommitHorizontal, Tag } from '$lib/components/ui/icons';
+  import { PickList, Popover } from '@monolith/design-system';
+  import { Branch, Check, Cloud, GitCommitHorizontal, Tag } from '@monolith/design-system/icons';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     repo: RepoState;

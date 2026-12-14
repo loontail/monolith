@@ -10,13 +10,14 @@ import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
+import { git } from '$lib/git';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { nameOf } from '$lib/workspace/open';
 import type { ColumnId, ExtraId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import type { IconComponent } from '$lib/components/ui';
+import type { IconComponent } from '@monolith/design-system';
 import {
   Book,
   EyeOff,
@@ -31,7 +32,7 @@ import {
   PanelCommit,
   PanelContext as ContextIcon,
   PanelFiles,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import AgentsPanel from '../agents/AgentsPanel.svelte';
 import AgentsStopAll from '../agents/AgentsStopAll.svelte';
 import BrowserTab from '../browser/BrowserTab.svelte';
@@ -41,7 +42,8 @@ import CommitPane from '../git/CommitPane.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
-import RepoCrumb from '../git/panel/RepoCrumb.svelte';
+import BranchButton from '../git/panel/BranchButton.svelte';
+import ChangesRepo from '../git/panel/ChangesRepo.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
 import ContextPageMenu from '../context/ContextPageMenu.svelte';
@@ -150,10 +152,26 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     // The refs and the graph (the main one); the right column stands beside them.
     islands: true,
     keep: 'recent',
-    // The project's name: the icon says it is Git, and its name to the keys does.
-    title: (tab) => app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),
-    label: (tab) => i18n.t('shell.tab.git', { project: app.project(tab.projectId ?? '')?.name ?? '' }),
-    tip: (tab) => app.project(tab.projectId ?? '')?.path ?? null,
+    // While an operation of its repository takes its time, a spinner in its icon's place, as a
+    // chat's while it works: what runs shows in the graph where it was started.
+    mark: (tab) => {
+      const view =
+        git.project(tab.projectId ?? '').repos.find((r) => r.key === tab.repo) ??
+        (tab.repo === undefined ? git.view(tab.projectId ?? '', 'tab') : null);
+      const repo = view ? git.repo(view.id) : undefined;
+      return repo?.running.some((run) => run.slow) ? 'working' : null;
+    },
+    // Its repository's name, the project's for the project's own folder: the icon says it is Git, and
+    // its name to the keys does.
+    title: (tab) => tab.title || app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),
+    label: (tab) =>
+      i18n.t('shell.tab.git', { project: tab.title || (app.project(tab.projectId ?? '')?.name ?? '') }),
+    tip: (tab) =>
+      (tab.repo !== undefined
+        ? git.project(tab.projectId ?? '').repos.find((r) => r.key === tab.repo)?.path
+        : undefined) ??
+      app.project(tab.projectId ?? '')?.path ??
+      null,
   },
   browser: {
     view: BrowserTab,
@@ -213,6 +231,11 @@ export interface PanelEntry {
   readonly view: Component<{ context: PanelContext }>;
   /** The page it shows, right after its name in its header ("Context / Overview"), and its menu. */
   readonly page?: Component<{ context: PanelContext }>;
+  /**
+   * What stands at its header's end before its actions, giving way with its page as the header
+   * narrows (Changes' repository beside a chat).
+   */
+  readonly end?: Component<{ context: PanelContext }>;
   /** The panel's own action, in its header after the name. */
   readonly actions?: Component<{ context: PanelContext }>;
   /** What its button shows besides its icon. */
@@ -245,7 +268,8 @@ export const PANELS: readonly PanelEntry[] = [
     label: 'shell.panel.changes',
     icon: PanelChanges,
     view: ChangesPanel,
-    page: RepoCrumb,
+    page: BranchButton,
+    end: ChangesRepo,
     actions: ChangesActions,
     over: true,
   },

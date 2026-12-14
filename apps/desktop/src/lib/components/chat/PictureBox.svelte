@@ -4,8 +4,8 @@
   // (where the panel's tree is of its folder), show it in Explorer. One whose original the runtime
   // kept (a tool's screenshot, a pasted image) can be saved as a file of the user's choice and shown
   // in Explorer. Each is the user's click. In a narrow viewer the file's actions are one menu.
-  import { CopyButton, IconButton, Menu, MediaViewer } from '$lib/components/ui';
-  import { Download, Ellipsis, File as FileIcon, FolderOpen, Locate } from '$lib/components/ui/icons';
+  import { CopyButton, IconButton, Menu, MediaViewer } from '@monolith/design-system';
+  import { Download, Ellipsis, File as FileIcon, FolderOpen, Locate } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { reveal } from '$lib/workspace/external';
   import { filesPanel, treeShows } from '$lib/workspace/filesPanel.svelte';

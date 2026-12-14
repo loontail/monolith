@@ -116,13 +116,13 @@ export const scenes = {
     await page.locator('[data-card-reason]').fill('Run only the unit tests of the bridge');
     await pause(page);
   }),
-  // The chat beside a page in a window 1200 wide: the reason takes a row of its own,
-  // and Deny stays at the right where its row wraps.
+  // The chat beside a page in a window 1200 wide: the reason takes a row of its own under the
+  // buttons, Deny beside it at the row's right: the refusal by the words it sends, no row for it alone.
   'card-narrow': mock('ref,open:decide,split,tabs:git=atlas+browser=localhost:5173', async (page, { resize }) => {
     await resize(1200, 800);
     await page.getByRole('tab', { name: /Sessions/u }).click();
     await settled(page);
-    await expectThat(page, 'the reason has its own row and Deny is at the right', () => {
+    await expectThat(page, 'the reason has its own row with Deny at its right', () => {
       const card = document.querySelector('[data-dock] [data-decision]');
       const allow = card?.querySelector('[data-card-allow]');
       const deny = card?.querySelector('[data-card-deny]');
@@ -132,17 +132,29 @@ export const scenes = {
       if (width >= 520) return `the card is ${width} wide`;
       const a = allow.getBoundingClientRect();
       const d = deny.getBoundingClientRect();
-      if (reason.getBoundingClientRect().top < a.bottom) return "the reason shares the buttons' row";
-      const right = deny.parentElement?.getBoundingClientRect().right ?? 0;
+      const r = reason.getBoundingClientRect();
+      if (r.top < a.bottom) return "the reason shares the buttons' row";
+      if (Math.abs(r.top + r.height / 2 - (d.top + d.height / 2)) > 1) return 'Deny stands on a row of its own';
+      const right = card.querySelector('[data-card-reason-row]')?.parentElement?.getBoundingClientRect().right ?? 0;
       return Math.abs(d.right - right) <= 1 || `Deny ends at ${d.right}, its row at ${right}`;
     });
     await expectTabRows(page, 4);
   }),
-  // A plan beside a page: its feedback has a row of its own too, over Keep planning.
+  // A plan beside a page: its feedback has a row of its own too, Keep planning at its right.
   'card-plan-narrow': mock('ref,chat-plan,open:decide,split,tabs:git=atlas+browser=localhost:5173', async (page, { resize }) => {
     await resize(1200, 800);
     await page.getByRole('tab', { name: /Sessions/u }).click();
     await settled(page);
+    await expectThat(page, 'Keep planning beside the feedback', () => {
+      const card = document.querySelector('[data-dock] [data-decision]');
+      const keep = card?.querySelector('[data-card-deny]')?.getBoundingClientRect();
+      const feedback = card?.querySelector('[data-card-reason]')?.getBoundingClientRect();
+      if (!keep || !feedback) return 'no feedback with Keep planning';
+      return (
+        Math.abs(feedback.top + feedback.height / 2 - (keep.top + keep.height / 2)) <= 1 ||
+        'Keep planning stands on a row of its own'
+      );
+    });
     await expectTabRows(page, 4);
   }),
   'card-answered': mock('ref,open:decide', async (page) => {
@@ -195,10 +207,16 @@ export const scenes = {
     await page.locator('[data-card-reason]').fill('Check the Stop hook too');
     await pause(page);
   }),
+  // The plan as a page, its card under it to answer: the card does not show the plan's first lines
+  // and Open the plan again.
   'plan-document': mock('ref,chat-plan,open:decide', async (page) => {
     await settled(page);
     await page.locator('[data-plan-open]').click();
     await pause(page, 700);
+    const card = page.locator('[data-doc="plan"] [data-decision="plan"]');
+    await card.waitFor();
+    const again = await card.locator('[data-plan-excerpt], [data-plan-open]').count();
+    if (again > 0) throw new Error('the card under the plan shows its first lines again');
   }),
   'plan-document-light': mock('ref,chat-plan,open:decide,theme:light', async (page) => {
     await settled(page);

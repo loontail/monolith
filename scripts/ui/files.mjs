@@ -28,6 +28,8 @@ const FILES = {
     pad: '0px 10px',
   },
   'the field’s glyph': { at: `${PANEL} [data-measure="find-field"] svg`, of: PANEL, x: 16 },
+  // As far over the line under it as under the panel's head: 10 px, 30 the field, 10.
+  'the head of the field': { at: `${PANEL} > [data-pane-head]`, h: 50, pad: '10px 6px' },
 };
 /** The folders the picture shows open. */
 const DRAWN = [
@@ -394,6 +396,11 @@ export const scenes = {
   ),
   'files-empty': mock(`${SCREEN},files-empty`, (page) => pause(page, 900)),
   'files-failed': mock(`${SCREEN},files-fail`, (page) => pause(page, 900)),
+  // The system refuses the project's folder as a root: the panel says why, with what helps.
+  'files-refused': checked('files-refused', `${SCREEN},files-refused`, async (page) => {
+    await page.locator(`${PANEL} [data-refused-folder="denied"]`).waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  }),
 
   // The keys of the tree and of the results, and Esc in the field.
   'files-keys': checked('files-keys', SCREEN, async (page) => {
@@ -511,13 +518,17 @@ export const scenes = {
     await page.locator(`${PANEL} [data-find-note="limit"]`).waitFor({ timeout: 10_000 });
     await pause(page, 400);
   }),
-  // No file is named so: nothing is found until the slow search ends. Meanwhile the search waits
-  // unseen, and the panel keeps what it showed (FilesPanel's Handover).
+  // No file is named so: nothing is found until the slow search ends. Meanwhile the field's spinner
+  // says it searches and the panel keeps the tree, as it was, with no spinner of its own coming
+  // and going (FilesPanel: the results come with the search's first answer).
   'find-searching': mock(`${SCREEN},find-slow`, async (page) => {
     await find(page, 'unpack', null);
-    await page.locator(`${PANEL} [data-find-searching]`).first().waitFor({ state: 'attached', timeout: 10_000 });
+    await page.locator(`${PANEL} [data-find-stop]`).waitFor({ timeout: 10_000 });
+    await pause(page, 600);
     if (!(await page.locator(`${PANEL} [role="tree"]`).first().isVisible()))
       throw new Error('the panel does not keep what it showed while the search runs');
+    if (await page.locator(`${PANEL} [data-steady-late]`).count())
+      throw new Error('the panel gives way to a spinner while the field says it searches');
   }),
   'find-recent': mock(SCREEN, async (page) => {
     await find(page, 'size');
@@ -617,6 +628,8 @@ export const scenes = {
     }
     await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 600);
+    // Copy output in its box's corner, round with it.
+    same('the corners of the steps', await offCorners(page, '[data-step-body]'), []);
   }),
   'preview-answer': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
@@ -626,6 +639,8 @@ export const scenes = {
   // The chat's media viewer over its column: a page of the PDF among all of the chat's pictures.
   'preview-media': mock('demo,previews,images,open:m1', async (page) => {
     await openMedia(page);
+    // Its plates in the island's corners round with them.
+    same('the corners of the viewer', await offCorners(page, '[data-media-viewer]'), []);
   }),
   'preview-media-zoom': mock('demo,previews,images,open:m1', async (page) => {
     await openMedia(page);

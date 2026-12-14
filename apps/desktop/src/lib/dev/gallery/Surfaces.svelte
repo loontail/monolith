@@ -8,9 +8,9 @@
   // with a few colours of the palette, a project's name and its quiet words on each.
   import type { Attachment } from 'svelte/attachments';
   import { frameGlow } from '$lib/frame';
-  import { identityTone } from '$lib/identity';
-  import { ISLAND_GAP } from '$lib/layout/island.svelte';
-  import type { Theme } from '$lib/theme.svelte';
+  import { identityTone } from '@monolith/design-system/identity';
+  import { ISLAND_GAP } from '@monolith/design-system/islands';
+  import type { Theme } from '@monolith/design-system/theme';
   import {
     Bar,
     Button,
@@ -19,8 +19,9 @@
     Island,
     ItemRow,
     NavRow,
+    PanelBody,
     PanelButton,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     Inbox,
     PanelAgents,
@@ -30,7 +31,7 @@
     Search,
     SideBar,
     SquarePen,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
 
   const nothing = () => undefined;
   const CHATS = [
@@ -85,7 +86,7 @@
           <span class="flex-1"></span>
           <Button size="sm">Push</Button>
         </Bar>
-        <div class="grid content-start gap-3 px-3.5">
+        <PanelBody>
           <CardList label="Not staged">
             <ItemRow size="compact" file={{ name: 'session.rs' }} title="session.rs" onclick={nothing} />
             <ItemRow
@@ -96,7 +97,7 @@
               onclick={nothing}
             />
           </CardList>
-        </div>
+        </PanelBody>
       </Island>
     </div>
   </div>

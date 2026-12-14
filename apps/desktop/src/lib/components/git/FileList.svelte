@@ -16,11 +16,11 @@
   // also into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
-  import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
+  import { CardList, FileRow, Tip, type FileRowProps } from '@monolith/design-system';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, letterOf, split } from '$lib/git/changes';
   import { conflictText, fileLabel } from '$lib/git/words';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
 
   interface Props {
     label: string;

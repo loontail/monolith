@@ -6,7 +6,7 @@
   // panel and scrolls on its own; where what stands over it leaves less room than seven rows, the
   // panel scrolls instead.
   import type { Snippet } from 'svelte';
-  import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
+  import { CardList, ContextMenu, EmptyState, Segmented } from '@monolith/design-system';
   import {
     ArchiveRestore,
     ArrowUpRight,
@@ -15,7 +15,7 @@
     History,
     List,
     ListTree,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';

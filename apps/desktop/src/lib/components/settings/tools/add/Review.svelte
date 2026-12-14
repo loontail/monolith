@@ -3,8 +3,8 @@
   // its folder, what it writes, whether Claude Code may go online, where it comes from and the
   // marketplace's publisher; and a command the marketplace declares, which runs only after its own
   // click.
-  import { CodeBlock } from '$lib/components/ui';
-  import { visibleLine } from '$lib/cards/visibleText';
+  import { CodeBlock } from '@monolith/design-system';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import { commandLine, sourceText, TIER_KEY } from '$lib/tools/catalog';

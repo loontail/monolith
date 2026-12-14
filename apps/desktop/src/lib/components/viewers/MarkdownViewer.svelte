@@ -6,7 +6,7 @@
   // same scroll. One too large to render offers its text; one that cannot be read, Show in Explorer.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
-  import { LoadingState, scrollStop } from '$lib/components/ui';
+  import { LoadingState, scrollStop } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { parseMarkdown, type Block } from '$lib/markdown';
   import { fileUrl, workspace } from '$lib/workspace';

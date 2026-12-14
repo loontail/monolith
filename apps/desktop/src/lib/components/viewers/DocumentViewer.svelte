@@ -15,8 +15,8 @@
     IslandSide,
     LoadingState,
     Pressable,
-  } from '$lib/components/ui';
-  import { FileType, ListTree } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileType, ListTree } from '@monolith/design-system/icons';
   import type { DocBlock, DocumentPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -26,7 +26,6 @@
   import DocBlocks from './DocBlocks.svelte';
   import { OfficePages } from './officePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
-  import { keepsLine } from '../file/pane';
   import { paneSide } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
@@ -204,10 +203,9 @@
         <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
           <Bar inset="panel" title={t('viewer.bar.contents')} />
           <nav
-            class="min-h-0 flex-1 overflow-auto px-2 pb-float-room"
+            class="min-h-0 flex-1 overflow-auto px-2 pt-1.5 pb-float-room"
             aria-label={t('viewer.bar.contents')}
             data-document-contents
-            {@attach keepsLine}
           >
             {#each headings as heading (heading.id)}
               <Pressable

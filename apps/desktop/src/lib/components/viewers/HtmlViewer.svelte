@@ -9,7 +9,7 @@
   // the note. A new version on disk is shown again. A page that cannot be shown offers Show in
   // Explorer (and its text, where it is too large).
   import { onDestroy } from 'svelte';
-  import { LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '@monolith/design-system';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -26,7 +26,6 @@
   import { openFile } from '$lib/workspace/open';
   import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
-  import { keepsLine } from '../file/pane';
   import ViewerFrame from './ViewerFrame.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
@@ -119,8 +118,7 @@
       data-viewer-unavailable={available.reason}
     />
   {:else}
-    <!-- The page scrolls in its frame, where the app cannot see: the head keeps its line. -->
-    <div class="relative min-h-0 flex-1 bg-paper" {@attach available ? keepsLine : null}>
+    <div class="relative min-h-0 flex-1 bg-paper">
       {#if available}
         <ViewerFrame
           page="html"

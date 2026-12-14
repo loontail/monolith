@@ -9,12 +9,12 @@
   // is there) and the letter of its account stand over the line's end, the account over the status,
   // and the title fades out under them where it reaches them: nothing in the line moves or is cut
   // again (a screen reader reads the account at rest too). The list's right click opens the same
-  // menu. A double click on the tile, F2 or Rename of its menu rename the chat in place: the title
+  // menu. F2 or Rename of its menu rename the chat in place: the title
   // itself takes the caret (ChatTitleField), and the tile is no button while it does. The mouse opens
   // the chat as its button goes down (`press-pick.ts`; a touch and the keys on the click), to write
   // in, as Search does: its composer, or the card in its place, takes the keys. An archived chat's
   // tile is quieter.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -33,12 +33,12 @@
     pressPick,
     StateMark,
     Tip,
-  } from '$lib/components/ui';
-  import { Ellipsis, GitFork } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Ellipsis, GitFork } from '@monolith/design-system/icons';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts, layout, sessions, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ChatItems from '../chat/ChatItems.svelte';
   import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { handInto } from './focus';
@@ -318,9 +318,15 @@
           inset
           aria-current={selected ? 'page' : undefined}
           tabindex={stop ? 0 : -1}
-          class={cn(box, 'row-press', selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover')}
+          class={cn(
+            box,
+            'row-press',
+            selected ? 'row-chosen text-fg' : 'text-fg over:bg-hover',
+            // The pointer on its menu's button, which stands over the tile and not in it, and the
+            // menu open: the tile keeps the plate it has under the pointer.
+            !selected && (hover || menuOpen || held) && 'bg-hover',
+          )}
           {...pressPick(open)}
-          ondblclick={rename}
           {onkeydown}
           data-side-row={row.id}
           data-chat-row={id}
@@ -349,6 +355,7 @@
                 size="xs"
                 icon={Ellipsis}
                 label={t('shell.chat.menu')}
+                tip={menuOpen ? false : undefined}
                 tabindex={-1}
                 {@attach takes}
                 data-chat-menu

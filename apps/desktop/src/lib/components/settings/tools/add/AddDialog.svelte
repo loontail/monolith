@@ -4,7 +4,7 @@
   // to be read. Edit of a server or a hook is this dialog on its kind, with what is known of it. It is
   // centred as it opens, then keeps its top: the kinds, the results and the review do not move the
   // segments and the field under the pointer and the caret.
-  import { Button, Dialog, Segmented } from '$lib/components/ui';
+  import { Button, Dialog, Segmented } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { tools } from '$lib/stores';
   import type { Segment } from '$lib/tools/add.svelte';
@@ -70,8 +70,11 @@
     data-tools-add-dialog={flow.segment}
   >
     {#if !flow.editing}
+      <!-- Across the dialog, its kinds sharing it: a well that ends past its last kind would end in
+           the air. -->
       <Segmented
         label={t('tools.add.title')}
+        class="flex w-full *:flex-1 *:justify-center"
         value={flow.segment}
         items={segments}
         disabled={flow.running}

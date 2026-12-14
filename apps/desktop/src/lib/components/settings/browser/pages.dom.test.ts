@@ -12,8 +12,8 @@ import {
   type BrowserSettings,
   type SiteRule,
 } from '$lib/browser/port';
-import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { RING_COLORS } from '$lib/identity';
+import { $, all, cleanup, click, press, settle, show, trusted } from '@monolith/design-system/dom';
+import { RING_COLORS } from '@monolith/design-system/identity';
 import { browser, notices } from '$lib/stores';
 import { light } from '../focus';
 import BrowserPage from './BrowserPage.svelte';

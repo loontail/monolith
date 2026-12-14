@@ -3,7 +3,7 @@
   // (its own switch can keep the entry from starting), and "Keep working in the tray". Both apply at
   // once. Read again when the user comes back from Windows' settings.
   import { tick } from 'svelte';
-  import { Button, CardList, SettingRow, Switch } from '$lib/components/ui';
+  import { Button, CardList, SettingRow, Switch } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { win, windowOptions } from '$lib/stores';
   import RowState from '../RowState.svelte';

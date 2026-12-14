@@ -1,14 +1,14 @@
 <script lang="ts">
   // The head of a thing in Settings: its picture, its name and what it is,
   // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
-  // Renaming edits the name in place: a double click on it, F2 or the menu make the name itself take
-  // the caret, all of it selected, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
-  // it was not saved, stands in the place of that line, and the field stays open with it, also when
+  // Renaming edits the name in place: F2 or the menu make the name itself take the caret, all of it
+  // selected, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is
+  // wrong with the new one, or why it was not saved, stands in the place of that line, and the field stays open with it, also when
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
   import type { Snippet } from 'svelte';
-  import { CopyButton, CutText, IconButton, InlineInput, inlinePlace, Menu } from '$lib/components/ui';
-  import { Ellipsis } from '$lib/components/ui/icons';
+  import { CopyButton, CutText, IconButton, InlineInput, inlinePlace, Menu } from '@monolith/design-system';
+  import { Ellipsis } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let {
@@ -156,7 +156,7 @@
         </div>
       {/if}
     {:else}
-      <h3 class="min-w-0 text-page" ondblclick={rename ? () => (renaming = true) : undefined}>
+      <h3 class="min-w-0 text-page">
         <CutText text={title} tip />
       </h3>
       {#if sub !== undefined && mono}

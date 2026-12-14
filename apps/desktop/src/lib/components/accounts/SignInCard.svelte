@@ -2,7 +2,7 @@
   // An account's sign-in, in Settings: until when, or
   // what is the matter with it, and the way to sign in. While it signs in again, its steps stand here.
   import { signInRow } from '$lib/accounts/signin';
-  import { Button, CardList, SettingRow } from '$lib/components/ui';
+  import { Button, CardList, SettingRow } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { accounts, limits, link } from '$lib/stores';

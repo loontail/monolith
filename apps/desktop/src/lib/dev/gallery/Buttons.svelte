@@ -1,7 +1,7 @@
 <script lang="ts">
-  // DEV ONLY: buttons in every look, size and state; the split button and the rows of Find's
-  // Filters too.
-  import FindChip from '$lib/components/git/find/FindChip.svelte';
+  // DEV ONLY: buttons in every look, size and state; the split button and the chips of Find's
+  // filters too.
+  import FindToken from '$lib/components/git/find/FindToken.svelte';
   import {
     AccountAvatar,
     Button,
@@ -18,7 +18,7 @@
     TabClose,
     type ButtonProps,
     type IconButtonProps,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowLeft,
     ArrowUp,
@@ -37,7 +37,7 @@
     Trash2,
     User,
     X,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS } from './colors';
   import Row from './Row.svelte';
 
@@ -164,10 +164,10 @@
 <!-- The rows of Find's Filters: empty, set, and each under the pointer. -->
 <Row name="find filters">
   {#each [{ value: '' }, { value: 'Kim' }, { value: '', force: 'hover' }, { value: 'Kim', force: 'hover' }] as chip, i (i)}
-    <span class="flex w-[232px] flex-col" data-force={chip.force} data-force-on="[data-find-chip]">
-      <FindChip id="author-{i}" icon={User} label="Author" value={chip.value} onclear={() => undefined}>
+    <span class="flex" data-force={chip.force} data-force-on="[data-find-chip]">
+      <FindToken id="author-{i}" icon={User} label="Author" value={chip.value} onclear={() => undefined}>
         <span>Authors</span>
-      </FindChip>
+      </FindToken>
     </span>
   {/each}
 </Row>
@@ -321,7 +321,7 @@
       <Pressable
         inset
         pressed={tab.on ?? false}
-        class="px-3 py-1.5 text-label text-muted over:bg-hover over:text-fg aria-pressed:bg-selected aria-pressed:text-fg"
+        class="inline-flex h-control items-center px-3 text-label leading-font text-muted over:bg-hover over:text-fg aria-pressed:bg-selected aria-pressed:text-fg"
         data-force={tab.force}
       >
         {tab.name}

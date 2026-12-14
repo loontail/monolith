@@ -7,8 +7,8 @@
 // the store. `load()` is a local read; an update the core runs by itself is followed by reading
 // again while it lasts.
 
-import type { UserEvent } from '$lib/gate.svelte';
-import { clicked } from '$lib/gate.svelte';
+import type { UserEvent } from '@monolith/design-system/gate';
+import { clicked } from '@monolith/design-system/gate';
 import type { CommandError } from '$lib/runtime/types';
 import type { LspLanguage, LspOverview, LspPort, LspProgress } from './port';
 

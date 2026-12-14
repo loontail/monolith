@@ -1,6 +1,6 @@
 <script lang="ts">
   // A setting that is on or off.
-  import { Switch } from '$lib/components/ui';
+  import { Switch } from '@monolith/design-system';
   import { settings } from '$lib/stores';
   import type { SettingsOf } from '$lib/stores/settings.svelte';
   import SettingLine from './SettingLine.svelte';

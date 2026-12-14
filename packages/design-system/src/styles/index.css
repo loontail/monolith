@@ -1,0 +1,15 @@
+/*
+ * The design system's stylesheets, after the importer's `@import 'tailwindcss'`: the tokens of both
+ * themes, the utilities and base rules made of them, the scroll bars, and the text rendered from
+ * Markdown with the syntax colours. The kit's classes are found in its sources here, wherever the
+ * package is installed from (Tailwind scans the importer's project only).
+ */
+
+@import './tokens.css';
+@import './theme.css';
+@import './scrollbars.css';
+@import './prose.css';
+
+@source '..';
+/* Tests name classes that must not exist. */
+@source not '../**/*.test.ts';

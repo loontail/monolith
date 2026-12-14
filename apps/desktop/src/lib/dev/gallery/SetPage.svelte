@@ -1,6 +1,6 @@
 <script lang="ts">
   // DEV ONLY: Settings, General, as drawn.
-  import { Button, CardList, Segmented, Select, SettingRow, Switch } from '$lib/components/ui';
+  import { Button, CardList, Segmented, Select, SettingRow, Switch } from '@monolith/design-system';
 
   let { onask }: { onask: () => void } = $props();
 
@@ -18,9 +18,10 @@
   let pull = $state('rebase');
 </script>
 
-<div class="min-h-0 flex-1 overflow-y-auto px-[34px] pb-2.5" data-set-page>
-  <div class="grid gap-[22px] pb-[30px]">
-    <h3 class="text-page">General</h3>
+<!-- As SettingsPage lays a page out: its title's line 22 under the island's top, 34 in. -->
+<div class="min-h-0 flex-1 overflow-y-auto px-page-x pt-page-gap pb-page-y" data-set-page>
+  <div class="grid gap-page-gap">
+    <div class="flex min-h-control-md items-center"><h3 class="text-page leading-head">General</h3></div>
     <CardList label="Window" density="settings">
       <SettingRow label="Open when Windows starts"><Switch bind:checked={on.windows} /></SettingRow>
       <SettingRow label="Keep working in the tray"><Switch bind:checked={on.tray} /></SettingRow>

@@ -10,11 +10,16 @@
   // filled with the colour of its commit's line (RefPill's `lane`), a grey outline where Find does not
   // keep the row (`off`); a thin line of that colour runs from the names to the Graph column, where
   // GraphCell takes it on to the node (`RefLink`).
-  import { RefPill } from '$lib/components/ui';
+  // What runs on a name, failed on it or went well a moment ago shows on its pill (`repo.live`, by the
+  // graph's context), and that pill stands first; a failure's popup hangs from it.
+  import { RefPill, type RefPillLive } from '@monolith/design-system';
   import type { LocalRef, Tip } from '$lib/git/api';
-  import { chipFits, refLabels } from '$lib/git/refs';
-  import { refPill } from '$lib/git/words';
+  import type { Live } from '$lib/git/live.svelte';
+  import { chipFits, refLabels, type RefLabel } from '$lib/git/refs';
+  import { refPill, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { graphLive } from './liveContext';
+  import LiveFailure from './LiveFailure.svelte';
   import RefLink from './RefLink.svelte';
 
   /** The list's padding and border, px: its first pill stands where the row's does. */
@@ -62,14 +67,67 @@
 
   /** How the pills are coloured: by the commit's line, or grey. */
   let lane = $derived(off ? ('off' as const) : color ? { line: color } : undefined);
-  let labels = $derived(refLabels(tips, remotes, locals));
-  let first = $derived(labels[0]);
+  const ofGraph = graphLive();
+  /** What runs on a name, failed on it or went well: by its names, its branch and its remote. */
+  function liveOf(label: RefLabel): Live | null {
+    const repo = ofGraph?.().repo;
+    if (!repo) return null;
+    const fulls = label.tips.map((tip) => tip.full);
+    return repo.live.pill(fulls, label.kind === 'branch' && label.local ? label.name : null, label.remotes);
+  }
+  /** The names, the one something runs on first. */
+  let labels = $derived.by(() => {
+    const all = refLabels(tips, remotes, locals).map((label) => ({ label, live: liveOf(label) }));
+    return [...all.filter((l) => l.live), ...all.filter((l) => !l.live)];
+  });
+  let first = $derived(labels[0]?.label);
+  let firstLive = $derived(labels[0]?.live ?? null);
   let entries = $derived(
-    labels.map((label) => {
+    labels.map(({ label, live }) => {
       const tip = label.tips[0];
-      return { tip, key: tip?.full ?? label.name, pill: refPill(label, locals, remotes) };
+      return { tip, key: tip?.full ?? label.name, pill: refPill(label, locals, remotes), live };
     }),
   );
+
+  /** How a pill shows it. */
+  function shows(live: Live | null): RefPillLive | undefined {
+    const repo = ofGraph?.().repo;
+    if (!live || !repo) return undefined;
+    if (live.state === 'running')
+      return { state: 'running', how: live.how, percent: live.percent, label: runText(live.run.op, repo) };
+    if (live.state === 'done') return { state: 'done', news: live.news };
+    return { state: 'failed' };
+  }
+  /** What runs can be stopped from its pill. */
+  function stopOf(live: Live | null): (() => void) | undefined {
+    const repo = ofGraph?.().repo;
+    if (!repo || live?.state !== 'running') return undefined;
+    const { run } = live;
+    return run.cancellable && run.id !== null && !run.cancelled ? () => repo.cancel(run) : undefined;
+  }
+  /** Its tooltip: what runs and its phase, over what it says at rest. */
+  function tipOf(live: Live | null, rest: string | undefined): string | undefined {
+    const repo = ofGraph?.().repo;
+    if (!repo || live?.state !== 'running') return rest;
+    const phase = live.run.phase ?? live.run.line;
+    return [runText(live.run.op, repo), phase, rest].filter(Boolean).join('\n');
+  }
+
+  /** This row's place among those that show an operation. */
+  const place = {};
+  let opOf = $derived(
+    firstLive === null ? null : firstLive.state === 'running' ? firstLive.run.op : firstLive.op,
+  );
+  $effect(() => {
+    const repo = ofGraph?.().repo;
+    if (repo && opOf) return repo.live.show(opOf, place);
+  });
+  /** The row's pill, which a failure's popup hangs from. */
+  let pillAt = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void first;
+    pillAt = lead?.querySelector<HTMLElement>('[data-ref]') ?? null;
+  });
   /** The chip has room beside the pill (the cell's padding is 6 and 8 px). */
   let chip = $derived(chipFits(room - 14, labels.length - 1));
 
@@ -109,6 +167,9 @@
 
   function click(e: MouseEvent, tip: Tip | undefined) {
     e.stopPropagation();
+    // A failure put away comes back.
+    const repo = ofGraph?.().repo;
+    if (repo && firstLive?.state === 'failed') repo.live.folded = null;
     onrow(e);
     if (tip) onpill?.(tip);
   }
@@ -124,12 +185,16 @@
 >
   <span class="flex h-full min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden pr-2 pl-1.5">
     {#if first}
+      {@const pill = refPill(first, locals, remotes)}
       <!-- svelte-ignore a11y_no_static_element_interactions (as above) -->
       <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show} data-git-names>
         <RefPill
           class="max-w-full shrink"
-          {...refPill(first, locals, remotes)}
+          {...pill}
+          tip={tipOf(firstLive, pill.tip)}
           {lane}
+          live={shows(firstLive)}
+          oncancel={stopOf(firstLive)}
           onclick={onpill ? (e: MouseEvent) => click(e, first.tips[0]) : undefined}
           ondblclick={() => {
             const tip = first.tips[0];
@@ -148,6 +213,10 @@
       </span>
     {/if}
   </span>
+  {#if firstLive?.state === 'failed' && ofGraph && ofGraph().repo.live.holds(firstLive.op, place)}
+    {@const { repo, projectId } = ofGraph()}
+    <LiveFailure {projectId} {repo} op={firstLive.op} failure={firstLive.failure} anchor={pillAt} />
+  {/if}
   {#if first && color}
     <!-- From the pill (the cell's 8 px padding) to the Graph column. -->
     <RefLink {color} {off} right={0} width={8} />
@@ -193,7 +262,10 @@
       <RefPill
         class="max-w-none shrink"
         {...entry.pill}
+        tip={tipOf(entry.live, entry.pill.tip)}
         {lane}
+        live={shows(entry.live)}
+        oncancel={stopOf(entry.live)}
         onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
         ondblclick={() => {
           if (entry.tip) onopen?.(entry.tip);

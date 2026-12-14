@@ -17,10 +17,10 @@
     MonoText,
     Notice,
     Tag,
-  } from '$lib/components/ui';
-  import { CircleAlert, TriangleAlert } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { CircleAlert, TriangleAlert } from '@monolith/design-system/icons';
   import { ATTENTION_CHIPS, trustChips, trustSections } from '$lib/chat/trust';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TrustApplies, TrustItemKind } from '$lib/runtime/types';
   import { app, sessions, worktrees } from '$lib/stores';

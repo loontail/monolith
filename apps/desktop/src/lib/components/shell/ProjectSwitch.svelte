@@ -8,9 +8,8 @@
   // click, Shift+F10 and the menu key open the project's menu. The checkout is the Changes panel's:
   // watched while it shows, read as that panel reads it.
   //
-  // The name is renamed in place: a double click on it, F2 or Rename of the project's menu make the
-  // name itself take the caret, all of it selected (InlineInput), and the switcher is no button while it
-  // does. Enter or leaving it saves, Esc keeps the old one; what is wrong with the new one, or why it
+  // The name is renamed in place: F2 or Rename of the project's menu make the name itself take the
+  // caret, all of it selected (InlineInput), and the switcher is no button while it does. Enter or leaving it saves, Esc keeps the old one; what is wrong with the new one, or why it
   // was not saved, stands in the place of the line under it, and the field stays. After Enter or Esc
   // the switcher has the keys again. Another project coming in its place ends the edit unsaved.
   import { tick, untrack } from 'svelte';
@@ -24,17 +23,17 @@
     Pressable,
     ProjectMark,
     Tip,
-  } from '$lib/components/ui';
-  import { Branch, ChevronsUpDown } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, ChevronsUpDown } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
   import { oneRepository, whereItLies } from '$lib/projects/folder';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { app, projectMeta, projects } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import ProjectItems from './ProjectItems.svelte';
   import { side } from './sideState.svelte';
   import SwitchList from './SwitchList.svelte';
@@ -81,15 +80,9 @@
   const plain = (e: KeyboardEvent) => !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey);
 
   function onclick(event: MouseEvent, opens: Handler<MouseEvent>): void {
-    // The second press of a double click leaves the list as the first one made it: the double
-    // click renames.
+    // The second press of a double click leaves the list as the first one made it.
     if (event.detail > 1) return;
     opens?.(event);
-  }
-
-  /** A double click on the name renames it. */
-  function ondblclick(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('[data-project-name]')) rename();
   }
 
   function onkeydown(event: KeyboardEvent, opens: Handler<KeyboardEvent>): void {
@@ -268,11 +261,11 @@
                       <Pressable
                         {...tipped}
                         {...props}
+                        inset
                         aria-label={spoken}
                         class="flex h-10 w-full min-w-0 items-center gap-icon rounded-nested pe-row-end ps-1.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
-                        {ondblclick}
                         data-side-row="project"
                         data-project-head={project.id}
                         data-measure="side-switch"

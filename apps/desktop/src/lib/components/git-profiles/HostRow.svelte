@@ -17,8 +17,8 @@
     Spinner,
     Tag,
     type Choice,
-  } from '$lib/components/ui';
-  import { ChevronRight } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ChevronRight } from '@monolith/design-system/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import type {
     GitHostView,

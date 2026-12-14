@@ -1,6 +1,6 @@
 <script lang="ts">
   // Monolith's own question before a chat's Bypass, each time its opt-in is turned on (hard constraint
-  // 7): a small panel over the composer at the permission plate, where Bypass was picked, not a dialog
+  // 7): a small panel over the permission plate, where Bypass was picked, as its menu was, not a dialog
   // over the page.
   // Bypass's amber sign, the question and one line, Cancel and Turn on. Cancel has the focus, so Enter
   // and Esc answer no, and the focus goes back to the plate. "Turn on" is the user's own single click
@@ -9,13 +9,12 @@
   // starts starts with the opt-in. A refusal (policy, a removed worktree) stays in the panel, with the
   // runtime's reason.
   import { untrack } from 'svelte';
-  import { Button, Popover } from '$lib/components/ui';
-  import { ShieldOff } from '$lib/components/ui/icons';
-  import { Gate, READ_MS } from '$lib/gate.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { Button, Popover } from '@monolith/design-system';
+  import { ShieldOff } from '@monolith/design-system/icons';
+  import { Gate, READ_MS } from '@monolith/design-system/gate';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
-  import { pickerBox } from '../composer/picker';
   import type { SessionId } from '$lib/runtime/types';
 
   let {
@@ -46,7 +45,7 @@
 
 <Popover.Root bind:open={() => open, (next) => !next && sessions.bypass.cancel()}>
   <Popover.Content
-    over={() => pickerBox(anchor)}
+    {anchor}
     width={POP_WIDTH.md}
     pad="info"
     side="top"

@@ -6,12 +6,13 @@
   import { errorKey, FEATURE_LABEL, identityKey, ruleSite, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import type { PageError } from '$lib/browser/store.svelte';
-  import { EmptyState, IconButton, LoadingState, SettingRow } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  import { EmptyState, IconButton, LoadingState, SettingRow } from '@monolith/design-system';
+  import { X } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import IdentityMark from '../../browser/IdentityMark.svelte';
   import RowState from '../RowState.svelte';
+  import { ROW_STATE } from '../states';
 
   const t = i18n.t;
 
@@ -100,7 +101,7 @@
 </script>
 
 {#if noDatabase}
-  <EmptyState scale="row" text={t('browser.settings.noDatabase')} data-browser-unknown />
+  <EmptyState scale="row" class={ROW_STATE} text={t('browser.settings.noDatabase')} data-browser-unknown />
 {:else if given}
   {#each given as g (keyOf(g))}
     {@const feature = t(FEATURE_LABEL[g.rule.feature])}
@@ -125,7 +126,7 @@
       />
     </SettingRow>
   {:else}
-    <EmptyState scale="row" text={t('browser.settings.none')} data-browser-sites-none />
+    <EmptyState scale="row" class={ROW_STATE} text={t('browser.settings.none')} data-browser-sites-none />
   {/each}
 {:else if unread || lost}
   <!-- Busy while it asks again: "Try again" stays, and so does the focus. -->
@@ -136,5 +137,5 @@
     onretry={() => void again()}
   />
 {:else}
-  <div data-browser-loading><LoadingState scale="row" /></div>
+  <div data-browser-loading><LoadingState scale="row" class={ROW_STATE} /></div>
 {/if}

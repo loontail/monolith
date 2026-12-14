@@ -10,8 +10,6 @@ const t = (key: MessageKey, params?: Params): string => i18n.t(key, params);
 export interface ToolState {
   /** What it will do. */
   readonly tip: string;
-  /** There is something for it to do: what `dueOf` reads. No colour says it. */
-  readonly hot: boolean;
   /** Why it is off. */
   readonly why?: string;
 }
@@ -84,9 +82,8 @@ export function toolsOf({
   const noBranch = head.kind === 'detached' ? t('git.why.noBranch') : undefined;
   const work = pushWork(d);
   const stash = refs?.stashes[0];
-  const state = (tip: string, why?: string, hot = false): ToolState => ({
+  const state = (tip: string, why?: string): ToolState => ({
     tip,
-    hot: hot && why === undefined,
     ...(why === undefined ? {} : { why }),
   });
   return {
@@ -106,7 +103,6 @@ export function toolsOf({
     pull: state(
       pullTip(d, pull),
       noBranch ?? noCommits ?? (d.upstream && !d.upstream.gone ? unfinished : t('git.why.noUpstream')),
-      d.brief.behind > 0 && !d.push?.rewritten,
     ),
     // Off only where git could not push: no branch, no commits, nowhere to push to, or something
     // unfinished. Nothing to send is no reason: it stays on, as Pull does with nothing to bring.
@@ -116,7 +112,6 @@ export function toolsOf({
         noCommits ??
         unfinished ??
         (work === 'none' && !d.push ? t('git.why.noUpstream') : undefined),
-      work !== 'none',
     ),
     publish: state(t('git.tool.publishOf', { repo: name }), noBranch ?? noCommits),
     branch: state(t('git.tool.branchOf', { from: head.label }), noCommits),
@@ -129,25 +124,4 @@ export function toolsOf({
       unfinished ?? (d.stashes > 0 ? undefined : t('git.why.noStash')),
     ),
   };
-}
-
-/** The one sync action that is due, and its count: the one tool of a toolbar that has its word. */
-export interface Due {
-  readonly tool: 'pull' | 'push' | 'publish';
-  /** The commits it brings or sends; 0 where it has no count (a new branch, Publish). */
-  readonly n: number;
-}
-
-/**
- * What is due: Pull while behind, also while ahead as well (git refuses the push first); else Push
- * while there is something to push; without a remote, Publish. Nothing due: null, every tool an icon.
- * While a merge, a rebase, a pick, a revert or patches are in progress nothing is: what is due then is
- * to finish it, and the commit block says how.
- */
-export function dueOf(d: RepoDetail | null, tools: Readonly<Record<Tool, ToolState>> | null): Due | null {
-  if (!d || !tools || d.op !== null) return null;
-  if (d.remotes.length === 0) return tools.publish.why === undefined ? { tool: 'publish', n: 0 } : null;
-  if (tools.pull.hot) return { tool: 'pull', n: d.brief.behind };
-  if (tools.push.hot) return { tool: 'push', n: d.push && !d.push.new ? d.push.ahead : 0 };
-  return null;
 }

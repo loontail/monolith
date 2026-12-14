@@ -6,7 +6,12 @@ import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
-import { GROUP_GAP as GROUPS_APART, ROW, ROW_GAP as ROWS_APART, ROW_LABEL } from '$lib/sizes';
+import {
+  GROUP_GAP as GROUPS_APART,
+  ROW,
+  ROW_GAP as ROWS_APART,
+  ROW_LABEL,
+} from '@monolith/design-system/sizes';
 
 // ---- The projects ----
 

@@ -4,8 +4,8 @@
   // the row it was left at). Rows are measured as they render (ResizeObserver). Whatever changes,
   // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
   // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
-  // lets go until the end is reached again. With `edge`, while it is scrolled the head of its pane
-  // closes it with a line (`scrollEdge`): a list under a head is cut by an edge that shows. Scrolling
+  // lets go until the end is reached again. With `edge`, while it is scrolled its pane is marked
+  // (`scrollEdge`): a glass head over it frosts. Scrolling
   // draws other rows only once those in the page come within half the overscan of an edge of the
   // view (`covers`): in between, a frame of scrolling asks nothing of the list.
   import { onDestroy, untrack, type Snippet } from 'svelte';
@@ -18,8 +18,8 @@
     visibleRange,
     type Anchor,
   } from '$lib/chat/virtual';
-  import { scrollEdge } from '$lib/components/ui';
-  import { cn } from '$lib/utils';
+  import { scrollEdge } from '@monolith/design-system';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     rows,
@@ -47,7 +47,7 @@
     rowClass?: string;
     /** Where the view starts; null: at the end. */
     start?: Anchor | null;
-    /** While scrolled, the head of its pane closes it with a line (`scrollEdge`). */
+    /** While scrolled, its pane is marked (`scrollEdge`): a glass head over it frosts. */
     edge?: boolean;
     onBottomChange?: (atBottom: boolean) => void;
     /** The list goes: where the view was (null: at the end). */

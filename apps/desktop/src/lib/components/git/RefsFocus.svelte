@@ -4,13 +4,13 @@
   // for icons (Solo in ink, Hidden muted) and its word (what it does in its tooltip), each branch a
   // chip on the selected ground, no border, whose × takes it out, and Show all at its end. Chips that
   // do not fit go on to a second line; a long name is cut.
-  import { Button, CutText, IconButton } from '$lib/components/ui';
-  import { EyeOff, Focus, X } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, IconButton } from '@monolith/design-system';
+  import { EyeOff, Focus, X } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusNameOf, withoutOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let { repo, class: className }: { repo: RepoState; class?: string } = $props();
   const t = i18n.t;

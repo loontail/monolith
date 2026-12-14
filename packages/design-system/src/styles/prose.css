@@ -1,0 +1,309 @@
+/*
+ * Text the app renders from Markdown (chat messages, plan cards, previews), as elements by
+ * Blocks.svelte; the syntax classes of $lib/chat/highlight and of the editor; the streaming
+ * caret, the shimmer of running work and the ground behind transparent pictures.
+ * Nothing here is under 12 px: relative sizes have a floor.
+ */
+
+.md {
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.md.md-muted {
+  color: var(--fg-muted);
+}
+/* One rhythm for every block: 8 px after each, a formula and a rule as a paragraph (margins of
+   neighbours collapse to the larger, so 8 stand between any two). A heading opens a section: more
+   over it than under it. */
+.md :is(p, ul, ol, blockquote, .md-table, .md-code) {
+  margin: 0 0 calc(var(--spacing) * 2);
+}
+/* After the margins above, which weigh as much: nothing stands out of the text's box. */
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md :is(li, blockquote) > :last-child {
+  margin-bottom: 0;
+}
+.md li > p {
+  margin: 0;
+}
+.md :is(li > ul, li > ol) {
+  margin: calc(var(--spacing) * 0.5) 0 0;
+}
+.md :is(h1, h2, h3, h4, h5, h6) {
+  margin: calc(var(--spacing) * 3.5) 0 calc(var(--spacing) * 1.5);
+  font-size: var(--fs-base);
+  font-weight: var(--weight-semibold);
+  line-height: var(--lh-normal);
+}
+.md h1 {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  letter-spacing: var(--ls-title);
+}
+.md h2 {
+  font-size: var(--fs-subject);
+}
+.md strong {
+  font-weight: var(--weight-semibold);
+}
+.md ul,
+.md ol {
+  padding-left: calc(var(--spacing) * 5);
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md ul ul {
+  list-style: circle;
+}
+.md li + li {
+  margin-top: calc(var(--spacing) * 0.5);
+}
+.md li::marker {
+  color: var(--fg-faint);
+}
+.md ul.md-tasks {
+  list-style: none;
+  padding-left: calc(var(--spacing) * 0.5);
+}
+.md ul.md-tasks p {
+  margin: 0;
+}
+.md blockquote {
+  border-left: 2px solid var(--line-strong);
+  padding-left: calc(var(--spacing) * 3);
+  color: var(--fg-muted);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: calc(var(--spacing) * 2) 0;
+}
+/* A code span that names a file of the chat, and any other path: a link to its tab. */
+:is(.md-path, .path-link) {
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+:is(.md-path, .path-link):is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+/* A local image in Markdown, and formulas (KaTeX draws them; until then, or when it refuses
+   one, the source shows). */
+.md .md-image {
+  display: inline-block;
+  max-width: 100%;
+  max-height: var(--space-md-image);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  vertical-align: middle;
+}
+.md .md-math-block {
+  margin: calc(var(--spacing) * 2) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md .md-math-display {
+  display: block;
+  margin: calc(var(--spacing) * 2) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md :is(.md-math-source, .md-raw) {
+  font-family: var(--code-font);
+  font-size: var(--fs-code-span);
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+}
+.md .md-table {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.md :is(th, td) {
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+/* A head cell's words are smaller, on a body cell's line: the head row as high as the others. Their
+   smaller foot leaves them a pixel high on that line, which the padding gives back: their capitals
+   as far from the row's top as their baseline from its foot, as a body cell's. */
+.md th {
+  text-align: left;
+  font-size: var(--fs-label);
+  line-height: calc(var(--fs-base) * var(--lh-normal));
+  font-weight: var(--weight-normal);
+  color: var(--fg-muted);
+  padding-top: calc(var(--spacing) * 1.5 + 1px);
+  padding-bottom: calc(var(--spacing) * 1.5 - 1px);
+}
+.md tr:last-child td {
+  border-bottom: 0;
+}
+.md :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--line);
+}
+
+/* A soft caret after the last character while a block streams (Blocks.svelte). */
+.md-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.3em;
+  border-radius: 50%;
+  background: var(--fg);
+  vertical-align: 0.05em;
+  animation: md-caret 1.1s var(--ease) infinite;
+}
+@keyframes md-caret {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.3;
+    transform: scale(0.82);
+  }
+}
+
+/* The roles of highlighted code (lib/palette.ts `SYNTAX_ROLES`). What has no class here is plain
+   text. Control flow and headings are bold, parameters and comments italic, links underlined. */
+.syn-keyword {
+  color: var(--syn-keyword);
+}
+.syn-control {
+  color: var(--syn-control);
+  font-weight: var(--weight-semibold);
+}
+.syn-string {
+  color: var(--syn-string);
+}
+.syn-number {
+  color: var(--syn-number);
+}
+.syn-constant {
+  color: var(--syn-constant);
+}
+.syn-function {
+  color: var(--syn-function);
+}
+.syn-method {
+  color: var(--syn-method);
+}
+.syn-type {
+  color: var(--syn-type);
+}
+.syn-variable {
+  color: var(--syn-variable);
+}
+.syn-parameter {
+  color: var(--syn-parameter);
+  font-style: italic;
+}
+.syn-property {
+  color: var(--syn-property);
+}
+.syn-operator {
+  color: var(--syn-operator);
+}
+.syn-punctuation {
+  color: var(--syn-punctuation);
+}
+.syn-comment {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.syn-tag {
+  color: var(--syn-tag);
+}
+.syn-attribute {
+  color: var(--syn-attribute);
+}
+.syn-regex {
+  color: var(--syn-regex);
+}
+.syn-escape {
+  color: var(--syn-escape);
+}
+.syn-heading {
+  color: var(--syn-heading);
+  font-weight: var(--weight-semibold);
+}
+.syn-link {
+  color: var(--syn-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.syn-addition {
+  color: var(--change-add);
+}
+.syn-deletion {
+  color: var(--change-del);
+}
+
+/* Running work: the verb shimmers softly (text stays readable without the motion). Its light moves
+   in 30 steps a second, not every frame: the soft band looks as smooth, and while work runs the
+   page is painted half as often, less on a faster screen. */
+.shimmer {
+  background: linear-gradient(
+      100deg,
+      var(--fg-muted) 0%,
+      var(--fg-muted) 40%,
+      var(--fg) 50%,
+      var(--fg-muted) 60%,
+      var(--fg-muted) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.2s steps(66) infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+    background: none;
+    color: var(--fg-muted);
+  }
+}
+@media (forced-colors: active) {
+  .shimmer {
+    animation: none;
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* The checkerboard behind transparent pictures. */
+.preview-checker {
+  background-color: var(--checker-a);
+  background-image: conic-gradient(
+    var(--checker-b) 25%,
+    transparent 0 50%,
+    var(--checker-b) 0 75%,
+    transparent 0
+  );
+  background-size: 16px 16px;
+}

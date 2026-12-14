@@ -5,7 +5,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import { useOs } from '$lib/platform';
 import { app, layout, ui, win } from '$lib/stores';
 import { chat, project } from '$lib/testing';

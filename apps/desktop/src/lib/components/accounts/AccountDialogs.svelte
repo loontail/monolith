@@ -2,7 +2,7 @@
   // What is asked before an account is signed out, removed, signed in again while its chats run, or
   // taken as another person's. What stops is said under the question; a failure stays here with the
   // reason, and the action is the way to try again.
-  import { Button, Dialog } from '$lib/components/ui';
+  import { Button, Dialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts } from '$lib/stores';
 

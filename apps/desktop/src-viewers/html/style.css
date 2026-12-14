@@ -1,7 +1,7 @@
 /* The static HTML view's own page: the document shows in a nested frame that fills it, on the
-   app's paper (src/styles/tokens.css). */
+   app's paper (the design system's tokens.css). */
 
-@import '../../src/styles/tokens.css';
+@import '../../../../packages/design-system/src/styles/tokens.css';
 
 html,
 body,

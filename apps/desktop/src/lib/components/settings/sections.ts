@@ -17,8 +17,8 @@ import {
   Sun,
   Terminal,
   Users,
-} from '$lib/components/ui/icons';
-import type { IconComponent } from '$lib/components/ui';
+} from '@monolith/design-system/icons';
+import type { IconComponent } from '@monolith/design-system';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { SETTINGS_SECTIONS, type SettingsSection } from '$lib/settings/sections';
 

@@ -10,7 +10,7 @@
   // project leaves the page that shows until the other's folder, repositories and worktree setup are
   // read, so its cards come in one step.
   import { onMount, untrack } from 'svelte';
-  import { Button, ProjectMark } from '$lib/components/ui';
+  import { Button, ProjectMark } from '@monolith/design-system';
   import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';

@@ -14,7 +14,7 @@
     Radio,
     RadioGroup,
     StepDots,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { answerFor, optionGroups } from '$lib/cards/model';
   import {
     answerValues,
@@ -29,7 +29,7 @@
     type Question,
     type QuestionDraft,
   } from '$lib/cards/question';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, sessions } from '$lib/stores';
   import type { CardProps } from './frame';
@@ -239,7 +239,7 @@
       label={t(last ? 'card.question.answer' : 'card.question.next')}
       variant="primary"
       keys={caps}
-      disabled={!gate.armed || (sending && pressed !== 'answer')}
+      disabled={gate.shut || (sending && pressed !== 'answer')}
       why={answered ? undefined : t('card.question.choose')}
       busy={pressed === 'answer'}
       onclick={(e: MouseEvent) => {
@@ -264,7 +264,7 @@
     <!-- Its plate in the card's corner, as far from its side as from its foot, as Next's in the other. -->
     <Button
       variant="ghost"
-      disabled={!gate.armed || (sending && pressed !== 'skip')}
+      disabled={gate.shut || (sending && pressed !== 'skip')}
       busy={pressed === 'skip'}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) next('skip');

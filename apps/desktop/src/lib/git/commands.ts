@@ -2,7 +2,7 @@
 // only while it applies there; each does what its control in the Git views does.
 
 import { tick } from 'svelte';
-import type { IconComponent } from '$lib/components/ui';
+import type { IconComponent } from '@monolith/design-system';
 // The icons are the toolbar's and the refs', so a command looks like the control it stands for.
 import {
   ArrowDownToLine,
@@ -18,7 +18,7 @@ import {
   RotateCw,
   Stash,
   Undo2,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import { panelContext } from '$lib/components/shell/panel';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { hasPanels } from '$lib/layout/strip';
@@ -163,7 +163,7 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
       openRepo(at.projectId, repo);
       const anchor = await element('[data-git-tab] [data-git-tool="branch"]');
       if (anchor)
-        gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'center' });
+        gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'start' });
     },
     'create',
   ),

@@ -1,7 +1,7 @@
 // The commands Search lists. An area adds its own here;
 // one that does not apply now is not listed. No command names or offers another account.
 
-import type { IconComponent } from '$lib/components/ui';
+import type { IconComponent } from '@monolith/design-system';
 import {
   Bell,
   BottomPanel,
@@ -14,19 +14,19 @@ import {
   LogOut,
   Moon,
   Plug,
-  Plus,
   Replace,
   ScrollText,
   Shield,
   SideBar,
   Sliders,
+  SquarePen,
   Sun,
   SunMoon,
   TriangleAlert,
   Undo2,
   UserPlus,
   X,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import { GIT_COMMANDS } from '$lib/git/commands';
 import { ADD_GIT_PROFILE, profileCommands } from '$lib/git-profiles/commands';
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
@@ -34,7 +34,7 @@ import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { ColumnId } from '$lib/stores/layout.svelte';
-import type { ThemeSetting } from '$lib/theme.svelte';
+import type { ThemeSetting } from '@monolith/design-system/theme';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
 import { EXTRAS, PANELS } from './registry';
@@ -69,7 +69,8 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'new-chat',
     label: 'shell.key.newChat',
-    icon: Plus,
+    // The side bar's New chat row's sign.
+    icon: SquarePen,
     action: 'newChat',
     run: () => ui.newChat(),
   },

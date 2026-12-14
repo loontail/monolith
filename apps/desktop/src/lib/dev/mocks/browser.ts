@@ -40,7 +40,7 @@ import {
   type PaneRect,
   type SiteRule,
 } from '$lib/browser/port';
-import { checkedSign } from '$lib/identity';
+import { checkedSign } from '@monolith/design-system/identity';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
 import { ATLAS, BILLING } from './reference';

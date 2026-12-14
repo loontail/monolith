@@ -3,7 +3,7 @@
   // account, the other accounts its chats may go on in, each off until the user switches it on. The
   // core keeps and enforces the switches, for moves and hand-offs alike.
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { CardList, SettingRow, Switch } from '$lib/components/ui';
+  import { CardList, SettingRow, Switch } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import { accounts } from '$lib/stores';

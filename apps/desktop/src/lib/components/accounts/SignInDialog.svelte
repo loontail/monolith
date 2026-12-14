@@ -2,8 +2,8 @@
   // An account signs in (again), asked for from a menu, a chat or New chat.
   // In Settings the steps stand in the account's own card; the console
   // is always here, where there is room for it.
-  import { signOf } from '$lib/identity';
-  import { AccountAvatar, Button, CardList, CutText, Dialog } from '$lib/components/ui';
+  import { signOf } from '@monolith/design-system/identity';
+  import { AccountAvatar, Button, CardList, CutText, Dialog } from '@monolith/design-system';
   import { accountLetter, planText } from '$lib/accounts/names';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts, link } from '$lib/stores';

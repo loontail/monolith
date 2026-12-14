@@ -12,11 +12,11 @@
   // pane's other lists (`row-hover`). The mouse selects it as its button goes down, as a list's row
   // is selected (`press-pick.ts`); Ctrl and Shift, a touch and a pill on the click.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutParts, CutText, pressPick, Tip } from '$lib/components/ui';
-  import { TriangleAlert } from '$lib/components/ui/icons';
+  import { CutParts, CutText, pressPick, Tip } from '@monolith/design-system';
+  import { TriangleAlert } from '@monolith/design-system/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { LocalRef, Tip as RefTip } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
@@ -25,9 +25,11 @@
   import type { Tone } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import GraphCell from './GraphCell.svelte';
   import GraphRefs from './GraphRefs.svelte';
+  import { graphLive } from './liveContext';
+  import LiveFailure from './LiveFailure.svelte';
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'onclick'> {
     id: string;
@@ -115,6 +117,28 @@
               face: repo ? avatars.of(repo, author.email) : null,
             },
   );
+  // What runs on its node, failed there or went well (`repo.live`, by the graph's context).
+  const ofGraph = graphLive();
+  let live = $derived.by(() => {
+    const repo = ofGraph?.().repo;
+    if (!repo) return null;
+    const newest = commit?.stash ? repo.refs?.stashes[0]?.oid === commit.stash.oid : false;
+    return repo.live.node(commit?.id ?? null, newest);
+  });
+  /** This row's place among those that show an operation. */
+  const place = {};
+  let liveOp = $derived(live === null ? null : live.state === 'running' ? live.run.op : live.op);
+  $effect(() => {
+    const repo = ofGraph?.().repo;
+    if (repo && liveOp) return repo.live.show(liveOp, place);
+  });
+  /** Of several nodes a failure is on (commits picked together), the first holds its rim and popup. */
+  let holds = $derived(
+    live !== null && liveOp !== null && (ofGraph?.().repo.live.holds(liveOp, place) ?? false),
+  );
+  /** The node a failure's popup hangs from. */
+  let nodeAt = $state<HTMLElement | null>(null);
+
   /** Its message's words: the disabled ones off what Find keeps, else a merge's and a stash's muted. */
   let words = $derived(off ? 'text-disabled' : commit && (commit.stash || merge) ? 'text-muted' : undefined);
   /** Who wrote it, a merge too, as the tooltip of their name says them. */
@@ -172,8 +196,14 @@
       named={tips.length > 0}
       {off}
       {tones}
+      live={live?.state === 'failed' && !holds ? null : live?.state}
+      bind:liveAt={nodeAt}
     />
   </span>
+  {#if live?.state === 'failed' && holds && ofGraph}
+    {@const { repo: shown, projectId } = ofGraph()}
+    <LiveFailure {projectId} repo={shown} op={live.op} failure={live.failure} anchor={nodeAt} />
+  {/if}
   {#if commit}
     {#if marks && marks.length > 0}
       <!-- The words Find found stand out in it. -->
@@ -258,7 +288,8 @@
     clip-path: inset(-100vh 1px);
   }
   /* While its names stand open over the rows after it (GraphRefs), it stands over them (theme.css
-     `z-over`): a plate is a stacking context of its own, which would keep them under those rows. */
+     `z-over`): under glass its cut sides (the clip-path above) make it a stacking context of its
+     own, which would keep them under those rows. */
   .row:has(:global([data-git-refs-all])) {
     z-index: 1;
   }
@@ -286,6 +317,15 @@
   }
   :global(:root[data-glass]) .row[data-join='top bottom'] {
     box-shadow: none;
+  }
+  /* The row whose top stands on the column heads' foot (the first, or the first scrolled to): that
+     line is its top edge, so the chosen band draws neither its rule nor its light along its top
+     there again, chosen, under the pointer or pressed; its foot keeps its rule. */
+  .row[data-under-head] {
+    --band-edge: var(--lit-under), inset 0 -1px 0 var(--band-rule);
+  }
+  :global(:root[data-glass]) .row[data-under-head][data-join='bottom'] {
+    box-shadow: var(--lit-under);
   }
   /* The count of the other names, and a grey pill, keep their edge on the chosen plate. */
   .row[aria-selected='true']

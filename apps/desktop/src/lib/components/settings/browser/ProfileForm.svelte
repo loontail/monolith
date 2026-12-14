@@ -3,9 +3,9 @@
   // colour (the pencil over its mark opens the icon editor), Cancel and Save. Escape is Cancel and
   // stays here; what the core refuses is said under the name, which keeps the focus.
   import { tick } from 'svelte';
-  import { BrowserProfileMark, Button, Input, MarkEdit, type UsedColor } from '$lib/components/ui';
+  import { BrowserProfileMark, Button, Input, MarkEdit, type UsedColor } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { initials, type MarkLook } from '$lib/identity';
+  import { initials, type MarkLook } from '@monolith/design-system/identity';
 
   interface Props {
     label: string;

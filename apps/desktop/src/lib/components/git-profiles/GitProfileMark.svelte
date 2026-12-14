@@ -2,7 +2,7 @@
   // A Git profile's ring: the account's picture it chose (`photo`), else the picture its e-mail makes,
   // in a ring of its colour (`ProfileRing`). Without a colour the ring is the neutral one of a repository's own
   // identity, with its letters. Its label stands beside it or is the name of the button it is in.
-  import { ProfileRing, StateMark } from '$lib/components/ui';
+  import { ProfileRing, StateMark } from '@monolith/design-system';
 
   interface Props {
     letters: string;

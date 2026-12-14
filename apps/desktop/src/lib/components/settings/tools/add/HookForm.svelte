@@ -2,7 +2,7 @@
   // Add, Hook: the event, what of it (for the events that have a matcher), the
   // command, and where it goes (a project's goes to its settings.local.json). Edit of a command hook is
   // the same form.
-  import { CardList, Input, Select, SettingRow } from '$lib/components/ui';
+  import { CardList, Input, Select, SettingRow } from '@monolith/design-system';
   import { HOOK_EVENTS } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { HookAdd } from '$lib/tools/add.svelte';

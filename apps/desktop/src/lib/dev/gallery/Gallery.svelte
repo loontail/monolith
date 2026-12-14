@@ -9,12 +9,16 @@
   // wide, and nothing runs out of what has `data-narrow`. `data-force` is the states
   // scripts/ui/design.mjs forces on an element (hover, active, focus-visible), or on what
   // `data-force-on` finds in it.
-  import { Tooltip } from '$lib/components/ui';
+  import { Tooltip } from '@monolith/design-system';
   import { followGlass } from '$lib/glass';
   import { KEYS_ATTRIBUTE } from '$lib/keys/modality';
-  import { followPress } from '$lib/pressLight';
   import { readSetting } from '$lib/stores/settings.svelte';
-  import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
+  import {
+    applyLook,
+    DEFAULT_CODE_FONT,
+    DEFAULT_TEXT_SIZE,
+    DEFAULT_THEME,
+  } from '@monolith/design-system/theme';
   import { SECTIONS } from './sections';
 
   const MARKER = 'monolith design gallery';
@@ -34,15 +38,10 @@
     );
   });
 
-  // The glass as the window draws it (lib/glass.ts): always, but under forced colours; a press and the
-  // light under the pointer as there (lib/pressLight.ts).
+  // The glass as the window draws it (lib/glass.ts): always, but under forced colours.
   $effect(() => {
     const glass = followGlass(document.documentElement);
-    const stopPress = followPress(document.documentElement);
-    return () => {
-      stopPress();
-      glass.stop();
-    };
+    return () => glass.stop();
   });
 
   // The states it shows are the keys': a forced focus shows the ring the keys would, until a press.
@@ -55,9 +54,14 @@
 </script>
 
 <Tooltip.Provider>
-  <main class="grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
+  <main class="relative grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
     {#each HALVES as half (half.theme)}
-      <div class="grid content-start gap-9 surface-ground px-8 pt-7 pb-12 text-fg" data-theme={half.theme}>
+      <!-- Half a window under its last section: that one too can stand in the window's middle, its
+           menus and dialogs opening under what opens them as they would mid-page. -->
+      <div
+        class="grid content-start gap-9 surface-ground px-8 pt-7 pb-[50vh] text-fg"
+        data-theme={half.theme}
+      >
         <h1 class="text-page">{half.name}</h1>
         {#each SECTIONS as section (section.name)}
           <section class="grid min-w-0 gap-4" aria-label="{half.name}: {section.name}">

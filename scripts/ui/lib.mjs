@@ -89,6 +89,158 @@ export const press = async (page, ...keys) => {
   }
 };
 
+/**
+ * Starts counting what cut texts (`[data-cut-text]`) say of their cut, frame by frame: each one that
+ * comes, and each change of its `data-cut`. `cutFlips` reads what was counted.
+ */
+export const watchCuts = (page) =>
+  page.evaluate(() => {
+    window.__cuts?.observer.disconnect();
+    const seen = { frame: 0, log: [], observer: null };
+    window.__cuts = seen;
+    const tick = () => {
+      seen.frame++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const ids = new WeakMap();
+    let made = 0;
+    const note = (el) => {
+      if (!ids.has(el)) ids.set(el, made++);
+      seen.log.push({ id: ids.get(el), frame: seen.frame, cut: el.getAttribute('data-cut') });
+    };
+    seen.observer = new MutationObserver((records) => {
+      for (const r of records)
+        if (r.type === 'attributes') note(r.target);
+        else
+          for (const node of r.addedNodes)
+            if (node instanceof HTMLElement)
+              for (const el of [node, ...node.querySelectorAll('[data-cut-text]')])
+                if (el.hasAttribute('data-cut-text')) note(el);
+    });
+    seen.observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-cut'],
+    });
+  });
+/**
+ * The cut texts that were cut and then whole again since `watchCuts` with their text: an ellipsis
+ * that blinked as a view laid out.
+ */
+export const cutFlips = (page) =>
+  page.evaluate(() => {
+    const seen = window.__cuts;
+    seen.observer.disconnect();
+    const byId = new Map();
+    for (const entry of seen.log) byId.set(entry.id, [...(byId.get(entry.id) ?? []), entry]);
+    return [...byId.values()]
+      .filter((list) => list.some((e) => e.cut) && list.at(-1).cut === null)
+      .map((list) => list.map((e) => `f${e.frame}:${e.cut ?? 'whole'}`).join(' '));
+  });
+
+/**
+ * Reloads the page with every read of layout or style by the page's own scripts (not Playwright's,
+ * which run in a world of their own) written down where it reads an element of a view kept behind
+ * another tab (`data-kept`): such a read makes the engine lay out what it skips. `keptReads` gives
+ * what was read since the last time it was asked, by what and where.
+ */
+export async function watchKeptReads(page) {
+  await page.addInitScript(() => {
+    const reads = new Map();
+    window.__keptReads = reads;
+    const kept = (el) => el instanceof Element && el.closest('[data-kept] *') !== null;
+    const note = (api, el) => {
+      if (!kept(el)) return;
+      const data = [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => a.name);
+      const at = (new Error().stack ?? '').split('\n')[3]?.trim() ?? '';
+      const key = `${api} of ${el.tagName.toLowerCase()}[${data.join(',')}] ${at}`;
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+    };
+    for (const key of ['getBoundingClientRect', 'getClientRects']) {
+      const read = Element.prototype[key];
+      Element.prototype[key] = function (...args) {
+        note(key, this);
+        return read.apply(this, args);
+      };
+    }
+    const getters = [
+      [HTMLElement.prototype, ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']],
+      [Element.prototype, ['clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft']],
+    ];
+    for (const [proto, keys] of getters)
+      for (const key of keys) {
+        const own = Object.getOwnPropertyDescriptor(proto, key);
+        Object.defineProperty(proto, key, {
+          ...own,
+          get() {
+            note(key, this);
+            return own.get.call(this);
+          },
+        });
+      }
+    const style = window.getComputedStyle;
+    window.getComputedStyle = function (el, ...rest) {
+      note('getComputedStyle', el);
+      return style.call(this, el, ...rest);
+    };
+  });
+  await page.reload();
+}
+export const keptReads = (page) =>
+  page.evaluate(() => {
+    const out = [...window.__keptReads].map(([what, n]) => `${n} × ${what}`);
+    window.__keptReads.clear();
+    return out;
+  });
+
+/**
+ * Starts writing down, frame by frame, what a `Handover` (`box`, its element) shows: whether one of
+ * its views is seen, and how far its spinner faded in. `handoverBlinks` reads what was written.
+ */
+export const watchHandover = (page, box) =>
+  page.evaluate((selector) => {
+    const seen = { frames: [], on: true };
+    window.__handover = seen;
+    const tick = (now) => {
+      if (!seen.on) return;
+      const el = document.querySelector(selector);
+      const views = el ? [...el.querySelectorAll(':scope > [data-handover-view]')] : [];
+      const spinner = el?.querySelector(':scope > [data-steady-late] .late');
+      seen.frames.push({
+        at: now,
+        view: views.some((v) => getComputedStyle(v).visibility === 'visible'),
+        spinner: spinner ? Number(getComputedStyle(spinner).opacity) : 0,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, box);
+/**
+ * What blinked since `watchHandover`: frames that showed neither a view nor a spinner that faded
+ * in, and a spinner alone for less than `alone` ms before a view came back.
+ */
+export const handoverBlinks = (page, alone) =>
+  page.evaluate((least) => {
+    const seen = window.__handover;
+    seen.on = false;
+    const out = [];
+    const { frames } = seen;
+    frames.forEach((f, i) => {
+      if (!f.view && f.spinner < 0.9) out.push(`frame ${i}: no view, the spinner at ${f.spinner.toFixed(2)}`);
+    });
+    for (let i = 0; i < frames.length; i++) {
+      if (frames[i].view) continue;
+      let end = i;
+      while (end < frames.length && !frames[end].view) end++;
+      if (end < frames.length && frames[end].at - frames[i].at < least)
+        out.push(`frames ${i}-${end - 1}: the spinner alone ${Math.round(frames[end].at - frames[i].at)} ms`);
+      i = end;
+    }
+    return { frames: frames.length, out };
+  }, alone);
+
 // ---- Search, Settings ----
 
 export const openSearch = async (page, text = '') => {
@@ -644,3 +796,40 @@ export const measureWords = (page) =>
       return end;
     };
   });
+
+/**
+ * Throws unless the capitals of the first words in `selector` (a popover) stand as far under its top
+ * as its padding there (its words as far from its side), within a pixel.
+ */
+export async function expectCapsAtPadding(page, selector, what) {
+  const { caps, padding } = await capsUnderTop(page, selector);
+  if (Math.abs(caps - padding) > 1) throw new Error(`${what}: its capitals ${caps} px under its top, not ${padding}`);
+}
+
+/**
+ * How far the capitals of the first words in `selector` (a popover) stand under its top, px, to a
+ * tenth (the top of their line as the font draws an H there), and its padding over them.
+ */
+export const capsUnderTop = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((panel) => {
+      const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+      let node = walk.nextNode();
+      while (node && !node.nodeValue.trim()) node = walk.nextNode();
+      if (!node) return null;
+      const style = getComputedStyle(node.parentElement);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const line = range.getClientRects()[0];
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const h = pen.measureText('H');
+      const font = h.fontBoundingBoxAscent + h.fontBoundingBoxDescent;
+      const caps = line.top + (line.height - font) / 2 + h.fontBoundingBoxAscent - h.actualBoundingBoxAscent;
+      return {
+        caps: Math.round((caps - panel.getBoundingClientRect().top) * 10) / 10,
+        padding: parseFloat(getComputedStyle(panel).paddingTop),
+      };
+    });

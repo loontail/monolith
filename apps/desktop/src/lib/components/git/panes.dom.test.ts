@@ -11,7 +11,7 @@ import { git } from '$lib/git';
 import { change } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { layout } from '$lib/stores';
-import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import MenuOf from './BranchMenu.svelte';
 import FilesOf from './FileList.svelte';
 import ColumnOf from './CommitColumn.svelte';
@@ -215,6 +215,34 @@ describe('the branch popup', () => {
     await click(solo);
     await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).toBeNull());
     expect(repo.focus).toEqual({ mode: 'solo', names: ['local main'] });
+  });
+
+  it('closes on a pick in a submenu of the branch’s menu, whose panel stands apart', async () => {
+    const repo = await atlas();
+    await repo.needRefs();
+    show(BranchMenu, { repo, mode: 'switch', projectId: ATLAS, open: true, onpick: () => {} });
+    await settle();
+    const rows = all('[data-git-branches] [data-pick-row]');
+    const other = rows.find((r) => !r.querySelector('svg.lucide-check'));
+    const more = other?.querySelector<HTMLElement>('[data-git-branch-more]');
+    if (!more) throw new Error('no ›');
+    more.click();
+    await settle();
+    const reset = all('[data-overlay="menu"] [role="menuitem"][aria-haspopup]').find((i) =>
+      i.textContent?.trim().startsWith('Reset'),
+    );
+    if (!reset) throw new Error('no Reset');
+    reset.focus();
+    await press('ArrowRight');
+    const soft = await vi.waitFor(() => {
+      const row = all('[data-overlay="menu"] [role="menuitem"]').find((i) =>
+        i.textContent?.trim().startsWith('Soft'),
+      );
+      if (!row) throw new Error('no Soft');
+      return row;
+    });
+    await click(soft);
+    await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).toBeNull());
   });
 });
 

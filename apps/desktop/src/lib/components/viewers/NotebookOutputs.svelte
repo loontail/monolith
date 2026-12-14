@@ -4,10 +4,10 @@
   // renderer. HTML opens in a frame without scripts, on a click. JavaScript and widgets are
   // named and never run.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
-  import { Button } from '$lib/components/ui';
+  import { Button } from '@monolith/design-system';
   import type { NotebookOutput } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { look } from '$lib/theme.svelte';
+  import { look } from '@monolith/design-system/theme';
   import { ansiInk, ansiLine, ansiStart } from '$lib/workspace/ansi';
 
   let { outputs, onhtml }: { outputs: readonly NotebookOutput[]; onhtml: (html: string) => void } = $props();

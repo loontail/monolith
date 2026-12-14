@@ -3,7 +3,7 @@
   // Windows, zsh, bash, fish and PowerShell on a Mac). One that was chosen and is gone, or
   // was chosen on the other system, is said so; a terminal then starts the default one.
   import { onMount } from 'svelte';
-  import { Select, Spinner } from '$lib/components/ui';
+  import { Select, Spinner } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { settings } from '$lib/stores';
   import { shellPort, type ShellKind, type ShellsView } from '$lib/terminal/shells';

@@ -9,7 +9,7 @@ import { EXCERPT_LINES, type ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { ChatTimeline, UserItem } from '$lib/chat/timeline.svelte';
 import { stepOf } from '$lib/chat/steps';
-import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import CodeFence from '$lib/components/markdown/CodeFence.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';

@@ -8,7 +8,7 @@
   // folder's tree, the results for the tree or the tree for the results: what shows stays until the
   // next has its rows (Handover).
   import { tick, untrack } from 'svelte';
-  import { EmptyState, Handover, SearchField } from '$lib/components/ui';
+  import { EmptyState, Handover, SearchField } from '@monolith/design-system';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
@@ -94,6 +94,17 @@
 
   let tree = $derived(place ? trees.of(place.root.path) : null);
   let find = $derived(place && project ? findOf(place.root, place.scope, project) : null);
+  /**
+   * The results take the tree's place once there is something of the search to show: what it
+   * found, or its end. Until its first answer the tree stays as it is and the field's own spinner
+   * says it searches; the panel giving way to a spinner of its own for the pause after each key
+   * would make it blink as the words are typed.
+   */
+  let answered = $derived.by(() => {
+    if (!find?.active) return false;
+    const found = find.files.length > 0 || (find.namesShow && find.names.length > 0);
+    return found || find.ran !== null || !(find.status === 'running' || find.status === 'waiting');
+  });
 
   $effect(() => {
     filesPanel.find = find;
@@ -248,7 +259,8 @@
      the field, or under a list's head, and ends on that head's line, from the panel's edge to the
      window's, rather than under the panel's head above them. Over the tree the field is a glass head
      (`data-over`): the tree runs on under it, seen through its frost while scrolled, and keeps its
-     height free over its first row (`--head-room`). -->
+     height free over its first row (`--head-room`). Its head goes on from the panel's (`data-head-on`):
+     the line is under it, none between the two. -->
 <div
   class={[
     'relative flex min-h-0 flex-1 flex-col px-1.5',
@@ -256,6 +268,7 @@
   ]}
   style:--head-room="{band}px"
   data-pane
+  data-head-on
   data-files-panel
 >
   {#if !project}
@@ -268,7 +281,7 @@
   {:else if place && find && tree}
     <div
       bind:offsetHeight={band}
-      class="relative z-sticky -mx-1.5 flex shrink-0 flex-col px-1.5 pt-2.5"
+      class="relative z-sticky -mx-1.5 flex shrink-0 flex-col px-1.5 py-2.5"
       data-pane-head
       data-over
     >
@@ -282,8 +295,8 @@
       />
     </div>
     <Handover
-      key={`${place.root.path}\u0000${find.active ? 'find' : 'tree'}`}
-      value={{ place, find, tree, active: find.active }}
+      key={`${place.root.path}\u0000${answered ? 'find' : 'tree'}`}
+      value={{ place, find, tree, active: answered }}
       data-files-view
     >
       {#snippet children(view)}

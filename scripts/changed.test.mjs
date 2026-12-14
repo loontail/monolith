@@ -109,26 +109,54 @@ test('nothing changed: every step is skipped', () => {
 test('a component: its lint, the app type check, the tests related to it, no Rust', () => {
   const p = plan(['apps/desktop/src/lib/components/Foo.svelte']);
   assert.deepEqual(running(p), ['lint', 'svelte-check', 'js-test', 'scan-sensitive']);
-  assert.deepEqual(p.lint.files, ['src/lib/components/Foo.svelte']);
-  assert.deepEqual(p['svelte-check'], { why: 'the app', app: true, viewers: false });
+  assert.deepEqual(p.lint.app.files, ['src/lib/components/Foo.svelte']);
+  assert.equal(p.lint.kit, null);
+  assert.deepEqual(p['svelte-check'], { why: 'the app', app: true, kit: false, viewers: false });
   assert.deepEqual(p['js-test'].app.files, ['src/lib/components/Foo.svelte']);
   assert.equal(p['js-test'].viewers, null);
+  // The design system's coverage test lists the app's components too.
+  assert.deepEqual(p['js-test'].kit.files, ['stories/coverage.test.ts']);
+});
+
+test('a component of the design system: its lint and check, the app’s check and tests too, Storybook', () => {
+  const p = plan(['packages/design-system/src/Button.svelte']);
+  assert.deepEqual(running(p), ['lint', 'svelte-check', 'js-test', 'storybook', 'scan-sensitive']);
+  assert.equal(p.lint.app, null);
+  assert.deepEqual(p.lint.kit.files, ['src/Button.svelte']);
+  assert.deepEqual(p['svelte-check'], { why: 'the app, the design system', app: true, kit: true, viewers: false });
+  assert.deepEqual(p['js-test'].kit.files, ['src/Button.svelte']);
+  assert.deepEqual(p['js-test'].app.files, ['../../packages/design-system/src/Button.svelte'], 'the app’s tests import it');
+  assert.deepEqual(plan(['packages/design-system/stories/kit/controls/Button.stories.svelte']).storybook, {
+    why: 'packages/design-system/stories/kit/controls/Button.stories.svelte changed',
+  });
+  assert.equal(plan(['packages/design-system/storybook-static/index.html']).storybook, null, 'its build is no input');
+});
+
+test('a file of the app that a story imports builds Storybook', () => {
+  const storyImports = new Set(['apps/desktop/src/lib/components/git/Graph.svelte']);
+  assert.ok(plan(['apps/desktop/src/lib/components/git/Graph.svelte'], { storyImports }).storybook);
+  assert.equal(plan(['apps/desktop/src/lib/components/git/Other.svelte'], { storyImports }).storybook, null);
+  assert.ok(plan(['apps/desktop/src/lib/dev/mocks/git.ts']).storybook, 'the dev mocks the stories run on');
 });
 
 test('a deleted file is not linted or tested, but its kind of input still counts', () => {
   const gone = new Set(['apps/desktop/src/lib/old.ts', 'crates/monolith-git/src/old.rs']);
   const p = plan([...gone, 'apps/desktop/src/lib/new.ts'], { exists: (f) => !gone.has(f) });
-  assert.deepEqual(p.lint.files, ['src/lib/new.ts']);
+  assert.deepEqual(p.lint.app.files, ['src/lib/new.ts']);
   assert.deepEqual(p['js-test'].app.files, ['src/lib/new.ts']);
   assert.deepEqual(p.clippy.crates, ['monolith-git']);
   assert.equal(p['svelte-check'].app, true);
 });
 
 test('what the lint reads besides its files makes it lint everything', () => {
-  for (const file of ['apps/desktop/eslint-rules/ui.js', 'apps/desktop/eslint.config.js', 'apps/desktop/.prettierrc', 'apps/desktop/src/styles/theme.css', 'pnpm-lock.yaml']) {
-    assert.equal(plan([file]).lint.all, true, file);
+  for (const file of ['apps/desktop/eslint-rules/ui.js', 'apps/desktop/eslint.config.js', 'apps/desktop/.prettierrc', 'packages/design-system/src/styles/theme.css', 'pnpm-lock.yaml']) {
+    assert.equal(plan([file]).lint.app.all, true, file);
   }
-  assert.equal(plan(['apps/desktop/src/lib/x.css']).lint.files[0], 'src/lib/x.css');
+  // The design system's lint holds the app's rules too.
+  for (const file of ['apps/desktop/eslint-rules/ui.js', 'packages/design-system/eslint.config.js', 'packages/design-system/src/styles/tokens.css']) {
+    assert.equal(plan([file]).lint.kit.all, true, file);
+  }
+  assert.equal(plan(['apps/desktop/src/lib/x.css']).lint.app.files[0], 'src/lib/x.css');
 });
 
 test('the test config, or a script the Vite config imports, runs all of the app tests', () => {
@@ -140,10 +168,10 @@ test('the test config, or a script the Vite config imports, runs all of the app 
 
 test('the viewers: their check, their tests, and the desktop crate that embeds them', () => {
   const p = plan(['apps/desktop/src-viewers/pdf/main.ts']);
-  assert.deepEqual(p['svelte-check'], { why: 'the viewers', app: false, viewers: true });
+  assert.deepEqual(p['svelte-check'], { why: 'the viewers', app: false, kit: false, viewers: true });
   assert.equal(p['js-test'].app, null);
   assert.deepEqual(p['js-test'].viewers.files, ['pdf/main.ts']);
-  assert.deepEqual(p.lint.files, ['src-viewers/pdf/main.ts']);
+  assert.deepEqual(p.lint.app.files, ['src-viewers/pdf/main.ts']);
   assert.deepEqual(p['cargo-test'].crates, ['monolith-desktop']);
   assert.equal(p.clippy, null);
   assert.equal(plan(['apps/desktop/src-viewers/vitest.config.ts'])['js-test'].viewers.all, true);

@@ -7,17 +7,16 @@
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
-  import { CutText, ResizeHandle } from '$lib/components/ui';
+  import { CutText, ResizeHandle } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
-  import { onLook } from '$lib/theme.svelte';
+  import { onLook } from '@monolith/design-system/theme';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';
   import { codeColours, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
-  import { keepsLine } from './pane';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
 
@@ -93,7 +92,6 @@
   style="--compare-a: {share / 10}%"
   bind:clientWidth={across}
   data-compare-view
-  {@attach keepsLine}
 >
   <!-- Its words start 16 px in, as the file's name does in the header over it. -->
   <div
@@ -127,5 +125,12 @@
   /* The disk's side takes its share; the arrows between them their own 1.6em. */
   [data-compare-view] :global(.cm-mergeViewEditor:first-child) {
     flex: 0 0 calc(var(--compare-a, 50%) - 0.8em);
+  }
+  /* The two editors scroll with their rows, so they are clear: the tab's ground shows through them,
+     the arrows between them and the room under their last lines alike. A ground of their own (the
+     glass frost an editor paints elsewhere, placed for an editor that stands still) would end under
+     their last line and stand apart from the arrows' strip. */
+  [data-compare-view] :global(.cm-mergeView .cm-editor) {
+    background: none !important;
   }
 </style>

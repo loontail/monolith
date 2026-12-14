@@ -4,7 +4,7 @@
 import { oneDay, type Conditions, type Span, type When } from '$lib/git/find';
 import type { FindState } from '$lib/git/find.svelte';
 import type { Focus } from '$lib/git/solo';
-import { visibleText } from '$lib/cards/visibleText';
+import { visibleText } from '@monolith/design-system/visibleText';
 import { i18n } from '$lib/i18n/index.svelte';
 
 const t = i18n.t;
@@ -14,9 +14,6 @@ const day = new Intl.DateTimeFormat(undefined, DAY);
 const dayOfYear = new Intl.DateTimeFormat(undefined, DAY_OF_YEAR);
 
 const sameYear = (a: number, b: number) => new Date(a).getFullYear() === new Date(b).getFullYear();
-
-/** "Nov 29". */
-export const dayWords = (at: number) => day.format(at);
 
 /** "Nov 29" this year, "Nov 29, 2024" before. */
 export const dateWords = (at: number, now = Date.now()) => (sameYear(at, now) ? day : dayOfYear).format(at);

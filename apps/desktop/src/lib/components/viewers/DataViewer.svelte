@@ -8,7 +8,7 @@
   // screen for a moment, then a spinner in its place, until the next one's first rows are read; a
   // new version of the same sheet leaves it until then.
   import { untrack } from 'svelte';
-  import { EmptyState, Steady } from '$lib/components/ui';
+  import { EmptyState, Steady } from '@monolith/design-system';
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';

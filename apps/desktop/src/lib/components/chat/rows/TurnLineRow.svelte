@@ -2,9 +2,9 @@
   // What happened between messages, in one line: a turn that failed, with at most one thing to do; a
   // turn that was stopped; a refusal; that the approvals given in the chat are asked again (the runtime
   // closed its process; the Context Log says why). Never another account.
-  import { Button, Notice, Pressable, Tip } from '$lib/components/ui';
-  import { ChevronRight, CircleAlert, Clock, Info, Shield, Stop } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Notice, Pressable, Tip } from '@monolith/design-system';
+  import { ChevronRight, CircleAlert, Clock, Info, Shield, Stop } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { lineOf, type LineAction } from '$lib/chat/failure';
   import type { LineData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -3,7 +3,7 @@
 // section of Settings.
 
 import type { Command } from '$lib/components/shell/commands';
-import { Branch } from '$lib/components/ui/icons';
+import { Branch } from '@monolith/design-system/icons';
 import { gitProfiles } from './index';
 
 export const ADD_GIT_PROFILE: Command = {

@@ -1,12 +1,12 @@
 <script lang="ts">
   // A chat: the conversation in a centred column and its dock, under the chat's head (its account
   // and menu, chat/header/ChatHead; its title is its tab's), which closes the conversation with a
-  // line while it is scrolled (Transcript). Every action here is a click or a key of the user;
+  // line at its foot (Transcript). Every action here is a click or a key of the user;
   // nothing is sent, resumed or answered on its own.
   import { untrack } from 'svelte';
-  import { ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import { ErrorState, IconButton, LoadingState } from '@monolith/design-system';
   import { cardTitle } from '$lib/cards/decision';
-  import { ArrowDown } from '$lib/components/ui/icons';
+  import { ArrowDown } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { modalOpen } from '$lib/keys/modal';

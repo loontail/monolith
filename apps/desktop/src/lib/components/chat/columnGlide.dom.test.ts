@@ -4,7 +4,7 @@
 // glide says as it ends or stops that the frost of what it holds is placed again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FROST_SETTLE } from '$lib/frost';
+import { FROST_SETTLE } from '@monolith/design-system/frost';
 import { glide, PANEL_MOVE_MS, panelMoved } from './columnGlide';
 
 /** The ResizeObservers made, by what they watch, and their callbacks. */

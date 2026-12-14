@@ -14,7 +14,7 @@
   // ui-snapshot reports).
   import { EditorView } from '@codemirror/view';
   import { onMount } from 'svelte';
-  import { handoverPlace } from '$lib/components/ui';
+  import { handoverPlace } from '@monolith/design-system';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 

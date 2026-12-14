@@ -39,7 +39,7 @@
   // they start, or a managed one, has no Rename and no Delete. Compress lists its formats with the
   // name each new archive gets and where it opens, and With a password… (a zip or a 7z, in its own
   // dialog).
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import {
     ArrowUpRight,
     ChevronsDownUp,
@@ -56,7 +56,7 @@
     Pen,
     RotateCw,
     Trash2,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { CREATE_FORMATS } from '$lib/workspace/archives';
   import { isViewOnly, parentOf } from '$lib/workspace/tree';

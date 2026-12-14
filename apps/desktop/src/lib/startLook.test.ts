@@ -5,7 +5,7 @@
 
 import { runInThisContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TOKENS } from './palette';
+import { TOKENS } from '@monolith/design-system/palette';
 import {
   applyLook,
   CODE_FONTS,
@@ -14,7 +14,7 @@ import {
   TEXT_SIZES,
   THEMES,
   type LookSettings,
-} from './theme.svelte';
+} from '@monolith/design-system/theme';
 import SCRIPT from '../../src-tauri/src/look.js?raw';
 
 /** The ground of each theme, as look.rs gives them: its frame. */

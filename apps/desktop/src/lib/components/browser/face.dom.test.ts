@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { escInView, paneHasKeys, type BrowserStatus, type Prompt, type TabInfo } from '$lib/browser/model';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type BrowserProfile } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
-import { LATE_MS } from '$lib/components/ui/LoadingState.svelte';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
+import { LATE_MS } from '@monolith/design-system/LoadingState.svelte';
 import { en } from '$lib/i18n/en';
 import { browser } from '$lib/stores';
 import AddressField from './AddressField.svelte';
@@ -205,6 +205,8 @@ describe('a question of a page', { timeout: 20_000 }, () => {
     expect(text($('[data-browser-prompt="prompt"]'))).toContain('The page says');
     await settled();
     const input = $('[data-browser-prompt="prompt"] input') as HTMLInputElement;
+    // The field follows the question it answers, among its words, not the buttons at the end.
+    expect(input.closest('[id$="-text"]')?.querySelector('[data-page-words]')).not.toBeNull();
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     Object.defineProperty(enter, 'isTrusted', { get: () => true });
     input.dispatchEvent(enter);

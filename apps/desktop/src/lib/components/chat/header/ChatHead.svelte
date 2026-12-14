@@ -3,8 +3,8 @@
   // at its start the chat's account chip, after it the branch of its worktree, at its end the chat
   // menu. New chat's (`chat` none) has its account chip alone in the same place, the account its
   // chat will start under, picked for this draft in this project, so nothing moves on Send. It is the
-  // chat's pane head: what scrolls under it ends on a line there while it is scrolled (`scrollEdge`),
-  // none at rest. Where the island is short of room the account's name is cut first, down to about
+  // chat's pane head: what scrolls under it ends on the line at its foot, and is seen through its frost
+  // while it is scrolled (`scrollEdge`). Where the island is short of room the account's name is cut first, down to about
   // five letters, then the chip's words give way, then the branch's name: only its sign is left, the
   // name and the path in its tooltip; both come back once the row's free room holds them
   // (`data-header`, `data-header-room`). While the right panel floats over the chat's right side, the
@@ -12,14 +12,14 @@
   // the island is wider. Its account actions are the
   // chip's menu's alone, far from the limit's line at the transcript's foot (hard constraint 5),
   // which is why it is not a shell file.
-  import { Bar, CutText, Tip } from '$lib/components/ui';
-  import { Branch } from '$lib/components/ui/icons';
+  import { Bar, CutText, Tip } from '@monolith/design-system';
+  import { Branch } from '@monolith/design-system/icons';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { composerProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, layout, sessions, ui, worktrees } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
   import { glide } from '../columnGlide';
   import ChatMenu from './ChatMenu.svelte';

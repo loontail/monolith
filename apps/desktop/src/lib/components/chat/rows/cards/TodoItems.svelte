@@ -1,7 +1,7 @@
 <script lang="ts">
   // The checklist a call set, in its step's details.
-  import { StateMark } from '$lib/components/ui';
-  import { Check } from '$lib/components/ui/icons';
+  import { StateMark } from '@monolith/design-system';
+  import { Check } from '@monolith/design-system/icons';
   import { todosOf } from '$lib/chat/events';
   import type { Value } from '$lib/ipc/client';
   import VisibleText from '../../../cards/VisibleText.svelte';

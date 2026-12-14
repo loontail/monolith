@@ -42,9 +42,9 @@
     Pressable,
     scrollEdge,
     Tip,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import { fullTime, longAge, shortAge } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
   import { entryKey } from '$lib/git/changes';
   import { minute } from '$lib/git/minute.svelte';

@@ -19,7 +19,7 @@ import type {
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { codeOfVirtualKey, primaryIsControl } from '$lib/keys/chord';
 import { isMac } from '$lib/platform';
-import type { ThemeSetting } from '$lib/theme.svelte';
+import type { ThemeSetting } from '@monolith/design-system/theme';
 
 export type BrowserStatus = BrowserStatus_Serialize;
 export type EngineEvent = EngineEvent_Serialize;

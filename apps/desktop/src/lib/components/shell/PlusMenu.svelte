@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The + after the last tab, 26 px in the middle of the tabs' box: it opens a file, a project's Git
+  // The + after the last tab, 30 px in the middle of the tabs' box, as the title row's other buttons: it opens a file, a project's Git
   // or an empty browser tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where
   // they lead. Git is the project's in view, never another's: its repository at once, or a step with
   // its repositories where it has several; the projects are listed only while none is in view. Every
   // step is as wide (that of a file's, whose field and paths need it), so a step that leads to another
   // changes what the panel holds, never its width, nor where its edge stands near the window's.
-  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
-  import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
+  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '@monolith/design-system';
+  import { Check, File, Git, Globe, Plus } from '@monolith/design-system/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
+  import { openRepoTab } from '$lib/git/tabs';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
@@ -67,11 +68,12 @@
     else openGit(gitProject);
   }
 
-  /** One of the project's repositories, in its Git tab. */
+  /** One of the project's repositories, in a Git tab of its own. */
   function openRepo(view: RepoView): void {
     if (gitProject === null) return;
-    git.pick(gitProject, view.id);
-    openGit(gitProject);
+    ui.closePlus();
+    git.showInTab(gitProject, view.id);
+    openRepoTab(gitProject, view);
   }
 
   /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */
@@ -176,7 +178,7 @@
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
+            class="grid size-control shrink-0 place-items-center rounded-md text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
             data-measure="tab-plus"
           >
             <Plus size={16} />

@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serverViewOf, type McpServerView } from '$lib/chat/events/extensions';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { ContextReads } from '$lib/context/reads';
 import type { Value } from '$lib/ipc/client';
 import { notConnected, useRuntime } from '$lib/runtime';

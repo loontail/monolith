@@ -4,7 +4,7 @@
   // file, the active file first. References: where the symbol is used, by file, with each line read
   // when its file comes into view. A row opens its file at the place; diagnostics and lines are data,
   // shown as text and never acted on by themselves.
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     ContextMenu,
@@ -18,7 +18,7 @@
     Steady,
     StatusLetter,
     Tip,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowUpRight,
     ChevronLeft,
@@ -30,11 +30,11 @@
     Lightbulb,
     Paperclip,
     TriangleAlert,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TabTarget } from '$lib/layout/strip';
   import { app, layout, notices, sessions, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { joinPath } from '$lib/workspace/agents';
   import { copyText } from '$lib/workspace/external';
@@ -286,7 +286,7 @@
           {#snippet child({ props })}
             <div
               {...props}
-              class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
+              class="-mx-1.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5"
               role="list"
               {@attach scrollEdge}
               data-problems
@@ -372,7 +372,7 @@
     <EmptyState text={t('list.noReferences')} />
   {:else}
     <div
-      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
+      class="-mx-1.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5"
       role="list"
       {@attach scrollEdge}
       data-references

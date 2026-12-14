@@ -1,5 +1,5 @@
 // `monolith/cut-text`: a plain text cut by `truncate` alone. The browser sets its ellipsis after the
-// last character that fits, a space too ("browser …"); `CutText` (src/lib/components/ui) sets it
+// last character that fits, a space too ("browser …"); `CutText` (@monolith/design-system) sets it
 // right after the last word. Precise, so it says nothing where CutText is no drop-in: only an
 // element whose one child is a text (`{name}`, words, or a `<bdi>` of one: a path cut at its start)
 // and that has no directive but `use:fullText`, whose work CutText's `tip` does.

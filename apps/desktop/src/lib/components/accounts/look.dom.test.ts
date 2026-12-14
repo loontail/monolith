@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountLetter } from '$lib/accounts/names';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
-import { AVATAR_COLORS } from '$lib/identity';
+import { AVATAR_COLORS } from '@monolith/design-system/identity';
 import { runtime } from '$lib/runtime';
 import { accounts, app, cli, link } from '$lib/stores';
 import AccountsPage from '../settings/accounts/AccountsPage.svelte';
 import ChatRow from '../shell/ChatRow.svelte';
 import { tileOf } from '../shell/side';
-import { $, all, cleanup, click, measureCuts, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, measureCuts, press, settle, show } from '@monolith/design-system/dom';
 import LinkAccountDialog from './LinkAccountDialog.svelte';
 
 beforeEach(async () => {

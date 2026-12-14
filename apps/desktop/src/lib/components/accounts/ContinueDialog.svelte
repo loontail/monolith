@@ -9,8 +9,8 @@
   // a pending move's source, which the core takes back first (the preview names it). Its card says
   // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, CutText, Dialog, IconBadge, LoadingState } from '$lib/components/ui';
-  import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
+  import { Button, CutText, Dialog, IconBadge, LoadingState } from '@monolith/design-system';
+  import { ArrowRight, Info, RefreshCw, TriangleAlert } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
   import { accounts, app, continuing, sessions, ui } from '$lib/stores';

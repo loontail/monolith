@@ -5,7 +5,7 @@
   // typed comes first (chats by their titles, commands, settings), what the core answers a moment
   // later after it (what was written in the chats, then the files), so a group that arrives never
   // pushes down the rows on screen, nor takes the light from the row Enter would run.
-  import { signOf } from '$lib/identity';
+  import { signOf } from '@monolith/design-system/identity';
   import { untrack } from 'svelte';
   import {
     AccountAvatar,
@@ -18,8 +18,8 @@
     CutText,
     Tip,
     type CutPart,
-  } from '$lib/components/ui';
-  import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FileSearch, MessageSquare } from '@monolith/design-system/icons';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markText } from '$lib/attention/marks';
   import { minute } from '$lib/git/minute.svelte';
@@ -292,23 +292,27 @@
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
   <CutText text={projectName(chat)} tip class="max-w-name" />
-  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. Its room is
-       every row's, unseen at rest, so the facts before it stand on one right line and stay there as
-       the light moves; the account is read out as words, seen or not. -->
+  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. At rest it
+       is gone and keeps no room, so the facts end at the row's end; shown, it takes its room after
+       them. The account is read out as words, seen or not. -->
   <span class="sr-only">{chat.profileLabel}</span>
-  <Tip text={chat.profileLabel} names>
-    {#snippet children({ props: tip })}
-      <AccountAvatar
-        letter={accountLetter(chat.profileLabel)}
-        color={chat.profileColor}
-        {...signOf(accounts.view(chat.session.profileId))}
-        size={16}
-        {...tip}
-        class="invisible [[data-pick-row]:hover_&]:visible [[data-pick-row][aria-selected=true]_&]:visible"
-        data-account-avatar={chat.session.profileId}
-      />
-    {/snippet}
-  </Tip>
+  <span
+    class="hidden [[data-pick-row]:hover_&]:contents [[data-pick-row][aria-selected=true]_&]:contents"
+    data-search-account
+  >
+    <Tip text={chat.profileLabel} names>
+      {#snippet children({ props: tip })}
+        <AccountAvatar
+          letter={accountLetter(chat.profileLabel)}
+          color={chat.profileColor}
+          {...signOf(accounts.view(chat.session.profileId))}
+          size={16}
+          {...tip}
+          data-account-avatar={chat.session.profileId}
+        />
+      {/snippet}
+    </Tip>
+  </span>
 {/snippet}
 
 {#snippet state(chat: SessionListItem)}
@@ -358,7 +362,6 @@
       <!-- With nothing typed, the first of them, with their keys: what to do next. -->
       <PickList.Group
         label={t(empty && scope === 'all' ? 'shell.search.suggested' : 'shell.search.commands')}
-        strong
       >
         {#each shownCommandRows as { item, match } (item.id)}
           <PickList.Item
@@ -377,7 +380,7 @@
       </PickList.Group>
     {/if}
     {#if shownSettings.length > 0}
-      <PickList.Group label={t('shell.search.settings')} strong>
+      <PickList.Group label={t('shell.search.settings')}>
         {#each shownSettings as { item, match } (`${item.section}/${item.row ?? ''}`)}
           <PickList.Item
             value={`setting:${item.section}/${item.row ?? ''}`}
@@ -400,7 +403,7 @@
 </PickList.Root>
 
 {#snippet chatGroup()}
-  <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
+  <PickList.Group label={t('shell.search.chats')} right={messages.slow ? turning : undefined}>
     {#if !app.chatsRead}
       {#if app.loading}
         <PickList.Loading />
@@ -455,7 +458,7 @@
 {/snippet}
 
 {#snippet filesRows()}
-  <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>
+  <PickList.Group label={t('shell.search.files')} right={looking ? turning : undefined}>
     {#if unread !== null}
       <PickList.Failed
         value="retry:files"

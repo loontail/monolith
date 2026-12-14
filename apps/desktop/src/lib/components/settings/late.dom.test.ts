@@ -2,8 +2,8 @@
 
 import { createRawSnippet, flushSync, type Component } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import { LATE_MS } from '$lib/components/ui';
-import { all, cleanup, show } from '../ui/dom';
+import { LATE_MS } from '@monolith/design-system';
+import { all, cleanup, show } from '@monolith/design-system/dom';
 import LateOf from './Late.svelte';
 
 const Late = LateOf as unknown as Component<Record<string, unknown>>;

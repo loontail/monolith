@@ -2,7 +2,7 @@
 // gives all of it on hover.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, measureCuts, settle, show } from '../ui/dom';
+import { $, cleanup, measureCuts, settle, show } from '@monolith/design-system/dom';
 import ViewerNote from './ViewerNote.svelte';
 
 afterEach(cleanup);

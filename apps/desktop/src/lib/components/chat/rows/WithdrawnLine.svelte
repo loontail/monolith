@@ -1,8 +1,8 @@
 <script lang="ts">
   // An answer the CLI withdrew (another model answered, or a later block replaced it): one quiet line
   // that opens to it.
-  import { Pressable } from '$lib/components/ui';
-  import { ChevronRight, Undo2 } from '$lib/components/ui/icons';
+  import { Pressable } from '@monolith/design-system';
+  import { ChevronRight, Undo2 } from '@monolith/design-system/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import type { TextItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -3,7 +3,7 @@
 // moves, OSC titles and links, …) is dropped, never interpreted. Other control and
 // bidirectional characters show as tokens. Output is plain data for spans.
 
-import { token } from '$lib/cards/visibleText';
+import { token } from '@monolith/design-system/visibleText';
 import {
   ANSI,
   blackOrWhite,
@@ -14,8 +14,8 @@ import {
   TOKENS,
   toHex,
   type Rgb,
-} from '$lib/palette';
-import type { Theme } from '$lib/theme.svelte';
+} from '@monolith/design-system/palette';
+import type { Theme } from '@monolith/design-system/theme';
 
 /** A colour a program asked for: one of the 16 by number (the theme decides), or its own. */
 export type AnsiColor = number | Rgb;

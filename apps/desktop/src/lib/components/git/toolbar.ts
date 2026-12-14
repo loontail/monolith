@@ -13,7 +13,7 @@ import {
   RotateCw,
   Stash,
   Undo2,
-} from '$lib/components/ui/icons';
+} from '@monolith/design-system/icons';
 import { gitOps } from '$lib/git';
 import type { OpClass, RunningOp } from '$lib/git/ops.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';
@@ -64,24 +64,53 @@ const END_AIR = 12;
 const span = (tools: number) => tools * TOOL + (tools - 1) * GAP;
 
 /**
+ * Px the head's tools take with its last `folds` groups in its ⋯, Filters and Find included. With
+ * every group in it the ⋯ stands first, after the repository's hairline: no hairline of its own.
+ */
+export function toolsWidth(groups: readonly number[], folds: number): number {
+  const shown = groups.slice(0, groups.length - folds);
+  if (shown.length === 0) return TOOL + END_AIR + span(2);
+  return (
+    shown.reduce((sum, tools) => sum + span(tools), 0) +
+    (shown.length - 1) * RULE +
+    (folds > 0 ? RULE + TOOL : 0) +
+    END_AIR +
+    span(2)
+  );
+}
+
+/** Px the repository at the head's start takes, its hairline included: its whole name, and its least. */
+export interface Lead {
+  readonly whole: number;
+  readonly least: number;
+}
+
+/**
+ * The repository at the head's start as `foldsFor` counts it, from its button's px with its whole
+ * name: at its least its sign and chevron (16, 12), its sides (8 each) and two gaps of 6; its
+ * hairline after it either way.
+ */
+export const leadOf = (whole: number): Lead => ({
+  whole: whole + RULE,
+  least: 16 + 12 + 2 * 8 + 2 * 6 + RULE,
+});
+
+/**
  * How many of the head's last groups of tools (`groups`, how many each holds, left to right) go into
  * its ⋯ for all it holds to fit `room` px: none while every tool fits; else the history, then what
- * makes, in a group of their own after a hairline; the sync tools always stand. None while the head
- * has no width yet.
+ * makes, in a group of their own after a hairline; the sync tools stand. With the repository at the
+ * head's start (`lead`) they fold in the room its whole name leaves; past the last of those folds
+ * its name gives way, down to its sign and chevron, and only where even that is short do the sync
+ * tools go into the ⋯ too. None while the head has no width yet.
  */
-export function foldsFor(groups: readonly number[], room: number): number {
+export function foldsFor(groups: readonly number[], room: number, lead?: Lead): number {
   if (!(room > 0)) return 0;
-  for (let folds = 0; folds < groups.length - 1; folds++) {
-    const shown = groups.slice(0, groups.length - folds);
-    const width =
-      shown.reduce((sum, tools) => sum + span(tools), 0) +
-      (shown.length - 1) * RULE +
-      (folds > 0 ? RULE + TOOL : 0) +
-      END_AIR +
-      span(2);
-    if (width <= room) return folds;
+  const most = Math.max(0, groups.length - 1);
+  for (let folds = 0; folds < most; folds++) {
+    if (toolsWidth(groups, folds) + (lead?.whole ?? 0) <= room) return folds;
   }
-  return groups.length - 1;
+  if (!lead || toolsWidth(groups, most) + lead.least <= room) return most;
+  return groups.length;
 }
 
 /** The keys of a tool in a menu's words: "Ctrl Z". */
@@ -160,7 +189,7 @@ export function runningOf(repo: RepoState | null, tool: Tool): RunningOp | null 
 /** What a click on the tool does; Branch opens its popover at the tool. */
 export function pressTool(repo: RepoState, tool: Tool, anchor: HTMLElement): void {
   if (tool === 'branch')
-    gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'center' });
+    gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'start' });
   else if (tool === 'undo') void repo.undo();
   else if (tool === 'redo') void repo.redo();
   else if (tool === 'fetch') repo.fetch();

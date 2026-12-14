@@ -1,7 +1,7 @@
 <script lang="ts">
   // The first tab's view: the open chat, its island with its own head at the top (no title, its tab's
   // is the chat's one: its account, its worktree's branch and its menu, ChatHead), the transcript
-  // under it, closed by a line at the head's foot while it is scrolled (the view is a pane). One view
+  // under it, closed by the line at the head's foot (the view is a pane). One view
   // per chat: another one starts its scroll and composer fresh; while another tab shows it stays
   // mounted. The head is the asked chat's at once, as the tab's title is. Another chat picked leaves
   // the one that shows, as it was, for a moment, then a spinner in its place, until its events are
@@ -10,7 +10,7 @@
   // was on screen (none yet, or the one kept behind New chat) the view waits, its spinner after its
   // moment, and the chat comes whole. `data-chat-view` names the chat a column is for, so the keys
   // never go into the one that is on its way out (focus.ts).
-  import { Steady, type SteadyOf } from '$lib/components/ui';
+  import { Steady, type SteadyOf } from '@monolith/design-system';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app } from '$lib/stores';
   import ChatHead from '../../chat/header/ChatHead.svelte';

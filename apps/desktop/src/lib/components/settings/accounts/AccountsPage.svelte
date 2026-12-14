@@ -22,10 +22,10 @@
   } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
   import { signedOut } from '$lib/accounts/signin';
-  import { Button, CardList, EmptyState, MarkEdit, Menu, SettingRow, Tip } from '$lib/components/ui';
+  import { Button, CardList, EmptyState, MarkEdit, Menu, SettingRow, Tip } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
-  import type { MarkLook } from '$lib/identity';
+  import type { MarkLook } from '@monolith/design-system/identity';
   import type { AccountLook, ProfileView } from '$lib/runtime/types';
   import { accountFacts, accountWith } from '$lib/settings/index';
   import type { SettingsFocus } from '$lib/settings/sections';

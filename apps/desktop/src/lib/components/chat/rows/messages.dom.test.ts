@@ -5,7 +5,7 @@
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TextItem } from '$lib/chat/timeline.svelte';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
 import AnswerMessage from './AnswerMessage.svelte';
 import TextStep from './TextStep.svelte';
 

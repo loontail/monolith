@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installDevMocks } from '$lib/dev/mocks';
 import { accounts, settingsAccount, tools, ui } from '$lib/stores';
 import { toolsPort, useToolsPort, type ToolsPort, type ToolsView } from '$lib/tools/port';
-import { $, all, cleanup, settle, show, trusted } from '../../ui/dom';
+import { $, all, cleanup, settle, show, trusted } from '@monolith/design-system/dom';
 import ToolsPage from './ToolsPage.svelte';
 
 let mock: ToolsPort;
@@ -322,10 +322,13 @@ describe('Add', () => {
     for (const done of answers.splice(0)) done();
     await settle();
     expect($('[data-tools-results]').dataset.toolsResults).toBe('ready');
-    expect([all('[data-tools-results] [data-state-view="loading"]').length, before.length > 0]).toEqual([
-      0,
-      true,
-    ]);
+    // Once its spinner stood its time alone.
+    await vi.waitFor(() =>
+      expect([all('[data-tools-results] [data-state-view="loading"]').length, before.length > 0]).toEqual([
+        0,
+        true,
+      ]),
+    );
   });
 
   it('opens on MCP server; Skill makes one and the editor opens it', async () => {

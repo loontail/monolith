@@ -28,7 +28,7 @@
 <script lang="ts">
   // What stands in a file's Diff or History while git has no view of it, and why: the folder
   // states, with "Create repository" where the file is in the project's own folder.
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { EmptyState, ErrorState, LoadingState } from '@monolith/design-system';
   import { git } from '$lib/git';
   import type { GitError } from '$lib/git/api';
   import { i18n } from '$lib/i18n/index.svelte';

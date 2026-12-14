@@ -3,7 +3,7 @@
 // time left). A card gives back the two things a key may do.
 
 import type { Snippet } from 'svelte';
-import type { Gate } from '$lib/gate.svelte';
+import type { Gate } from '@monolith/design-system/gate';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 
 export interface CardProps {

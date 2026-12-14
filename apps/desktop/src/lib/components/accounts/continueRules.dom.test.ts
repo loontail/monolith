@@ -7,7 +7,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT } from '$lib/dev/mocks/reference';
 import type { CommandError } from '$lib/runtime/types';
 import { accounts } from '$lib/stores';
-import { $, cleanup, click, settle, show } from '../ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import ContinueRules from './ContinueRules.svelte';
 
 afterEach(async () => {

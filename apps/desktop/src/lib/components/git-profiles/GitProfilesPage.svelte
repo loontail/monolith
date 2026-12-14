@@ -3,7 +3,7 @@
   // they were made, and the chosen one. Opened at a profile or with New profile or Connect a host
   // when Settings is opened so.
   import { untrack } from 'svelte';
-  import { Button, Spinner } from '$lib/components/ui';
+  import { Button, Spinner } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import { codeWords, LIMITS } from '$lib/git-profiles/model';

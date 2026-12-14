@@ -16,9 +16,9 @@
     SearchField,
     Select,
     SettingRow,
-  } from '$lib/components/ui';
-  import { Ellipsis } from '$lib/components/ui/icons';
-  import { visibleLine } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Ellipsis } from '@monolith/design-system/icons';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { PluginAdd } from '$lib/tools/add.svelte';
   import { failureText } from '$lib/tools/errors';

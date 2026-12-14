@@ -1350,6 +1350,7 @@ pub enum GitOp {
     Merge {
         name: String,
     },
+    /// HEAD's branch onto a branch or a tag (its name) or onto a commit (its whole id).
     Rebase {
         onto: String,
     },

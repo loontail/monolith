@@ -10,9 +10,9 @@
 // words keep 7:1 and its quiet ones 4.5:1 on its brightest spot in Dusk and its darkest in Fog, for
 // every colour of the palette (palette.test.ts, "the drawn frame").
 
-import { identityMark, paletteColor } from './identity';
-import { fromOklch, parseHex, toHex, toOklch } from './palette';
-import type { Theme } from './theme.svelte';
+import { identityMark, paletteColor } from '@monolith/design-system/identity';
+import { fromOklch, parseHex, toHex, toOklch } from '@monolith/design-system/palette';
+import type { Theme } from '@monolith/design-system/theme';
 
 /** The light's lightness and the most chroma it keeps, in OKLCH, by theme. */
 export const FRAME_LIGHT: Readonly<Record<Theme, { lightness: number; chroma: number }>> = {

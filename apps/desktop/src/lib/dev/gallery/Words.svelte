@@ -12,8 +12,8 @@
     PieMeter,
     ProgressBar,
     Tip,
-  } from '$lib/components/ui';
-  import { FolderGit2 } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { FolderGit2 } from '@monolith/design-system/icons';
   import { LONG } from './long';
   import Row from './Row.svelte';
 

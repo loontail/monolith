@@ -21,7 +21,7 @@ vi.mock('$lib/components/git/merge/MergeTool.svelte', (original) => late.load('c
 vi.mock('$lib/components/terminal/TerminalPanel.svelte', (original) => late.load('terminal', original));
 vi.mock('$lib/components/file/FileBlame.svelte', (original) => late.load('blame', original));
 
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import FileOf from '$lib/components/file/FileTab.svelte';
 import CentreOf from '$lib/components/git/CentreFile.svelte';
 import TerminalPlace from '$lib/components/shell/TerminalPlace.svelte';

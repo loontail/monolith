@@ -4,7 +4,7 @@
   // open chat; nothing is sent (hard constraint 4).
   import { EditorView } from '@codemirror/view';
   import { type Snippet, tick } from 'svelte';
-  import { ContextMenu } from '$lib/components/ui';
+  import { ContextMenu } from '@monolith/design-system';
   import {
     ClipboardPaste,
     Copy,
@@ -17,7 +17,7 @@
     Scissors,
     TextAlignStart,
     TextSearch,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import { rangeMention, selectedLines } from '$lib/chat/ranges';
   import { i18n } from '$lib/i18n/index.svelte';

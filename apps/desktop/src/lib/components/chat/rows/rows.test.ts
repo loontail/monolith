@@ -105,7 +105,7 @@ const work = (over: Partial<WorkData> = {}): WorkData => ({
   ...over,
 });
 const line = (data: WorkData, tokens = 0) =>
-  render(WorkLine, { props: { work: data, cwd: null, tokens, onToggle: noop } }).body;
+  render(WorkLine, { props: { work: data, tokens, onToggle: noop } }).body;
 /** The clocks read a still time: a slow run cannot add a second. */
 const NOW = 1_800_000_000_000;
 const stillClock = () => {
@@ -158,12 +158,18 @@ describe('a turn’s line of work', () => {
     );
   });
 
-  it('folded while the turn runs, says what runs', () => {
+  it('folded while the turn runs, says Working and nothing of the step that runs: no chevron, no Run in background', () => {
     const t = timeline(bash('b1', 'cargo test', NOW - 5_000));
     const item = t.get('b1');
     if (item?.kind !== 'tool') throw new Error('no call');
-    const html = line(work({ live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
-    expect(textOf(html)).toBe('Running cargo test 0:09');
+    const html = line(work({ live: { state: { kind: 'call', item }, since: NOW - 9_000 } }), 15_000);
+    expect(textOf(html)).toBe('Working 0:09 · 15k tokens');
+    expect(html).not.toContain('chevron');
+    expect(html).not.toContain('data-run-in-background');
+    // It still opens the work, where the step and its Run in background stand.
+    expect(html).toContain('aria-expanded="false"');
+    // Done, the chevron is back.
+    expect(line(work({ spent: null }))).toContain('lucide-chevron-right');
   });
 });
 

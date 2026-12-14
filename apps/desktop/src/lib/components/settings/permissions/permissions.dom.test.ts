@@ -8,7 +8,7 @@ import { runtime, useRuntime } from '$lib/runtime';
 import type { PermissionsPort, Runtime } from '$lib/runtime/ports';
 import type { FileProblem, RuleRow, RulesView } from '$lib/runtime/types';
 import { accounts, ownSetup, rules, settingsAccount, ui } from '$lib/stores';
-import { $, all, cleanup, click, settle, show, trusted } from '../../ui/dom';
+import { $, all, cleanup, click, settle, show, trusted } from '@monolith/design-system/dom';
 import OwnSetup from '../OwnSetup.svelte';
 import PermissionsPage from './PermissionsPage.svelte';
 

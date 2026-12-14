@@ -8,7 +8,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $ as one, all, settle } from '../ui/dom';
+import { $ as one, all, settle } from '@monolith/design-system/dom';
 import GraphOf from './GraphView.svelte';
 
 const GraphView = GraphOf as unknown as Component<Record<string, unknown>>;

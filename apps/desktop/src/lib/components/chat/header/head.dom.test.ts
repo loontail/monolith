@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabRename } from '$lib/chat/titleEdit.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
 import { accounts, app, layout, limits, ui, worktrees } from '$lib/stores';
-import { $, cleanup, click, settle, show } from '../../ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import ChatHead from './ChatHead.svelte';
 
 const CHAT = 'mw1';

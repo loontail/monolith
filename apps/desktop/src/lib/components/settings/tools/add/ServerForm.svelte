@@ -17,9 +17,9 @@
     Segmented,
     Select,
     SettingRow,
-  } from '$lib/components/ui';
-  import { Eye, EyeOff, Plus, X } from '$lib/components/ui/icons';
-  import { visibleLine } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Eye, EyeOff, Plus, X } from '@monolith/design-system/icons';
+  import { visibleLine } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ServerAdd } from '$lib/tools/add.svelte';
   import { failureText } from '$lib/tools/errors';

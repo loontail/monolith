@@ -3,7 +3,7 @@
 // shows whole; never its spinners in between. One that has been read shows at once, and so does the
 // first a view shows: its own waits are all there is.
 
-import { Held } from '$lib/components/ui/hold.svelte';
+import { Held } from '@monolith/design-system/hold.svelte';
 import type { RepoState } from './repo.svelte';
 
 /** Where a checkout shows: the tab draws its names and its graph too, the panel its state alone. */

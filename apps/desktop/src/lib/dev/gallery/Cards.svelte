@@ -28,7 +28,7 @@
     SettingRow,
     Switch,
     TreeRow,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     Clock,
     Ellipsis,
@@ -41,7 +41,7 @@
     Sliders,
     Sparkle,
     Sun,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS, RINGS } from './colors';
   import { LONG } from './long';
 

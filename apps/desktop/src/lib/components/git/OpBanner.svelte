@@ -3,9 +3,9 @@
   // revert, patches or bisect, the commit it stopped at, the files still in conflict, and the ways
   // out: Abort (Stop of a bisect), and Skip of a rebase's step or of a pick or revert with more
   // commits after it. What finishes it is the commit button's.
-  import { Button, CutText, Notice } from '$lib/components/ui';
-  import { GitMerge } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, CutText, Notice } from '@monolith/design-system';
+  import { GitMerge } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { conflictsText, opSubject, opTitle } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';

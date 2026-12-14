@@ -1,5 +1,5 @@
 // `monolith/ui-space`: space, sizes and type have names, as colours do. A padding, a gap, a height or
-// a width is a token of src/styles/tokens.css (`--space-*`, `--w-*`, the utilities theme.css makes of
+// a width is a token of the design system’s tokens.css (`--space-*`, `--w-*`, the utilities theme.css makes of
 // them: `h-row`, `p-inset`, `gap-icon`, `w-pop-md`) used for its role, or a step of the scale (0 to
 // 12, in halves to 5); text takes its size, line height, weight, tracking and family from the type
 // tokens (`text-*`, `leading-*`, `font-*`; in a stylesheet `var(--fs-*)`, `var(--lh-*)`,
@@ -13,8 +13,18 @@ import { fileURLToPath } from 'node:url';
 import { known } from './tailwind.js';
 import { utilityOf } from './utility.js';
 
+// The design system's theme.css, through the app's link to the package.
 const theme = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'styles', 'theme.css'),
+  join(
+    dirname(fileURLToPath(import.meta.url)),
+    '..',
+    'node_modules',
+    '@monolith',
+    'design-system',
+    'src',
+    'styles',
+    'theme.css',
+  ),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '');
 const names = (prefix) =>
@@ -224,20 +234,20 @@ export const ROLES = {
  * their lengths, in `<style>` and in their classes, are its geometry, not space.
  */
 export const DRAWN = [
-  'components/ui/Slider.svelte',
-  'components/ui/SwitchMark.svelte',
-  'components/ui/RadioMark.svelte',
-  'components/ui/Spinner.svelte',
-  'components/ui/ProgressBar.svelte',
-  'components/ui/PieMeter.svelte',
-  'components/ui/CountBadge.svelte',
-  'components/ui/Keys.svelte',
-  'components/ui/RefPill.svelte',
-  'components/ui/TreeLines.svelte',
-  'components/ui/ColumnEdges.svelte',
-  'components/ui/ProjectMark.svelte',
-  'components/ui/CutText.svelte',
-  'components/ui/CodeText.svelte',
+  'design-system/src/Slider.svelte',
+  'design-system/src/SwitchMark.svelte',
+  'design-system/src/RadioMark.svelte',
+  'design-system/src/Spinner.svelte',
+  'design-system/src/ProgressBar.svelte',
+  'design-system/src/PieMeter.svelte',
+  'design-system/src/CountBadge.svelte',
+  'design-system/src/Keys.svelte',
+  'design-system/src/RefPill.svelte',
+  'design-system/src/TreeLines.svelte',
+  'design-system/src/ColumnEdges.svelte',
+  'design-system/src/ProjectMark.svelte',
+  'design-system/src/CutText.svelte',
+  'design-system/src/CodeText.svelte',
   'components/git/GraphCell.svelte',
   'components/git/GraphRow.svelte',
   'components/git/GraphGap.svelte',
@@ -246,15 +256,15 @@ export const DRAWN = [
   // The count pill and the due dot over a tool's icon, by its corner.
   'components/git/ToolButton.svelte',
   // An identity's signs as round tiles of 34 or 42, a caption under each.
-  'components/ui/GlyphTiles.svelte',
+  'design-system/src/GlyphTiles.svelte',
   'components/context/SpaceBar.svelte',
   'components/context/Swatch.svelte',
   'components/shell/Tab.svelte',
   // Windows' own caption buttons, 46 wide.
   'components/shell/WindowControls.svelte',
-  'components/ui/StateMark.svelte',
+  'design-system/src/StateMark.svelte',
   // The scroll bars the app draws over the content: their thumb and its rail.
-  'styles/scrollbars.css',
+  'design-system/src/styles/scrollbars.css',
 ];
 
 /**
@@ -262,9 +272,9 @@ export const DRAWN = [
  * which draws a font file in its own family at the sizes its samples ask.
  */
 export const TYPE_FREE = [
-  'lib/sizes.ts',
-  'lib/typography.ts',
-  'lib/palette.ts',
+  'design-system/src/base/sizes.ts',
+  'design-system/src/base/typography.ts',
+  'design-system/src/base/palette.ts',
   'components/viewers/FontViewer.svelte',
   // The 3D cube's faces: their letters sized in the cube's own picture, not in the page's px.
   'components/viewers/ViewCube.svelte',
@@ -438,7 +448,7 @@ function themeRanges(css) {
 export default {
   meta: {
     type: 'suggestion',
-    docs: { description: 'Space, sizes and type by name: the tokens of src/styles/tokens.css.' },
+    docs: { description: 'Space, sizes and type by name: the tokens of the design system (tokens.css).' },
     schema: [],
     messages: {
       arbitrary:
@@ -454,7 +464,7 @@ export default {
       inlinePx: '"{{name}}": a length written into a style: use a class, or a value computed from the sizes.',
       type: '"{{name}}": text takes its size, line height, weight, tracking and family from the tokens (text-*, leading-*, font-*; var(--fs-*), var(--lh-*), var(--weight-*), var(--ls-*), var(--ui-font), var(--code-font)).',
       leading:
-        '"{{name}}": use a named line height (leading-none, -tight, -row, -snug, -note, -normal, -relaxed, -frame, -badge, -mark, -second, -line, -name, -head, -window).',
+        '"{{name}}": use a named line height (leading-none, -font, -tight, -row, -snug, -note, -normal, -relaxed, -frame, -badge, -mark, -second, -line, -name, -head, -window).',
       tracking:
         '"{{name}}": tracking comes with the text sizes (text-subject to text-display), or var(--ls-*).',
       weight: '"{{name}}": three weights: font-normal, font-medium, font-semibold (var(--weight-*)).',

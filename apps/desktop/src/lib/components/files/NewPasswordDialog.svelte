@@ -4,8 +4,8 @@
   // Both fields are masked; the two must match. A 7z can encrypt its names too (on at first for a new
   // one). The password goes to the core with the call that writes the archive and is never kept here:
   // the fields are cleared as the dialog closes. Cancel or Escape gives none.
-  import { visibleText } from '$lib/cards/visibleText';
-  import { Button, Checkbox, Dialog, Field, Input, RadioGroup } from '$lib/components/ui';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { Button, Checkbox, Dialog, Field, Input, RadioGroup } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { NewLock } from '$lib/ipc/bindings';
 

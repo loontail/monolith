@@ -9,14 +9,14 @@
   // a remote (`RefsCreate`), and every branch has its menu (`RefMenu`) at its › , by a right click,
   // → at the end of what is typed or the menu key; a pick in it closes the list.
   import type { Attachment } from 'svelte/attachments';
-  import { ContextMenu, PickControl, PickList, Popover } from '$lib/components/ui';
-  import { Branch, Check, ChevronRight, Cloud, FolderGit2, Laptop } from '$lib/components/ui/icons';
+  import { ContextMenu, PickControl, PickList, Popover } from '@monolith/design-system';
+  import { Branch, Check, ChevronRight, Cloud, FolderGit2, Laptop } from '@monolith/design-system/icons';
   import type { LocalRef } from '$lib/git/api';
   import { dashed, validName } from '$lib/git/names';
   import { refGroups, type RefRow } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import RefMenu from './RefMenu.svelte';
   import RefsCreate from './RefsCreate.svelte';
   import SyncCount from './SyncCount.svelte';
@@ -234,14 +234,20 @@
     menuAt(row);
   }
 
-  /** A row of the branch's menu was picked by a click or a key. */
+  /**
+   * A row of the branch's menu was picked by a click or a key: its own rows, or a submenu's (Reset's
+   * modes), whose panel stands apart in the document, outside the menu's.
+   */
   function picked(event: Event) {
+    if (!menuOpen) return;
     const item = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
     if (!item || item.hasAttribute('aria-haspopup') || item.getAttribute('aria-disabled') === 'true') return;
     if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
     chosen = true;
   }
 </script>
+
+<svelte:document onclickcapture={picked} onkeydowncapture={picked} />
 
 <Popover.Root bind:open>
   <Popover.Content
@@ -338,9 +344,7 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content label={menu?.label} long>
         {#if menu && projectId}
-          <div class="contents" onclickcapture={picked} onkeydowncapture={picked}>
-            <RefMenu {projectId} {repo} row={menu} keyed={false} />
-          </div>
+          <RefMenu {projectId} {repo} row={menu} keyed={false} />
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>

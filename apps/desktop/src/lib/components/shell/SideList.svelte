@@ -3,8 +3,8 @@
   // and only those in view are drawn, with the tab stop, so a list of any length costs the same. The side bar moves the focus through it. "Archived N" shows
   // the project's archived chats under it, or hides them again.
   import { tick } from 'svelte';
-  import { ContextMenu, NavRow } from '$lib/components/ui';
-  import { Archive } from '$lib/components/ui/icons';
+  import { ContextMenu, NavRow } from '@monolith/design-system';
+  import { Archive } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout, ui } from '$lib/stores';
   import ChatItems from '../chat/ChatItems.svelte';

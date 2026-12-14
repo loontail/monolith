@@ -27,9 +27,9 @@
     Select,
     Spinner,
     Steady,
-  } from '$lib/components/ui';
-  import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';
@@ -519,11 +519,11 @@
         {:else if into}
           <p class="flex min-w-0 items-center gap-1 text-caption text-faint" data-clone-into>
             <CornerDownRight size={12} class="shrink-0" />
-            <!-- A path keeps its end, where the folder's name is. -->
+            <!-- As New folder says where it makes its folder: in words, whole in the tooltip. -->
             {#if there && 'kind' in there && there.kind === 'empty'}
-              <CutText text={t('project.clone.intoEmpty', { path: visibleText(into) })} class="mono" />
+              <CutText text={t('project.clone.intoEmpty', { path: visibleText(into) })} tip />
             {:else}
-              <CutText text={visibleText(into)} at="start" class="mono" />
+              <CutText text={t('project.new.makes', { path: visibleText(into) })} tip />
             {/if}
           </p>
         {/if}

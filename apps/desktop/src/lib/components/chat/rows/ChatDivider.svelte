@@ -3,8 +3,8 @@
   // its history is a parent's up to here (it forked), a summary of it started another chat, or a
   // summary of another chat started this one. Each but the first is one centred line between the
   // rules: the fork's sign, the words, a chat's title as a quiet link cut to fit, the time.
-  import { Button, CutText, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
-  import { GitFork } from '$lib/components/ui/icons';
+  import { Button, CutText, Divider, ErrorState, LoadingState, Pressable } from '@monolith/design-system';
+  import { GitFork } from '@monolith/design-system/icons';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -60,11 +60,12 @@
     'flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line';
 </script>
 
-<!-- A divider's time: after a dot, fainter than its words. -->
+<!-- A divider's time: after a dot, fainter than its words; the dot as far from the time as from the
+     words before it. -->
 {#snippet time(at: number)}
-  <span class="shrink-0 text-faint" data-divider-time>
+  <span class="flex shrink-0 items-center gap-1.5 text-faint" data-divider-time>
     <span aria-hidden="true">·</span>
-    {formatStamp(at)}
+    <span>{formatStamp(at)}</span>
   </span>
 {/snippet}
 
@@ -83,10 +84,13 @@
         {@render time(divider.item.at)}
       </span>
       {#if divider.item.undoable && onUndo}
+        <!-- Its word stands as far from the time and from the rule as the words from the other
+             rule: its padding reaches into the gaps. -->
         <Button
           variant="ghost"
           size="sm"
           busy={undoing}
+          class="-mx-2.5"
           onclick={(e: MouseEvent) => {
             staysInLog(e);
             onUndo?.();

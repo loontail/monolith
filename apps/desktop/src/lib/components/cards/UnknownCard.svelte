@@ -1,9 +1,9 @@
 <script lang="ts">
   // A request this build cannot show as a card of its kind: what it
   // holds, in full, and Deny. Nothing approves it.
-  import { Button, CodeBlock, DecisionFrame } from '$lib/components/ui';
+  import { Button, CodeBlock, DecisionFrame } from '@monolith/design-system';
   import { prettyJson } from '$lib/cards/model';
-  import { visibleRuns, visibleText } from '$lib/cards/visibleText';
+  import { visibleRuns, visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { CardProps } from './frame';
@@ -59,7 +59,7 @@
     <span class="flex-1"></span>
     <Button
       variant="danger"
-      disabled={!gate.armed}
+      disabled={gate.shut}
       busy={sending}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) refuse();

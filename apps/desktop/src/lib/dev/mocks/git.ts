@@ -640,6 +640,20 @@ function others(now: number): Repo[] {
 
 // ---- The states ----
 
+/** Names as long as a company's: two repositories', and the branch billing-sdk is on. */
+function longNames(repos: Repo[]): void {
+  const branch = '10313-sitemap-index-alerts';
+  for (const repo of repos) {
+    if (repo.view.id === 'docs') repo.view = { ...repo.view, name: 'hermes-infrastructure-archived' };
+    if (repo.view.id !== 'billing') continue;
+    repo.view = { ...repo.view, name: 'tenants-service-api' };
+    repo.content.locals = repo.content.locals.map((b) =>
+      b.name === 'fix/rounding' ? { ...b, name: branch } : b,
+    );
+    repo.content.branch = branch;
+  }
+}
+
 function staged(repo: Repo): void {
   repo.content.files = repo.content.files.map((f) => ({ ...f, group: 'staged', untracked: false }));
 }
@@ -861,8 +875,11 @@ function longHistory(repo: Repo, now: number): void {
   repo.content.commits.push(...older);
 }
 
-/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>` and `git-prompt:<kind>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '' };
+/**
+ * Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and
+ * `git-history-ms:<ms>`, per load.
+ */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '', historyMs: 30 };
 
 /** The operations that reach a remote, where SSH may ask something. */
 const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'remoteCreate'];
@@ -978,6 +995,7 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    if (on('git-long-names')) longNames(this.repos);
     if (on('git-nested') || on('git-nested=one')) {
       // The atlas' history and changes in a subfolder; with several, the others beside it, and no
       // submodule: there is no repository around them.
@@ -1858,18 +1876,24 @@ class MockGit {
   /** Changes the repository; returns what Undo would take back. */
   #apply(repo: Repo, op: GitOp): Omit<Step, 'before'> | 'undo' | 'redo' | null {
     const c = repo.content;
+    // A group keeps git's order, by path byte by byte, as the lists show what is on its way already.
     const move = (paths: readonly string[] | null, from: ChangeEntry['group'], to: ChangeEntry['group']) => {
-      c.files = c.files.map((f) =>
-        f.group === from && (paths === null || paths.includes(f.path))
-          ? {
-              ...f,
-              group: to,
-              untracked: to === 'unstaged' && f.letter === 'A',
-              conflict: null,
-              letter: f.letter === '!' ? 'M' : f.letter,
-            }
-          : f,
-      );
+      c.files = c.files
+        .map((f) =>
+          f.group === from && (paths === null || paths.includes(f.path))
+            ? {
+                ...f,
+                group: to,
+                untracked: to === 'unstaged' && f.letter === 'A',
+                conflict: null,
+                letter: f.letter === '!' ? 'M' : f.letter,
+              }
+            : f,
+        )
+        .sort((a, b) => {
+          const [x, y] = [`${a.group}\0${a.path}`, `${b.group}\0${b.path}`];
+          return x < y ? -1 : x > y ? 1 : 0;
+        });
     };
     // The lines of files with a model of their own go along.
     const whole = (paths: readonly string[] | null, to: 'staged' | 'unstaged') => {
@@ -1953,6 +1977,8 @@ class MockGit {
       }
       case 'fetch':
         repo.fetchedAt = Date.now();
+        // Two commits came for HEAD's branch, once.
+        if (this.#world.flags.has('git-fetch-brings') && c.behind === 0) c.behind = 2;
         return null;
       case 'pull':
         c.behind = 0;
@@ -2368,7 +2394,7 @@ class MockGit {
         );
       },
       gitFileHistory: async (id, path, rev, skip) => {
-        await wait(30);
+        await wait(gitMockValues.historyMs);
         return at(id, (repo) =>
           this.files.history(path, repo.content.commits, rev ?? repo.content.head, skip),
         );
@@ -2513,6 +2539,8 @@ class MockGit {
 export const git: MockArea = {
   flags: {
     'git-repos': 'six repositories in the first project of the picture',
+    'git-long-names':
+      'with git-repos: billing-sdk is tenants-service-api on 10313-sitemap-index-alerts, docs-site hermes-infrastructure-archived',
     'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
     'git-nested': 'the folder is no repository and holds five in its subfolders',
@@ -2537,6 +2565,7 @@ export const git: MockArea = {
     'git-detached': 'a detached HEAD',
     'git-unborn': 'no commit yet',
     'git-behind': 'the upstream has commits',
+    'git-fetch-brings': 'a fetch brings two commits for HEAD’s branch',
     'git-stash-orphan': 'a second stash, made on a commit of a branch deleted since',
     'git-rewritten': 'the branch was rewritten after a push',
     'git-submodules': 'a submodule is behind',
@@ -2576,6 +2605,7 @@ export const git: MockArea = {
     gitMockValues.prs = '';
     gitMockValues.prompt = '';
     gitMockValues.remotes = '';
+    gitMockValues.historyMs = 30;
     if (!world.flags.has('ref')) {
       // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).
       useGitApi(

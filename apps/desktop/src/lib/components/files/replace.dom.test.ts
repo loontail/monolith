@@ -3,7 +3,7 @@
 // where the result's text starts.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
 import type { RootInfo, SearchOptions, WsScope } from '$lib/ipc/bindings';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { FoundFile } from '$lib/workspace/find/merge';

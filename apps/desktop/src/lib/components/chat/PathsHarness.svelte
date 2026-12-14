@@ -2,7 +2,7 @@
   // Tests only: renders `component` inside a chat's path context (paths.ts) and the tooltip
   // provider the window has.
   import type { Component } from 'svelte';
-  import { Tooltip } from '$lib/components/ui';
+  import { Tooltip } from '@monolith/design-system';
   import { setChatPaths, type ChatPaths } from './paths';
 
   let { component, props, paths }: { component: Component<never>; props: object; paths: ChatPaths } =

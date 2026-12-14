@@ -3,7 +3,7 @@
   // `frame` a viewer frame of `owner`; the one `waiting` names waits with LoadingState, as a viewer
   // does until its document shows. The tab they are in is hidden (`hidden`) as the centre hides
   // one: inert and unseen, still laid out.
-  import { Handover, LoadingState } from '$lib/components/ui';
+  import { Handover, LoadingState } from '@monolith/design-system';
   import ViewerFrame from '../ViewerFrame.svelte';
   import ViewerFrames from '../ViewerFrames.svelte';
 

@@ -1,9 +1,9 @@
 <script lang="ts">
   // Context, Log: its filter, every line or Problems, in a band under the panel's head. The band is
   // the Log's own head over its lines (`data-over`, ContextView): they run on under it, seen through
-  // its frost while scrolled, and end on the line at its foot. 14 px over the chips, as a page's
-  // first row stands under the panel's head, and 4 under them, so the card stands 18 px under them.
-  import { Chips } from '$lib/components/ui';
+  // its frost while scrolled, and end on the line at its foot. 10 px over the chips and 6 under them,
+  // as the Files panel's field stands under its head.
+  import { Chips } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LogFilter } from './LogPage.svelte';
 
@@ -13,7 +13,7 @@
 
 <div
   bind:offsetHeight={height}
-  class="relative z-sticky shrink-0 px-4 pt-3.5 pb-1"
+  class="relative z-sticky shrink-0 px-4 pt-2.5 pb-1.5"
   data-pane-head
   data-over
   data-log-filter

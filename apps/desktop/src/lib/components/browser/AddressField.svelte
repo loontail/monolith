@@ -16,8 +16,8 @@
     type SiteState,
   } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { CutText, Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
-  import type { IconComponent } from '$lib/components/ui';
+  import { CutText, Input, PickControl, PickList, Popover, Pressable, Tip } from '@monolith/design-system';
+  import type { IconComponent } from '@monolith/design-system';
   import {
     Ban,
     File,
@@ -27,10 +27,10 @@
     TriangleAlert,
     Wifi,
     WifiOff,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, browser, layout, win } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import SitePopover from './SitePopover.svelte';
 
   let { page, visible }: { page: Page; visible: boolean } = $props();
@@ -238,7 +238,7 @@
         data-browser-shown-address
       >
         {#if local}
-          <CutText text={file.dir} at="start" class="text-faint" /><CutText
+          <CutText text={file.dir} at="start" class="text-muted" /><CutText
             text={file.name}
             class="max-w-full shrink-0 font-semibold text-fg"
             data-browser-shown-site
@@ -246,7 +246,7 @@
         {:else}
           <span class="max-w-full shrink-0 truncate font-semibold text-fg" data-browser-shown-site>
             {#if shown.scheme}<span class="font-normal text-attention">{shown.scheme}</span>{/if}{shown.host}
-          </span><CutText text={shown.rest} class="text-faint" />
+          </span><CutText text={shown.rest} class="text-muted" />
         {/if}
       </span>
     {/if}

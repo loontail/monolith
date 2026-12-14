@@ -2,7 +2,7 @@
   // A language server's error output and the messages it asked to show: read
   // from memory on the user's click, never written to Monolith's logs or to disk. Server text stays
   // text.
-  import { Button, CodeBlock, Dialog } from '$lib/components/ui';
+  import { Button, CodeBlock, Dialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { lspUi } from '$lib/workspace/lsp/ui.svelte';
 

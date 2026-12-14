@@ -2,7 +2,7 @@
   // One of the accounts, where a page is about one (Tools, Permissions): a select with the avatar and
   // name, and in the rows the plan.
   import { planText } from '$lib/accounts/names';
-  import { Select } from '$lib/components/ui';
+  import { Select } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId } from '$lib/runtime/types';
   import { accounts } from '$lib/stores';

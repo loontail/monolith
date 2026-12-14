@@ -32,7 +32,7 @@ import { i18n } from '$lib/i18n/index.svelte';
 import type { FileAccess, FileVersion, SaveEncoding, SavedAs, TextFile, TextMeta } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, notices, worktrees } from '$lib/stores';
-import { onLook } from '$lib/theme.svelte';
+import { onLook } from '@monolith/design-system/theme';
 import { type OpenedText, parseOpenedText, workspace } from '$lib/workspace';
 import { defaultRoot } from '../goto';
 import {

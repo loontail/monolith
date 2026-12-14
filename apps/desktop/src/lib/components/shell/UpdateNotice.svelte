@@ -7,8 +7,8 @@
   // look, a toast's (StatusCard `notice`).
   import { onDestroy } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, StatusCard } from '$lib/components/ui';
-  import { CircleAlert, CircleArrowUp } from '$lib/components/ui/icons';
+  import { Button, StatusCard } from '@monolith/design-system';
+  import { CircleAlert, CircleArrowUp } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout, updates } from '$lib/stores';
   import { canRetry, failureKey } from '$lib/updates/model';

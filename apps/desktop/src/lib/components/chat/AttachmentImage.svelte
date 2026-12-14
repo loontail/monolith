@@ -2,12 +2,12 @@
   // A stored image: a local preview while the message is new, else the thumbnail the runtime
   // kept (it shows after a restart). One that is no longer kept says so in its tooltip. Another
   // image leaves the one that shows until its thumbnail is read.
-  import { Image as ImageIcon, ImageOff } from '$lib/components/ui/icons';
-  import { Tip } from '$lib/components/ui';
+  import { Image as ImageIcon, ImageOff } from '@monolith/design-system/icons';
+  import { Tip } from '@monolith/design-system';
   import type { ImageRef } from '$lib/chat/events';
   import { thumbnailUrl } from '$lib/chat/thumbnails';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     image,

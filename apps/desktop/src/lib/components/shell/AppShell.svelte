@@ -16,7 +16,7 @@
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
-  import { ErrorState, Island, Tooltip } from '$lib/components/ui';
+  import { ErrorState, Island, Tooltip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
@@ -32,13 +32,12 @@
     waitingChats,
     win,
   } from '$lib/stores';
-  import { anchorFrost } from '$lib/frost';
+  import { anchorFrost } from '@monolith/design-system/frost';
   import { followGlass, type GlassFollow } from '$lib/glass';
-  import { followPress } from '$lib/pressLight';
   import { followFrame } from './projectInView.svelte';
-  import { applyLook } from '$lib/theme.svelte';
-  import { cn } from '$lib/utils';
-  import { islands } from '$lib/layout/island.svelte';
+  import { applyLook } from '@monolith/design-system/theme';
+  import { cn } from '@monolith/design-system/utils';
+  import { islands } from '@monolith/design-system/islands';
   import { clampTerminal } from '$lib/stores/layout.svelte';
   import { files } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
@@ -69,7 +68,6 @@
 
   onMount(() => {
     glass = followGlass(document.documentElement);
-    const stopPress = followPress(document.documentElement);
     const stopFrame = followFrame(document.documentElement);
     const stopFrost = anchorFrost(document.documentElement);
     void start();
@@ -96,7 +94,6 @@
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
       stopKeys();
-      stopPress();
       glass?.stop();
       stopFrame();
       stopFrost();

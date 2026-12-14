@@ -11,7 +11,7 @@ import { gitProfiles } from '$lib/git-profiles';
 import { gitApi, gitBindings, useGitApi, type GitApi, type OpResult } from '$lib/git/api';
 import { inFolder, parentFolder } from '$lib/projects/name';
 import { app, projectMeta, projects } from '$lib/stores';
-import { $, all, cleanup, click, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import NewProjectDialogs from './NewProjectDialogs.svelte';
 
 const until = async (done: () => boolean) => {
@@ -164,7 +164,7 @@ describe('Clone a repository', () => {
     await type('input[data-git-address]', 'https://github.com/team/lighthouse.git');
     expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('lighthouse');
     await until(() => all('[data-clone-into]').length > 0);
-    expect(into()).toBe(inFolder(parentFolder(near.path), 'lighthouse'));
+    expect(into()).toBe(`Makes ${inFolder(parentFolder(near.path), 'lighthouse')}`);
     await submit('[data-clone-project]');
     await until(() => projects.added !== null);
     const made = app.projects.find((p) => p.name === 'lighthouse');
@@ -212,10 +212,10 @@ describe('Clone a repository', () => {
     await click('[data-remote-repo="h-personal-github:atlas-dev/atlas-docs"]');
     expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('atlas-docs');
     await until(() => all('[data-clone-into]').length > 0);
-    expect(into()).toBe(inFolder(parentFolder(near.path), 'atlas-docs'));
+    expect(into()).toBe(`Makes ${inFolder(parentFolder(near.path), 'atlas-docs')}`);
     // A name of the user's own stays for that repository.
     await type('[data-clone-name]', 'docs');
-    await until(() => into() === inFolder(parentFolder(near.path), 'docs'));
+    await until(() => into() === `Makes ${inFolder(parentFolder(near.path), 'docs')}`);
     await submit('[data-clone-project]');
     await until(() => projects.added !== null);
     const made = app.projects.find((p) => p.name === 'docs');
@@ -295,7 +295,7 @@ describe('Clone a repository', () => {
     await click('[data-clone-free]');
     expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('launcher-2');
     await until(() => all('[data-clone-into]').length > 0);
-    expect(into()).toBe(inFolder(parentFolder(near.path), 'launcher-2'));
+    expect(into()).toBe(`Makes ${inFolder(parentFolder(near.path), 'launcher-2')}`);
   });
 
   it('takes an empty folder of that name, and leaves a project that was there on Cancel', async () => {

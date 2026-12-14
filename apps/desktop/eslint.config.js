@@ -64,54 +64,36 @@ export default defineConfig(
     },
   },
   {
-    // The design system: tokens only, no exceptions
-    // but the dev mocks and the generated bindings.
+    // The design system's tokens only (@monolith/design-system, whose own config holds its sources to
+    // the same rules), no exceptions but the dev mocks and the generated bindings.
     files: ['src/**/*.{svelte,ts}'],
     ignores: ['src/lib/dev/mocks/**', 'src/lib/ipc/bindings.ts'],
     plugins: { monolith: uiRules },
     rules: { 'monolith/ui-tokens': 'error' },
   },
   {
-    // Every colour lives in the palette: components, scripts and stylesheets, the viewer pages too,
-    // name tokens. Free: the palette itself (tokens.css, its copy for JavaScript, and the palette of
-    // identities, which the core keeps as well), the generated bindings, the dev mocks, the gallery
-    // and its fixtures, and tests. The system colours of forced colours are no colours of ours.
+    // Every colour lives in the palette (the design system's): components, scripts and stylesheets,
+    // the viewer pages too, name tokens. Free: the generated bindings, the dev mocks, the gallery, and
+    // tests. The system colours of forced colours are no colours of ours.
     files: ['src/**/*.{svelte,ts,css}', 'src-viewers/**/*.{ts,css}'],
-    ignores: [
-      'src/styles/tokens.css',
-      'src/lib/palette.ts',
-      'src/lib/identity.ts',
-      'src/lib/ipc/bindings.ts',
-      'src/lib/dev/**',
-      'src/lib/components/ui/fixtures/**',
-      'src/lib/testing.ts',
-      '**/*.test.ts',
-    ],
+    ignores: ['src/lib/ipc/bindings.ts', 'src/lib/dev/**', 'src/lib/testing.ts', '**/*.test.ts'],
     plugins: { monolith: uiRules },
     rules: { 'monolith/ui-colours': 'error' },
   },
   {
-    // Space, sizes and type by name (src/styles/tokens.css): components, scripts and stylesheets, the
-    // viewer pages too. Free: the tokens themselves, the dev mocks and gallery, the generated
-    // bindings, and tests.
+    // Space, sizes and type by name (the design system's tokens): components, scripts and stylesheets,
+    // the viewer pages too. Free: the dev mocks and gallery, the generated bindings, and tests.
     files: ['src/**/*.{svelte,ts,css}', 'src-viewers/**/*.{ts,css}'],
-    ignores: ['src/styles/tokens.css', 'src/lib/ipc/bindings.ts', 'src/lib/dev/**', '**/*.test.ts'],
+    ignores: ['src/lib/ipc/bindings.ts', 'src/lib/dev/**', '**/*.test.ts'],
     plugins: { monolith: uiRules },
     rules: { 'monolith/ui-space': 'error' },
   },
   {
-    // Primitives only, without exceptions: only the primitives themselves and the gallery of them
-    // are free.
+    // Primitives only (@monolith/design-system), without exceptions: only the gallery of them is free.
     files: ['src/**/*.svelte'],
-    ignores: ['src/lib/components/ui/**', 'src/lib/dev/**'],
+    ignores: ['src/lib/dev/**'],
     plugins: { monolith: uiRules },
     rules: PRIMITIVES_ONLY,
-  },
-  {
-    // The primitives' own words that may not fit are cut with their ellipsis against them too.
-    files: ['src/lib/components/ui/**/*.svelte'],
-    plugins: { monolith: uiRules },
-    rules: { 'monolith/cut-text': 'warn' },
   },
   {
     // Tests feed hostile links on purpose.

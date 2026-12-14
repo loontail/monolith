@@ -6,12 +6,12 @@
   // of their own, loaded at that first showing: the start loads neither. A chunk that could not be
   // loaded says so, and is asked for again.
   import { untrack } from 'svelte';
-  import { ErrorState, ResizeHandle } from '$lib/components/ui';
+  import { ErrorState, ResizeHandle } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
-  import type { IslandSpan } from '$lib/layout/island.svelte';
-  import { cn } from '$lib/utils';
+  import type { IslandSpan } from '@monolith/design-system/islands';
+  import { cn } from '@monolith/design-system/utils';
   import { focusInto } from './focus';
   import { keepsClear } from './notices';
 

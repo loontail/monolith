@@ -1,7 +1,7 @@
 <script lang="ts">
   // The right column's frame, the last island of the row (layout/island.svelte.ts): a rounded sheet
   // of its own on the frame beside the view's islands, 8 px of the frame between them and no line,
-  // the row's whole height: its head (44, no line at rest) with the pane's name, the page it shows and
+  // the row's whole height: its head (44, a line at its foot) with the pane's name, the page it shows and
   // its own action at its end, and the pane's view under it; a pane that draws its own head (Git's
   // Commit details) has its view alone. One column beside every tab that has it, as wide in each
   // (`layout.panelSize`); the buttons stand in the frame row. Its edge is that gap (IslandGap):
@@ -22,13 +22,13 @@
   // pane's button, beside Git to the graph's rows; F6 there goes round Git's parts as in the tab.
   import { onMount, untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
-  import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
+  import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
-  import { ISLAND_GAP } from '$lib/layout/island.svelte';
-  import { easeAway, panelOutMs } from '$lib/motion';
+  import { ISLAND_GAP } from '@monolith/design-system/islands';
+  import { easeAway, panelOutMs } from '@monolith/design-system/motion';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import { panelMoved } from '../chat/columnGlide';
   import { cycleGit } from '../git/cycle';
   import { focusPanelButton, panelContext } from './panel';
@@ -158,6 +158,7 @@
   {@const View = panel.view}
   {@const Page = panel.page}
   {@const Actions = panel.actions}
+  {@const End = panel.end}
   {#if !floating}
     <!-- The frame between the islands, the column's edge across its width; Esc on it as in the column. -->
     <IslandGap
@@ -200,16 +201,18 @@
     {#if floating}{@render edge('absolute inset-y-0 left-0')}{/if}
     {#if !panel.ownHead}
       <!-- Over the view where it is one scroller under it (a glass head), else above it. -->
-      <Bar inset="panel" ends over={panel.over} data-measure="panel-header">
-        <!-- The pane's name, then the page or thing it shows ("Context / Loaded"), on one baseline. -->
-        <Crumbs>
+      <Bar inset="panel" ends over={panel.over} class="@container/head" data-measure="panel-header">
+        <!-- The pane's name, whole, then the page or thing it shows ("Context / Loaded"), on one
+             baseline; what stands at its end before its actions takes the rest from there. -->
+        <Crumbs class={End ? 'grow' : undefined}>
           <Tip text={panel.tip?.() ?? ''}>
             {#snippet children({ props })}
-              <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />
+              <CutText {...props} text={t(panel.label)} class="shrink-0 font-semibold" data-panel-title />
             {/snippet}
           </Tip>
           {#if Page}<Page {context} />{/if}
         </Crumbs>
+        {#if End}<End {context} />{/if}
         {#if Actions}
           <!-- At the head's end, a gap from what stands before it: the name gives way first. -->
           <span class="ml-auto flex shrink-0" data-panel-actions><Actions {context} /></span>

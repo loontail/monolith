@@ -1,0 +1,1210 @@
+/*
+ * The colours, sizes and depths of the app: Dusk (`data-theme='dark'`, the default) and Fog
+ * (`data-theme='light'`), both of warm stone (Песчаник): greys of hue about 70 and a chroma of
+ * 0.006 to 0.009, and an accent of ink (Чернила): the main action is ink on paper in Fog and paper
+ * on ink in Dusk, a link is the text underlined, the ring of the keys a grey. Colour is left to
+ * what it means: a state, a change, a line of the graph, an identity.
+ * `lib/theme.svelte.ts` sets the attribute on <html>; a subtree drawn in the other theme (a picture
+ * of it in Settings) carries its own.
+ * Every colour of the front end is here: only styles/theme.css turns these into utilities, and only
+ * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks the
+ * contrast of every pair that carries a meaning. eslint's `monolith/ui-tokens` refuses a colour
+ * written anywhere else.
+ *
+ * The window is a frame and a sheet. The frame (`--frame`: the title row and the side bar) is a quiet
+ * tone with no line anywhere; all work stands on one rounded sheet (`--ground`) set into it, parted
+ * from it by tone alone (1.23:1 in both themes), in Fog with a hairline ring and a soft shadow too.
+ * Dusk: the frame a step lighter than the sheet, the well (`--side`: the terminal, a viewer's side
+ * list, a command's output) a step under it, cards and controls over it. Fog: the frame a step
+ * darker than the paper of the sheet, cards white, the well and the controls under the paper.
+ *
+ * Glass (`data-glass` on the root, lib/glass.ts; the materials are theme.css's `glass-*`, `frost*`
+ * and `scrim-glass`): the frame is the app's own drawing over its tone (lib/frame.ts: a fine grain,
+ * the light of the project in view from the top left, a warm counter-light from the bottom right,
+ * `--frame-*`). Every glass edge is a 1 px ring inside the element's box, lit along its top
+ * (`--rim-light`, where `--lit-*` says): `--rim` for what stands (islands, plates, overlays), `--edge`
+ * for what takes input, `--line` for a card in an island. Every pane on the frame (the islands, the
+ * side bar) is matte frost the light glows through, drawn ahead (`--pane-*`: opaque to the engine),
+ * with a soft shadow on the frame (`--rim-drop`, `--drop-far`); what stands in a pane is a veil over
+ * it (`--card-veil`, `--detail-veil`). A control is a veil over whatever it stands on, so one recipe holds on the frame,
+ * an island and an overlay: a plate rises (`--plate`), a well sinks (`--well`, `--well-shade`), a
+ * fill of colour (the main action, a box that is on) is lit and glossed (`--ink-*`). What floats is
+ * frost: the card's tone not quite covering the page blurred under it, clamped so its words read
+ * over white and black alike (`--frost`, `--frost-filter`; over moving content `--frost-plate`);
+ * under every modal one scrim that dims and never blurs (`--scrim-glass`).
+ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  /* The window around the sheet: the title row, the side bar, Settings' list of pages. A step darker
+     and warmer than the glow it carries, so the light reads on it. */
+  --frame: #2c2a27;
+  /* The sheet all work stands on; under glass the veil of the frost of every pane, its chroma low so
+     the light's hue reads through it. */
+  --ground: #1b1917;
+  /* The well sunk into it: the terminal, a console, a viewer's side list. */
+  --side: #1a1815;
+  --card: #2b2825;
+  /* What a control stands on that is neither pressed nor chosen: the composer's plates, a quiet
+     button, the track of a segmented control. */
+  --control: #37342f;
+  --control-edge: transparent;
+  /* The unfolded part of a row. */
+  --detail: #262320;
+  --selected-ground: #3a3734;
+  --selected-side: #2b2825;
+  --hover: rgb(231 226 218 / 6%);
+  --pressed: rgb(231 226 218 / 10%);
+  /* Lines and dividers (about 1.3:1 to a card): a card is told by its own ground more than by its
+     line. The strong one edges what floats (a menu, a tip) and a quiet button. */
+  --line: #3d3a37;
+  --line-strong: #45423e;
+  /* The line of an edge on the frame that moves (between two islands), under the pointer or dragged:
+     clearly seen on the frame's drawing in Dusk (3:1 where its light falls), as quiet as the strong
+     line in Fog, where the frame is light and a grey line reads at once. */
+  --line-frame: #85807a;
+  /* The edge that makes a control: a field's border, a box, a ring, the track of a switch that is
+     off. About 2:1 on its ground: a field is seen by it, it does not outline the page. */
+  --edge: #56524e;
+  /* A focused field's border: a step brighter than at rest. */
+  --edge-focus: #6b6762;
+  /* The ring the keys show, and the border of a field they moved the focus to: a grey of the
+     stone, clearly seen on every ground and on the frame (over a field's edge by far), half the
+     text's contrast or less, so the ring is seen and the words are read. */
+  --focus: #a19c94;
+  /* Three tones of words, the same wherever they stand, a clear step apart: the text (names, what is
+     read), the secondary (what tells about it) and the faintest that read (4.5:1 on an island at rest
+     and under the pointer; where the frame's glow, a chosen plate or the frost over a page takes that
+     from it, what is said there is in the secondary). */
+  --fg: #e7e2da;
+  --fg-muted: #c6c1b9;
+  --fg-faint: #a9a59d;
+  /* What cannot be used now: its words and icons (about 2.5:1 on its fill, under any text that
+     reads), and the ground of a button that has one, a step off the card's, so the button is seen as
+     one and not taken for one that acts. */
+  --fg-disabled: #726e6a;
+  --fill-disabled: #34312e;
+  /* The accent, ink with no hue: the main action, a box or a switch that is on. In Dusk it is the
+     paper on the ink, the lightest fill of the window, its words the well's dark; lighter still
+     under the pointer. */
+  --primary: #dcd6cd;
+  --primary-hover: #ebe6de;
+  --on-primary: #1a1815;
+  /* The veil of a pressed main button, over its fill under the pointer: a step deeper, never back
+     past its fill at rest. Its words keep 11:1. */
+  --primary-pressed: rgb(26 24 21 / 5%);
+  /* The turning head of a spinner and of an avatar's ring of work: the accent as a line, seen on
+     every ground, control and the frame (3:1 and more). */
+  --spinner: #d2ccc3;
+  /* The accent as words: a link (`--link`), a name that opens something. The text's own colour: a
+     link is told by the line under it (the `link` utility), not by a hue. */
+  --accent-text: #e7e2da;
+
+  /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
+     under 3:1, and a soft ground that the text reads on. */
+  --attention-text: #ffca73;
+  --attention-fill: #d5981d;
+  --edge-attention: transparent;
+  --attention-soft: #352812;
+  --ok-text: #63c88b;
+  --ok-fill: #4bbe7c;
+  --edge-ok: transparent;
+  --ok-soft: #193021;
+  --error-text: #f08777;
+  --error-fill: #f67b69;
+  --error-soft: #3c221e;
+  /* What tells without asking: a help, a review that is under way, work that runs. The one blue. */
+  --info-text: #6ab8e2;
+  --info-fill: #3d9fd6;
+  --info-soft: #142d3b;
+
+  /* What changed in a file: the letters M and R (an olive ochre, apart from the amber that asks,
+     the letters' and the dots' alike), A, D and the counts of lines added and removed. */
+  --change-mod: #bdb35a;
+  --change-add: #62c78a;
+  --change-del: #f08777;
+  /* A diff's rows, and the words that changed in them (the text on those is --fg). */
+  --diff-add: #12301e;
+  --diff-del: #3e1f1a;
+  --diff-add-strong: #1c4b2e;
+  --diff-del-strong: #61302a;
+
+  --thumb: rgb(231 226 218 / 18%);
+  --thumb-hover: rgb(231 226 218 / 30%);
+  --terminal-selection: rgb(231 226 218 / 20%);
+  --terminal-selection-inactive: rgb(231 226 218 / 12%);
+
+  /* Code, by role (styles/prose.css `syn-*`): each reads on every surface, on a diff's rows and on
+     the editor's selection (4.5:1 and more). Control flow is bold, parameters and comments italic;
+     punctuation and comments are quieter than the text by their colour. */
+  --syn-keyword: #fe9a9a;
+  --syn-control: #ff9ec0;
+  --syn-string: #7cceb2;
+  --syn-number: #c9aaee;
+  --syn-constant: #e3a2d4;
+  --syn-function: #f0a972;
+  --syn-method: #e9b27c;
+  --syn-type: #d1ba64;
+  --syn-variable: #dcd7cf;
+  --syn-parameter: #f2bfa6;
+  --syn-property: #8fcfc4;
+  --syn-operator: #86c7cf;
+  --syn-punctuation: #bfbab2;
+  --syn-comment: #c1b9ae;
+  --syn-tag: #fe9b93;
+  --syn-attribute: #dbb46d;
+  --syn-regex: #9bd3a2;
+  --syn-escape: #e0a6e6;
+  --syn-heading: #f0a972;
+  --syn-link: #5dc2be;
+  /* The editor's selection: a share of the text's own tone, as the accent has no hue; every role of
+     code reads on it. */
+  --editor-selection: rgb(231 226 218 / 16%);
+
+  /* The lines of the commit graph: teal (HEAD's first line), ochre, blue, rose, sky, green, pink,
+     mint, violet and apricot. Neighbours stand apart by hue and, in turn, by lightness, so eyes that
+     confuse red and green still tell them (3:1 on every row of the sheet). Each has a soft ground of
+     its own (text reads on it) for what belongs to its line. */
+  --lane-0: #66d2ce;
+  --lane-1: #bda257;
+  --lane-2: #8ca2e4;
+  --lane-3: #ffb4b3;
+  --lane-4: #7ac8f5;
+  --lane-5: #96b874;
+  --lane-6: #dc98c5;
+  --lane-7: #8fdfb4;
+  --lane-8: #d9baff;
+  --lane-9: #f0ad7f;
+  --lane-0-soft: #2d3e3b;
+  --lane-1-soft: #3c3626;
+  --lane-2-soft: #33363f;
+  --lane-3-soft: #483936;
+  --lane-4-soft: #303d42;
+  --lane-5-soft: #353a2b;
+  --lane-6-soft: #42343a;
+  --lane-7-soft: #344137;
+  --lane-8-soft: #413a44;
+  --lane-9-soft: #45382d;
+  /* What the graph's rows Find does not keep draw of their lines and nodes: one calm grey, solid,
+     seen on the graph's ground (2:1 and more, on the chosen plate 1.7) and far under any line. */
+  --lane-off: #5c5a58;
+  /* Words on a line's own colour: the graph's pills of branches and tags. */
+  --on-lane: #1a1815;
+
+  /* The grounds of ref pills under --on-ref: HEAD's branch (the teal of its line, lane 0), a local
+     one, one of another worktree. */
+  --ref-head: #007471;
+  --ref-local: #57524d;
+  --ref-worktree: #1f6a49;
+
+  /* Blame's bar of a line changed within the hour; older changes fade into --line. */
+  --blame-heat: #66d2ce;
+
+  /* The marks of Git hosts in their own colours, tuned to the theme (3:1 and more on its grounds);
+     GitHub's is the text's. */
+  --host-gitlab: #fc6d26;
+
+  /* The terminal and the log viewer: black, red, green, yellow, blue, magenta, cyan, white. */
+  --ansi-0: #35322f;
+  --ansi-1: #ee8473;
+  --ansi-2: #63c88b;
+  --ansi-3: #e3b45c;
+  --ansi-4: #62b1dc;
+  --ansi-5: #c9aaee;
+  --ansi-6: #5dc2be;
+  --ansi-7: #cfcbc3;
+  --ansi-8: #a29d95;
+  --ansi-9: #f7a193;
+  --ansi-10: #8fdfb4;
+  --ansi-11: #ffca73;
+  --ansi-12: #8fc8ee;
+  --ansi-13: #d9baff;
+  --ansi-14: #8fe0dc;
+  --ansi-15: #f1ede6;
+
+  --checker-a: #1b1b1b;
+  --checker-b: #262626;
+
+  /* The sheet's edge on the frame: none in Dusk, where the tone parts them. */
+  --sheet-ring: transparent;
+  --depth-sheet: none;
+  /* Glass: an island's rim, a ring of the text's tone lit along its top by the same again, and its
+     shadow on the frame. */
+  --rim: rgb(231 226 218 / 12%);
+  --rim-light: rgb(231 226 218 / 12%);
+  /* Where the light of a ring falls: in Dusk on its own top row (and a well's lower lip on its
+     foot), over the ring, which it brightens; nothing under it. */
+  --lit-over: inset 0 1px 0 var(--rim-light);
+  --lit-under: 0 0 #0000;
+  /* The same places unlit, each inset where its lit one is (`--sunk-rim`). */
+  --lit-over-off: inset 0 0 #0000;
+  --lit-under-off: 0 0 #0000;
+  --lip-over: inset 0 -1px 0 var(--rim-light);
+  --lip-under: 0 0 #0000;
+  --rim-drop: rgb(0 0 0 / 28%);
+  /* The far, soft shadow of what stands or floats. */
+  --drop-far: rgb(0 0 0 / 55%);
+  /* The narrow window's floating panel on the chat to its left. */
+  --drop-panel: -12px 0 28px -16px var(--drop-far);
+  /* A control as a veil over whatever it stands on (the frame, an island, a card, frost): a well
+     sunk into it, the shade under a well's top edge, a plate raised out of it, the chosen segment's
+     plate on its well; a row lit on frost. */
+  --well: rgb(0 0 0 / 22%);
+  --well-shade: rgb(0 0 0 / 45%);
+  /* A press: what is pressed stands as under the pointer, a step deeper, never back past rest: the
+     shade a press lays over a row, a tab, a plate or a ghost under the pointer (`--press-veil`). A
+     ghost under the pointer lays nothing more on its plate (`--hover-shade`). */
+  --press-veil: rgb(0 0 0 / 5%);
+  --hover-shade: transparent;
+  /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
+     pointer: a step stronger than elsewhere. */
+  --edge-frost: var(--edge-focus);
+  --edge-frost-focus: var(--focus);
+  --plate: rgb(231 226 218 / 5%);
+  --plate-chosen: rgb(231 226 218 / 10%);
+  /* What answers the pointer, one step from rest wherever it stands (about 3.5 to 4 ΔE00): a row of
+     what floats under it (`--hover-glass`), a row of the frame and a tab (`--hover-frame-glass`), a
+     row of an island (`--hover-row`), each a veil of the light as strong as its ground asks for. */
+  --hover-glass: rgb(231 226 218 / 6.5%);
+  /* A row of what floats, pressed (a menu's, a pick list's): the press's shade over the light it is
+     lit by, as every row pressed takes. */
+  --pressed-glass: var(--press-veil);
+  /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
+     tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
+     on its well, a clear step over one under the pointer there, a veil of the same light. The frame's
+     glow lights that plate: what is said on it is said in the text's tone. */
+  --chosen-frame: rgb(231 226 218 / 14%);
+  --hover-frame-glass: rgb(231 226 218 / 6.25%);
+  /* What one is on, chosen in an island: a plate of the light over the frost of the pane, with the
+     plate's ring (`--chosen-ring`, the rim) and drop. The line along the top and foot of one that
+     runs from side to side (a band): the rim. A row of an island under the pointer: a veil of the
+     light, a clear step under the chosen plate, never a dimmer copy of it. */
+  --chosen-fill: rgb(231 226 218 / 12%);
+  --chosen-ring: var(--rim);
+  --band-rule: var(--rim);
+  --hover-row: rgb(231 226 218 / 6%);
+  /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
+     raised here. */
+  --plate-off: rgb(231 226 218 / 2.5%);
+  /* The sheen of a plate at rest, under the pointer and pressed (theme.css `glass-plate`): white over
+     its top half, fading out to its middle; gone while it is latched on or off. */
+  --plate-sheen: rgb(255 255 255 / 5%);
+  /* Frost (menus, popovers, tooltips, dialogs): the card at 70 %, a clear step denser than the frost
+     of the panes under it, the page under it blurred and clamped by contrast and brightness, so
+     bright content (paper, a picture) folds into a band its words read on (7:1 and 4.5:1 over
+     white); the light on its top, a sheen fading out a third of the way down. */
+  --frost-cover: 70%;
+  --frost-filter: blur(28px) saturate(1.7) contrast(0.75) brightness(0.56);
+  --frost-specular: rgb(255 255 255 / 6%);
+  /* A menu's and a popover's plate (theme.css `frost-pop`): frost one sees through. The card's tone
+     under the frame's grain and again over it (`--pop-cover`, `--pop-veil`) lets about half of what
+     is under it through, blurred so hard that only its colour and its light are left (the frame's
+     glow, a lane of the graph), folded to 80 % and no channel of it over 31 %: lit by 0.8 / 0.31
+     into the filter's clamp at 1, then brought down by 0.31. The frame's glow stands under that cap
+     and passes as it is; paper or a bright picture is held at it, so the words on the plate keep
+     7:1 and its quiet words 4.5:1 over anything, on its card too (palette.test.ts "under a popup").
+     Its rim a line of light inside, lit along its top, and a dark hair of shadow round it (a shadow
+     soft by a pixel, not a ring outside its box). Inside it, a plate of its own (a menu's card) a
+     veil of the light, a well (segments) and a meter's track veils of the sheet's tone. */
+  --pop-cover: 20%;
+  --pop-veil: 35%;
+  --pop-filter: blur(32px) saturate(1.8) brightness(2.581) brightness(0.31);
+  --pop-rim: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim), 0 0 1px 1px var(--rim-drop);
+  --pop-inner: rgb(255 255 255 / 6%);
+  --pop-well: color-mix(in srgb, var(--ground) 50%, transparent);
+  --pop-track: color-mix(in srgb, var(--ground) 60%, transparent);
+  /* A pane's head over what scrolled under it: less blurred than a floating plate, so what passes
+     under it shows, and folded a little darker, so its words keep 7:1 over a picture passing under. */
+  --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
+  /* Under a dialog and the Settings window; under the command bar, lighter. */
+  --scrim-glass: rgb(0 0 0 / 28%);
+  /* The frame's drawing (lib/frame.ts): a grain of fractal noise drawn under soft light; the light of
+     the project in view (its hue at one lightness, its chroma capped, so every project glows alike;
+     without a project the stone's own) from the top left, at its peak there and near two thirds of it
+     a third of the way out, and its wash from the top; a warm counter-light from the bottom right,
+     which keeps the frost of the panes alive where the project's light has faded. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .10'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-dark, var(--frame-glow-none));
+  --frame-glow-none: #625d58;
+  --frame-glow-peak: 44%;
+  --frame-glow-mid: 28%;
+  --frame-glow-wash: 8%;
+  --frame-counter: rgb(121 93 70 / 28%);
+  /* Every pane on the frame under glass (an island, the side bar) is matte frost the frame's light
+     glows through: the frame's drawing under a veil of the ground (`--pane-cover` of it), a sheen of
+     the light from the top over both. The side bar's pane is thinner, a veil of its own tone: it is
+     navigation. A well sunk into a pane (the terminal, a viewer's side list) is denser. */
+  --pane-cover: 68%;
+  --pane-sheen: rgb(255 255 255 / 4%);
+  --side-pane: rgb(32 30 27 / 62%);
+  --well-cover: 88%;
+  /* A well that moves with what scrolls (a command's output in the chat): a veil over the pane's
+     frost that makes the same tone as the well's own veil over the drawing (palette.test.ts), as
+     much of the drawing showing through: 1 - (100% - well-cover) / (100% - pane-cover) of it. */
+  --well-on-pane: rgb(26 24 20 / 62.5%);
+  /* What stands in a pane is a veil over its frost, not a tone of its own: a card (a tool's card in
+     the chat, a group of settings, a field that is a card), the unfolded part of a row, fainter, and
+     the user's message, a plate of the light. */
+  --card-veil: rgb(231 226 218 / 5%);
+  --detail-veil: rgb(231 226 218 / 3.5%);
+  --message-veil: rgb(231 226 218 / 11%);
+  /* A state's words on the frame under glass (`data-on-frame`) and on the plate of what one is on in
+     a pane, which the light under the frost lights: a step lighter, so they keep 4.5:1 where the
+     glow is brightest; attention's do already. */
+  --ok-text-frame: #68cd90;
+  --error-text-frame: #fea090;
+  --info-text-frame: #74c2ec;
+  --change-mod-frame: #c3b960;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --frame: #e3dfda;
+  /* Paper; cards on it are white. */
+  --ground: #fdfbf9;
+  --side: #f4efea;
+  --card: #ffffff;
+  --control: #e5e0db;
+  --control-edge: transparent;
+  --detail: #f6f1ec;
+  --selected-ground: #e3dfda;
+  --selected-side: #ddd8d3;
+  --hover: rgb(34 27 22 / 5%);
+  --pressed: rgb(34 27 22 / 9%);
+  --line: #d9d4cf;
+  --line-strong: #c9c4bf;
+  --line-frame: #c9c4bf;
+  --edge: #b2ada8;
+  --edge-focus: #99948f;
+  --focus: #5d5650;
+  --fg: #221b16;
+  --fg-muted: #4e4641;
+  --fg-faint: #635b55;
+  --fg-disabled: #95908c;
+  --fill-disabled: #e9e4df;
+  /* Ink on the paper: the darkest fill of the window, white words; a step lighter under the pointer,
+     pressed a step deeper, never back past its fill at rest (`--primary-pressed`, a veil over the
+     fill under the pointer). */
+  --primary: #2c2520;
+  --primary-hover: #3d3631;
+  --on-primary: #ffffff;
+  --primary-pressed: rgb(26 20 16 / 28%);
+  --spinner: #2c2520;
+  --accent-text: #221b16;
+
+  --attention-text: #7f4f00;
+  --attention-fill: #b97500;
+  --edge-attention: #94600a;
+  --attention-soft: #ffedd9;
+  --ok-text: #006a3b;
+  --ok-fill: #1b9b5c;
+  --edge-ok: #127245;
+  --ok-soft: #dff8e6;
+  --error-text: #8d0700;
+  --error-fill: #e04c3b;
+  --error-soft: #ffebe7;
+  --info-text: #00638c;
+  --info-fill: #0a7db5;
+  --info-soft: #e1f3ff;
+
+  /* An olive ochre: the amber of the attention words is a twin of the palette's ochre on paper. */
+  --change-mod: #605a04;
+  --change-add: #006a3b;
+  --change-del: #8d0700;
+  --diff-add: #cdf2d8;
+  --diff-del: #ffe9e5;
+  --diff-add-strong: #ade6bf;
+  --diff-del-strong: #ffc2b8;
+
+  --thumb: rgb(34 27 22 / 20%);
+  --thumb-hover: rgb(34 27 22 / 34%);
+  --terminal-selection: rgb(34 27 22 / 12%);
+  --terminal-selection-inactive: rgb(34 27 22 / 8%);
+
+  --syn-keyword: #a8363f;
+  --syn-control: #a1305f;
+  --syn-string: #006c54;
+  --syn-number: #764aa2;
+  --syn-constant: #924083;
+  --syn-function: #9a4703;
+  --syn-method: #8a4d10;
+  --syn-type: #755b00;
+  --syn-variable: #2c2520;
+  --syn-parameter: #8c4430;
+  --syn-property: #00656b;
+  --syn-operator: #155f75;
+  --syn-punctuation: #59544e;
+  --syn-comment: #665d53;
+  --syn-tag: #a93735;
+  --syn-attribute: #825600;
+  --syn-regex: #2f6b2a;
+  --syn-escape: #8a3c8f;
+  --syn-heading: #9a4703;
+  --syn-link: #005a5e;
+  --editor-selection: rgb(34 27 22 / 12%);
+
+  --lane-0: #006c6a;
+  --lane-1: #594500;
+  --lane-2: #2f4087;
+  --lane-3: #8f373b;
+  --lane-4: #00658e;
+  --lane-5: #345200;
+  --lane-6: #762e61;
+  --lane-7: #007048;
+  --lane-8: #6e4993;
+  --lane-9: #964d09;
+  --lane-0-soft: #dbe6e1;
+  --lane-1-soft: #e7e1d3;
+  --lane-2-soft: #e1e0e5;
+  --lane-3-soft: #eedfdb;
+  --lane-4-soft: #dbe5e6;
+  --lane-5-soft: #e2e2d3;
+  --lane-6-soft: #ebdee0;
+  --lane-7-soft: #dbe6dd;
+  --lane-8-soft: #eae1e7;
+  --lane-9-soft: #efe2d5;
+  --lane-off: #a2a09e;
+  --on-lane: #ffffff;
+
+  --ref-head: #007272;
+  --ref-local: #5a524c;
+  --ref-worktree: #1e6a47;
+
+  --blame-heat: #006c6a;
+
+  --host-gitlab: #e04127;
+
+  --ansi-0: #221b16;
+  --ansi-1: #a32a1c;
+  --ansi-2: #106b3d;
+  --ansi-3: #7a5000;
+  --ansi-4: #13608f;
+  --ansi-5: #6e4993;
+  --ansi-6: #006c6a;
+  --ansi-7: #554d48;
+  --ansi-8: #6b625c;
+  --ansi-9: #b3321f;
+  --ansi-10: #007843;
+  --ansi-11: #865400;
+  --ansi-12: #00638c;
+  --ansi-13: #7f4aa8;
+  --ansi-14: #00706e;
+  --ansi-15: #221b16;
+
+  --checker-a: #ffffff;
+  --checker-b: #e6e6e6;
+
+  /* On paper the sheet has a hairline ring and a soft warm shadow besides its tone: one closed
+     outline with the tab that grows out of it. */
+  --sheet-ring: rgb(41 32 21 / 8%);
+  --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
+  /* Glass: the paper's rim lit white along its top. */
+  --rim: rgb(34 27 22 / 9%);
+  --rim-light: rgb(255 255 255 / 95%);
+  /* In Fog a white light over the ring's top row would erase the edge of what stands on paper (a
+     button, a field, a menu over a page): the ring is drawn over it, the light on the row under it. An
+     island keeps it on its top row (`--rim-island`): it stands on the darker frame. */
+  --lit-over: 0 0 #0000;
+  --lit-under: inset 0 2px 0 var(--rim-light);
+  --lit-over-off: 0 0 #0000;
+  --lit-under-off: inset 0 0 #0000;
+  --lip-over: 0 0 #0000;
+  --lip-under: inset 0 -2px 0 var(--rim-light);
+  --rim-drop: rgb(34 27 22 / 9%);
+  --drop-far: rgb(60 40 20 / 16%);
+  /* On paper the panel's 9 % rim alone hardly parts it from the chat: a wider shade, and a near one
+     along its edge. */
+  --drop-panel: -12px 0 28px -14px var(--drop-far), -1px 0 2px var(--rim-drop);
+  /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
+  --well: rgb(34 27 22 / 5%);
+  --well-shade: rgb(60 40 20 / 12%);
+  /* The press's shade: the ink's, as the pointer's veil is. */
+  --press-veil: rgb(34 27 22 / 4.5%);
+  /* A ghost under the pointer, whose plate is as white as the paper: a faint shade of the ink on it. */
+  --hover-shade: rgb(34 27 22 / 4%);
+  --pressed-glass: var(--press-veil);
+  /* The frost's wells keep the common ring. */
+  --edge-frost: var(--edge);
+  --edge-frost-focus: var(--edge-focus);
+  --plate: rgb(255 255 255 / 72%);
+  --plate-chosen: #ffffff;
+  --hover-glass: rgb(34 27 22 / 8%);
+  /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
+     stands on (in an island nearly opaque over its frost); under the pointer a veil of the ink,
+     darker, away from it, as far from rest as in Dusk. White on paper, a plate in an island is ringed
+     and a band ruled by the strong line (`--chosen-ring`, `--band-rule`), as the rim would be lost
+     on it. */
+  --chosen-frame: #ffffff;
+  --hover-frame-glass: rgb(34 27 22 / 8.5%);
+  --chosen-fill: rgb(255 255 255 / 90%);
+  --chosen-ring: var(--line-strong);
+  --band-rule: var(--line-strong);
+  --hover-row: rgb(34 27 22 / 8.5%);
+  /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
+  --plate-off: var(--fill-disabled);
+  /* A white plate has no sheen to show. */
+  --plate-sheen: transparent;
+  /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
+  --frost-cover: 80%;
+  --frost-filter: blur(28px) saturate(1.6);
+  --frost-specular: rgb(255 255 255 / 50%);
+  /* A menu's plate: as much seen through as in Dusk, not folded (it would grey the light under it),
+     but no channel of what shows under 72 %: turned over, held under 28 % as Dusk's cap is, turned
+     back. The light content of Fog passes as it is; a lane or a dark picture is lifted to a pastel
+     of itself, so its words keep 7:1 and the quieter ones, the faintest too, 4.5:1 over anything,
+     the amber of what is reached among them. Its rim inside, lit along its top by white; its plate
+     inside white, its well and its track veils of the frame's tone. */
+  --pop-cover: 20%;
+  --pop-veil: 35%;
+  --pop-filter: blur(32px) saturate(1.8) invert(1) brightness(3.571) brightness(0.28) invert(1);
+  --pop-rim: inset 0 0 0 1px var(--rim), inset 0 2px 0 var(--rim-light);
+  --pop-inner: rgb(255 255 255 / 55%);
+  --pop-well: color-mix(in srgb, var(--frame) 50%, transparent);
+  --pop-track: color-mix(in srgb, var(--frame) 80%, transparent);
+  --frost-head-filter: blur(12px) saturate(1.4);
+  --scrim-glass: rgb(40 30 20 / 14%);
+  /* The frame's drawing: the light a pastel of the project's hue, without one the stone's. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .08'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-light, var(--frame-glow-none));
+  --frame-glow-none: #ebe7e2;
+  --frame-glow-peak: 75%;
+  --frame-glow-mid: 45%;
+  --frame-glow-wash: 25%;
+  --frame-counter: rgb(247 224 206 / 40%);
+  /* Panes: the paper's veil denser over the light, a sheen of white along their tops. */
+  --pane-cover: 80%;
+  --pane-sheen: rgb(255 255 255 / 45%);
+  --side-pane: rgb(249 246 242 / 62%);
+  --well-cover: 88%;
+  --well-on-pane: rgb(233 225 216 / 40%);
+  /* A card in a pane is a veil of white, the unfolded part of a row and the user's message veils of
+     the ink. */
+  --card-veil: rgb(255 255 255 / 72%);
+  --detail-veil: rgb(34 27 22 / 3%);
+  --message-veil: rgb(34 27 22 / 7%);
+  /* A state's words on the frame and on a chosen plate: its glow only lightens it, so they are the
+     same as anywhere. */
+  --ok-text-frame: #006a3b;
+  --error-text-frame: #8d0700;
+  --info-text-frame: #00638c;
+  --change-mod-frame: #605a04;
+}
+
+/* Derived values stand on every element that carries a theme, so a themed subtree is right. */
+:root,
+[data-theme] {
+  --selected: var(--selected-ground);
+  --surface: var(--ground);
+  /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
+  --selected-frame: var(--ground);
+  /* The frame as the app draws it (`surface-window`): the grain over the glow from the top left
+     over the counter-light from the bottom right over the wash from the top, all on the frame's
+     tone. Four layers: the grain's is drawn under soft light (`surface-window`). */
+  --frame-drawing:
+    var(--frame-grain),
+    radial-gradient(
+      95% 120% at 0% 0%,
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-peak), transparent),
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-mid), transparent) 35%,
+      transparent
+    ),
+    radial-gradient(70% 80% at 100% 100%, var(--frame-counter), transparent),
+    linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
+  /* A pane's frost, precomposited (theme.css, under glass): the sheen of the light from the top, the
+     veil of the ground, and the frame's drawing under it, on the frame's tone, every layer where the
+     window has it, so each part of a pane lines up with the rest of it and with the frame round it. A
+     blur of a smooth drawing is the drawing: no backdrop filter, and the pane stays opaque to the
+     engine. Only what stands still on the window paints it: what scrolls is clear over it. Six
+     layers, blended as `--pane-blend` says, as large and repeated as `--pane-size` and
+     `--pane-repeat` say. */
+  --pane-veil: color-mix(in srgb, var(--ground) var(--pane-cover), transparent);
+  --pane-paint:
+    linear-gradient(180deg, var(--pane-sheen), transparent 35%),
+    linear-gradient(var(--pane-veil), var(--pane-veil)), var(--frame-drawing);
+  --pane-blend: normal, normal, soft-light, normal, normal, normal;
+  /* The drawing's layers as the frame holds them: its grain tiled from the window's top left corner,
+     its light, counter-light and wash as large as the window from there. An element that paints them
+     stands them at its own place on the window (`--frost-x`, `--frost-y`: lib/frost.ts), not fixed
+     to the window: Chromium would take every scroll of the window for one the main thread repaints.
+     The sheen is as large as the window too, a veil as large as the element. */
+  --drawing-size: auto, 100vw 100vh, 100vw 100vh, 100vw 100vh;
+  --drawing-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  --pane-size: 100vw 100vh, auto, var(--drawing-size);
+  --pane-repeat: no-repeat, repeat, var(--drawing-repeat);
+  /* The same under a card's veil (what stays in place in a card in a pane while the rest scrolls
+     under it), and a well's: its own tone's denser veil over the drawing. */
+  --card-paint: linear-gradient(var(--card-veil), var(--card-veil)), var(--pane-paint);
+  --card-blend: normal, var(--pane-blend);
+  --card-size: auto, var(--pane-size);
+  --card-repeat: repeat, var(--pane-repeat);
+  --well-veil: color-mix(in srgb, var(--side) var(--well-cover), transparent);
+  --well-paint: linear-gradient(var(--well-veil), var(--well-veil)), var(--frame-drawing);
+  --well-blend: normal, soft-light, normal, normal, normal;
+  --well-size: auto, var(--drawing-size);
+  --well-repeat: repeat, var(--drawing-repeat);
+  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`). */
+  --selected-frame-glass: var(--chosen-frame);
+  /* Glass: the edge of what one is on, the chosen segment's: a ring (`--chosen-ring`) lit along its
+     top and a short shadow under it; of a row that runs from side to side of its list (a band), its
+     light and a line along its top and foot alone (`--band-rule`), no line down its sides. */
+  --chosen-edge:
+    var(--lit-over), inset 0 0 0 1px var(--chosen-ring), var(--lit-under), 0 1px 3px var(--rim-drop);
+  --band-edge:
+    var(--lit-over), inset 0 1px 0 var(--band-rule), var(--lit-under), inset 0 -1px 0 var(--band-rule);
+  /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */
+  --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
+  /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along
+     its top (over its top row in Dusk, on the row under it in Fog: `--lit-*`), thinning out along the
+     top corners: an island (the light on the top row in both themes), what stands or floats (a
+     plate, a menu, the tab on screen), what takes input, a card inside an island; a fill of colour
+     lit along its top and shaded along its foot. */
+  --rim-island: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim);
+  --rim-plate: var(--lit-over), inset 0 0 0 1px var(--rim), var(--lit-under);
+  --glass-edge: var(--lit-over), inset 0 0 0 1px var(--edge), var(--lit-under);
+  --glass-card: var(--lit-over), inset 0 0 0 1px var(--line), var(--lit-under);
+  --ink-light: rgb(255 255 255 / 26%);
+  --ink-light-hover: rgb(255 255 255 / 30%);
+  --ink-gloss: rgb(255 255 255 / 16%);
+  --ink-gloss-hover: rgb(255 255 255 / 20%);
+  --ink-shade: rgb(0 0 0 / 14%);
+  --ink-rim: inset 0 1px 0 var(--ink-light), inset 0 -1px 0 var(--ink-shade);
+  /* The rings of a field focused by the pointer and by the keys; of a well that takes input, its top
+     in shade and its lower lip lit; of what loses something and what was done; of a chip that is on,
+     and its tint. */
+  --edge-focus-ring: var(--lit-over), inset 0 0 0 1px var(--edge-focus), var(--lit-under);
+  --focus-ring: var(--lit-over), inset 0 0 0 1px var(--focus), var(--lit-under);
+  --well-edge: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge), var(--lip-under);
+  --well-edge-focus: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-focus), var(--lip-under);
+  --well-rim: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--rim), var(--lip-under);
+  --line-strong-rim: var(--lit-over), inset 0 0 0 1px var(--line-strong), var(--lit-under);
+  --danger-ring: color-mix(in srgb, var(--error-text) 30%, transparent);
+  --danger-rim: var(--lit-over), inset 0 0 0 1px var(--danger-ring), var(--lit-under);
+  --ok-rim:
+    var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--ok-text) 30%, transparent), var(--lit-under);
+  --chip-tint: color-mix(in srgb, var(--primary) 12%, transparent);
+  --chip-rim:
+    var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent), var(--lit-under);
+  /* The top line of a ref pill on a ground of its own. */
+  --pill-light: rgb(255 255 255 / 14%);
+  /* An island's shadow on the frame, longer below. */
+  --drop-island: 0 14px 24px -16px var(--rim-drop);
+  /* A plate at rest (a button, the chosen segment), the main action at rest, both under the pointer;
+     what lies on its surface (a field, a chip); what floats over moving content (the composer, a
+     floating bar, a toast, a tooltip); a menu or a popover; a window over the app. */
+  --glass-raise: 0 1px 2px var(--rim-drop), 0 3px 8px -4px var(--rim-drop);
+  --glass-raise-ink: 0 1px 2px var(--rim-drop), 0 4px 12px -5px var(--drop-far);
+  --glass-lift: 0 2px 4px var(--rim-drop), 0 6px 14px -6px var(--drop-far);
+  --glass-lift-ink: 0 2px 4px var(--rim-drop), 0 8px 18px -6px var(--drop-far);
+  --glass-seat: 0 1px 1px var(--rim-drop);
+  --glass-float: 0 2px 4px var(--rim-drop), 0 12px 30px -12px var(--drop-far);
+  /* A tooltip's: as small as it is, a near shade and a tight far one, so it parts from paper too. */
+  --glass-tip: 0 1px 3px var(--rim-drop), 0 6px 16px -6px var(--drop-far);
+  /* What floats over the frost of the panes casts a deeper, softer shadow than they do. */
+  --depth-pop: 0 16px 40px -12px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
+  --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
+  /* Sunk: a well; a switch's track that is on. */
+  --glass-sink: inset 0 1px 2px var(--well-shade);
+  /* What stands keeps one shape of shadows in every state, so that each fades into the next: a
+     shadow inset in one state where the next casts one would snap at once. First two sinks, then
+     its ring with the light along it (`--lit-*`), then its drops: no sink (`--sinks-off`); off, its
+     ring unlit (`--sunk-rim`) and no drop (`--drops-off`). */
+  --sink-off: inset 0 0 #0000;
+  --sinks-off: var(--sink-off), var(--sink-off);
+  --drops-off: 0 0 #0000, 0 0 #0000;
+  --sunk-rim: var(--lit-over-off), inset 0 0 0 1px var(--rim), var(--lit-under-off);
+  --ink-well: inset 0 1px 2px rgb(0 0 0 / 22%);
+  /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
+     (`--frost-plate`). */
+  --frost: color-mix(in srgb, var(--card) var(--frost-cover), transparent);
+  /* What a menu and a popover are drawn of (theme.css `frost-pop`; its shares, its filter and its
+     rim by theme): its plate, the frame's grain over it, a veil of the card over that; the shadow
+     of what floats. */
+  --pop: color-mix(in srgb, var(--card) var(--pop-cover), transparent);
+  --pop-paint:
+    linear-gradient(
+      color-mix(in srgb, var(--card) var(--pop-veil), transparent),
+      color-mix(in srgb, var(--card) var(--pop-veil), transparent)
+    ),
+    var(--frame-grain);
+  --pop-drop: var(--depth-pop);
+  /* A notice that stands on the sheet's tone: its frost of that tone. */
+  --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
+  --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
+  --frost-plate-filter: blur(24px) saturate(1.4);
+  /* How much of its pane's tone a head over scrolled content keeps (`--frost-head-filter`). */
+  --frost-head-cover: 78%;
+  /* The ground of a field: `card`, in a popover `ground`. */
+  --field: var(--card);
+  /* The words of a link (the `link` utility): the accent's, the text's own tone; a link is known as
+     one by the line under it, in the text of a dialog, a card or a chat alike; blue says info alone. */
+  --link: var(--accent-text);
+  --on-attention: #22190a;
+  --scrim: rgb(0 0 0 / 55%);
+  /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */
+  --scrim-picture: rgb(0 0 0 / 90%);
+  --paper: #ffffff;
+  --paper-ink: #14181c;
+  /* Text selected in the page. */
+  --selection: color-mix(in srgb, var(--fg) 22%, transparent);
+  --diff-hunk: var(--hover);
+  --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
+  --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
+  --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
+  /* The ring of a meter that is nearly full (`PieMeter`): amber, under its wedge. */
+  --attention-ring: color-mix(in srgb, var(--attention-fill) 60%, transparent);
+  /* The track a spinner's head (and an avatar's ring of work) turns on: the strong line; a ground
+     of its own sets its own (`--on-primary-track` on the primary button). */
+  --spinner-track: var(--line-strong);
+  /* A spinner's track over what runs where it was started (a Git pill, a graph's node): its own
+     colour, faint; whose colour is `color` there. */
+  --live-track: color-mix(in srgb, currentColor 26%, transparent);
+  /* A spinner's track on the primary button. */
+  --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
+  /* Blame's bars by age among a file's commits, from its newest change to its oldest
+     (lib/git/blame.ts `HEAT_STEPS`, `heatsOf`). */
+  --blame-heat-0: var(--blame-heat);
+  --blame-heat-1: color-mix(in srgb, var(--blame-heat) 72%, var(--line));
+  --blame-heat-2: color-mix(in srgb, var(--blame-heat) 50%, var(--line));
+  --blame-heat-3: color-mix(in srgb, var(--blame-heat) 32%, var(--line));
+  --blame-heat-4: color-mix(in srgb, var(--blame-heat) 16%, var(--line));
+  --on-ref: #ffffff;
+  /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
+  --ref-tail: rgb(0 0 0 / 24%);
+  /* Letters and signs on an identity's colour (lib/identity.ts: white reads on each). */
+  --on-identity: #ffffff;
+  /* The window's close button under the pointer, as Windows draws it, and pressed. */
+  --window-close: #c42b1c;
+  --on-window-close: #ffffff;
+  --window-close-pressed: color-mix(in srgb, var(--window-close) 90%, transparent);
+  --on-window-close-pressed: color-mix(in srgb, var(--on-window-close) 70%, transparent);
+  /* The 3D viewer (src-viewers/model/tones.ts): its ground, grid and lines are the surfaces' and
+     lines'; a mesh without colours of its own, its edges and points, the axes X, Y and Z, and the
+     light that falls on it. */
+  --mesh: #aeb4bd;
+  --mesh-line: #8fb4e8;
+  --axis-x: #ff4d4f;
+  --axis-y: #52c41a;
+  --axis-z: #4096ff;
+  --model-light: #ffffff;
+  /* A PDF page over the viewer's ground. */
+  --depth-page: 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+:root {
+  --code-font: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
+  /* Motion. What answers the pointer changes its colours, veils and shadows in `--motion-hover`;
+     pressed, its colours change at once (`--motion-press`) and go back in the hover's time, nothing
+     else of it changing; what the pointer or the keys choose is chosen at once; what slides in its
+     place (a switch's bead, a segment's plate, a chevron that turns) takes `--motion-move`. What
+     floats over the app (a menu, a popover, a tooltip, a toast) comes in `--motion-enter` from where
+     it hangs, a dialog and the command bar in `--motion-dialog`, most of the way there in the first
+     frames (`--ease-enter`); it goes in `--motion-exit`, fading from its first frame
+     (`--ease-exit`); the right column and the panel that floats come and go in `--motion-panel`.
+     What moves into its place decelerates (`--ease`). What went well where it ran (a Git pill, a
+     graph's node) spreads one ring that goes in `--motion-ring`; what it brought stays for
+     `--motion-told` (`LIVE_DONE_MS`). A wait's spinner fades in over `--motion-wait`, what it
+     stands in for seen under it meanwhile (`give-way`). Text in an island is never faded or moved at
+     rest: its colours change, the frost over it moves. theme.css applies these; lib/motion.ts repeats
+     the ones Svelte's transitions and the app's timers need, and less motion ends them all at once. */
+  --motion-hover: 100ms;
+  --motion-press: 0ms;
+  --motion-move: 180ms;
+  --motion-enter: 120ms;
+  --motion-dialog: 160ms;
+  --motion-exit: 90ms;
+  --motion-panel: 240ms;
+  --motion-ring: 900ms;
+  --motion-told: 2400ms;
+  --motion-wait: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-exit: cubic-bezier(0, 0, 0.2, 1);
+
+  --fs-caption: 12px;
+  --fs-label: 12.5px;
+  --fs-row: 13px;
+  --fs-base: 13.5px;
+  --fs-subject: 15px;
+  --fs-title: 17px;
+  --fs-dialog: 19px;
+  --fs-page: 21px;
+  --fs-hero: 29px;
+  --fs-display: calc(var(--fs-hero) * 40 / 29);
+  --fs-code: 12.5px;
+  --lh-code: 21px;
+  /* A dialog's title, and the title of one drawn as a band beside its sign. */
+  --fs-heading: calc(var(--fs-title) - 1px);
+  --fs-band: calc(var(--fs-base) + 1px);
+  /* A path, command or hash inside words (`mono`), and code inside words (Markdown's, `CodeText`):
+     a step under the words around them, never under 12 px. */
+  --fs-mono: max(12px, 0.92em);
+  --fs-code-span: max(12px, 0.9em);
+  /* A mark drawn by a character (the editor's ×): as large as an icon, not a text size. */
+  --mark-glyph: 16px;
+
+  /*
+   * Type: every size, family, weight, line height and tracking the app draws text with. Two
+   * families: the interface's (`--ui-font`, Geist, which ships with the app) and code's
+   * (`--code-font`, the one Settings, Appearance chose: lib/theme.svelte.ts sets it). Three weights.
+   * The sizes (`--fs-*`) follow Settings' text size (below); theme.css's `text-*` give each role its
+   * size, line height, weight and tracking at once, `leading-*` a line height of its own and
+   * `font-*` a weight or a family; lib/typography.ts gives a canvas the font of a role. A line height
+   * in px is a box that holds at every text size: a list's line (`--lh-line`) and the second line
+   * under it (`--lh-second`), a name over its detail (`--lh-name`), a tile's caption (`--lh-mark`).
+   */
+  --ui-font: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --lh-none: 1;
+  /* The font's own box: a single line of a control's words (a button, a tag, a pill, a mark's
+     letters). Centred in its control, the capitals stand as far from its top as the line from its
+     foot; a line height under the font's box (`--lh-none`) rounds its words a pixel high. */
+  --lh-font: normal;
+  --lh-display: 1.1;
+  --lh-heading: 1.2;
+  --lh-tight: 1.25;
+  --lh-title: 1.3;
+  --lh-row: 1.35;
+  /* A viewer page's own words (src-viewers: its notes, its pages' numbers). */
+  --lh-frame: 1.4;
+  --lh-snug: 1.375;
+  --lh-note: 1.45;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.625;
+  /* The terminal's rows, a share of its cell (xterm's `lineHeight`, lib/typography.ts). */
+  --lh-terminal: 1.2;
+  /* A count on a tool's corner. */
+  --lh-badge: 14px;
+  --lh-mark: 16px;
+  --lh-second: 17px;
+  --lh-line: 18px;
+  --lh-name: 20px;
+  /* The title of a page of Settings, and of the Settings window. */
+  --lh-head: 24px;
+  --lh-window: 26px;
+  /* Tracking: large words are drawn a little closer, the larger the closer. */
+  --ls-subject: -0.005em;
+  --ls-title: -0.01em;
+  --ls-page: -0.015em;
+  --ls-hero: -0.02em;
+  --ls-display: -0.032em;
+
+  /*
+   * Space and size, px. A list's row is 30 high (`--space-row`), two lines 48, its words 10 from its
+   * start and what ends it 8 from its end, 10 from its icon, 2 apart from the next row; a list stands
+   * 8 in from its container's edges (`--space-inset`), the side bar's and every menu's, popover's and
+   * pick list's alike; words in a box stand 14 from its sides (`--space-pop`, `--space-card`).
+   * theme.css makes utilities of them (`h-row`, `p-inset`, `gap-icon`, `w-pop-md`, ...);
+   * lib/sizes.ts repeats what JavaScript needs, and sizes.test.ts compares the two.
+   */
+  --space-row: 30px;
+  --space-row-tree: 28px;
+  --space-row-card: 36px;
+  --space-row-setting: 40px;
+  --space-row-2: 48px;
+  --space-row-label: 22px;
+  /* A card's row of two lines: a name of 20 over a second line of 18. */
+  --space-row-card-2: 56px;
+  --space-row-x: 10px;
+  --space-row-end: 8px;
+  /* Where a list's words and icons start, from its container's edge: the inset and a row's start. */
+  --space-glyph: calc(var(--space-inset) + var(--space-row-x));
+  --space-icon: 10px;
+  --space-trail: 8px;
+  --space-rows: 2px;
+  --space-groups: 12px;
+  --space-inset: 8px;
+  --space-pop: 14px;
+  --space-card: 14px;
+  /* Inside a card's 1 px border. */
+  --space-card-in: calc(var(--space-card) - 1px);
+  --space-panel: 16px;
+  --space-dialog: 20px;
+  /* Over a dialog's title: the capitals of its line (snug, 16 px) stand 20 from the top, as far as
+     its words from the side. */
+  --space-dialog-top: 16px;
+  --space-section: 18px;
+  --space-stack: 14px;
+  --space-page-x: 34px;
+  --space-page-y: 26px;
+  --space-page-gap: 22px;
+  --space-bar: 44px;
+  /* What parts the islands, and what keeps a menu off the window's edge. */
+  --space-frame-gap: 8px;
+  /* Room under a viewer's last line for its floating bar, and what lifts a state over its middle. */
+  --space-float-room: 72px;
+  --space-state-lift: 60px;
+  --space-control-xs: 20px;
+  --space-chip: 22px;
+  --space-control-sm: 26px;
+  --space-control: 30px;
+  --space-control-md: 32px;
+  --space-control-lg: 40px;
+  /* Glyphs: a check box's box (and the larger one's), a state's dot, a meter's bar. */
+  --space-check: 15px;
+  --space-check-md: 17px;
+  --space-dot: 7px;
+  --space-meter: 5px;
+  /* After a name on its line: where it comes from (its folder, its project, its remote). */
+  --space-source: 7px;
+  /* A card's row of words: over and under them (a line of 20 in a row of 36). */
+  --space-card-y: 8px;
+  /* A box of words (a notice, a toast, a status card, a note): over, under and after them; they
+     start at `--space-pop`. */
+  --space-box: 12px;
+  /* The title band's room before its first button and after its last: their icons on the side
+     bar's line of icons (a 16 px icon in a control of 30). */
+  --space-title-x: calc(var(--space-glyph) - (var(--space-control) - 16px) / 2);
+  /* The macOS window's own buttons, and a gap after them as wide as the one after the side bar's
+     toggle. */
+  --space-traffic-lights: 96px;
+  /* A chat's head over its transcript's column: from the column's end to the glyph of the ghost
+     button over it (7 px of its 30 past it). */
+  --space-bar-end: 17px;
+  /* A plate or a line that holds controls of 30, 2 px round them. */
+  --space-plate: calc(var(--space-control) + 4px);
+  /* How high a thing that scrolls grows before it does: a list in a dialog or a popover; a
+     terminal's sign-in or a command's output (and a sign-in's console, as high); details unfolded
+     under a failure, or shown over the code; a dialog's pane that changes with its tab, as high
+     whatever it shows, and the least a pane that can be resized keeps. */
+  --space-list: 280px;
+  --space-console: 420px;
+  --space-details: 240px;
+  --space-pane: 300px;
+  --space-pane-min: 128px;
+  /* The commit's message as it is typed; a picture of a choice in a tile; three queued messages and
+     half the next; a plan's excerpt in its card; a page's dialog's words in its strip; a local
+     image in Markdown; a card docked over the composer; the bar in the composer's place. */
+  --space-message: 92px;
+  --space-picture: 92px;
+  --space-queue: 147px;
+  --space-excerpt: 132px;
+  --space-ask: 120px;
+  --space-md-image: 360px;
+  --space-dock: min(60vh, 560px);
+  --space-composer-bar: 52px;
+  /* The composer's words from its top: their letters as far from it as from its side. */
+  --space-composer-top: 13px;
+  --space-composer-top-tall: 15px;
+  /* The command bar over the page: how far down it stands, and how high it grows. */
+  --space-search-top: 96px;
+  --space-search: min(560px, calc(100vh - 160px));
+  /* The Settings window, and a menu of a right click at its tallest (a long one's taller). */
+  --space-settings-height: min(720px, calc(100vh - 48px));
+  --space-menu-tall: max(60vh, 540px);
+  --space-menu-tallest: max(60vh, 640px);
+  /* The mark editor: its body, as high in every step and tab, and the tile of a sign. */
+  --space-editor-body: 468px;
+  --space-sign: 38px;
+  /* Pictures shown small: what a message carries, what the composer holds, the viewer's strip; a
+     file's mark where it cannot be shown. */
+  --space-thumb: 80px;
+  --space-thumb-sm: 64px;
+  --space-thumb-xs: 56px;
+  --space-big-mark: 72px;
+  /* A switch's track; the room a resize handle takes over its edge, and its width where a 1 px rule
+     runs through its middle; the room of a line between two lists, 6 over and under it. */
+  --space-switch: 34px;
+  --space-handle-out: 3px;
+  /* A card row's action in its corner: a 30 px button in a row of 36, as far from its end as from
+     its top and foot. */
+  --space-act-in: 3px;
+  --space-handle: 7px;
+  --space-line-room: 13px;
+  /* How far a pencil stands out of its mark's corner. */
+  --space-pen-out: 5px;
+  /* The line from a mark to its children: from the row's side to the line (the middle of a 16 px
+     mark less half the line), how far under the mark's middle it starts, a level's step. */
+  --space-kid-x: 7px;
+  --space-kid-drop: 9px;
+  --space-kid-step: 26px;
+
+  /* Widths, px: the side bar, Settings' list of pages, a menu's least, popovers (240, 300, 340), a
+     field of a form, a notice, the chat's column, dialogs by kind. */
+  --w-side: 256px;
+  --w-nav: 216px;
+  --w-menu: 200px;
+  --w-pop-sm: 240px;
+  --w-pop-md: 300px;
+  --w-pop-lg: 340px;
+  --w-field: 250px;
+  --w-notice: 320px;
+  --w-chat: 748px;
+  --w-dialog-sm: 420px;
+  --w-dialog-icon: 434px;
+  --w-dialog-md: 480px;
+  --w-dialog-lg: 560px;
+  --w-dialog-xl: 640px;
+  --w-dialog-wide: 720px;
+  --w-dialog-term: 820px;
+  /* A dialog drawn as one band: its sign, its words, its buttons. */
+  --w-dialog-band: 576px;
+  /* How far a name or a picker's words grow before they are cut: a name in a chip or a line of
+     facts; a picker's button (and one whose names run long); the least such a button keeps where
+     its row runs short; a short field (a name, a number to go to, what to find in a bar); a form's
+     label beside its field. */
+  --w-name: 160px;
+  --w-pick: 220px;
+  --w-pick-lg: 300px;
+  --w-stub: 64px;
+  --w-field-sm: 160px;
+  --w-form-label: 120px;
+  /* A label by the pointer: a tooltip, what is dragged. */
+  --w-tip: 320px;
+  /* A state's words and card, and its details; a document's column (a wide one: a font's samples,
+     a notebook's cells), an archive's overview. */
+  --w-state: 440px;
+  --w-state-details: 640px;
+  --w-doc: 820px;
+  --w-doc-wide: 920px;
+  --w-overview: 600px;
+  /* A right click's menu; a menu whose rows run long, at its widest. */
+  --w-context: 230px;
+  --w-menu-lg: 420px;
+  /* The composer: the chat's column less its 24 px sides. */
+  --w-composer: calc(var(--w-chat) - 48px);
+  /* Filters' rail of groups (its rows 148, 8 of air and the line after them); a month of the calendar, seven days; a file's find
+     bar; a hover card over the code; the mark editor; the Settings window; the room that always
+     drags the window. */
+  --w-rail: 157px;
+  --w-calendar: calc(7 * var(--space-control-md));
+  --w-find-bar: 360px;
+  --w-hover-card: 560px;
+  --w-icon-editor: 392px;
+  --w-settings: min(1040px, calc(100vw - 48px));
+  --w-drag: 56px;
+}
+
+/* Settings, Appearance, Size: only text changes, never under 12 px. */
+[data-text-size='small'] {
+  --fs-caption: 12px;
+  --fs-label: 12px;
+  --fs-row: 12.5px;
+  --fs-base: 13px;
+  --fs-subject: 14.5px;
+  --fs-title: 16px;
+  --fs-dialog: 18px;
+  --fs-page: 20px;
+  --fs-hero: 27px;
+  --fs-code: 12px;
+  --lh-code: 20px;
+}
+
+[data-text-size='large'] {
+  --fs-caption: 13px;
+  --fs-label: 13.5px;
+  --fs-row: 14px;
+  --fs-base: 14.5px;
+  --fs-subject: 16px;
+  --fs-title: 18px;
+  --fs-dialog: 20px;
+  --fs-page: 22px;
+  --fs-hero: 31px;
+  --fs-code: 13.5px;
+  --lh-code: 22px;
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme='dark'] {
+    --line: #67625d;
+    --line-strong: #a39e97;
+    --line-frame: #a39e97;
+    --edge: #a39e97;
+    --edge-focus: #d6d1ca;
+    --focus: #ddd8d0;
+    --fg-muted: #ddd8d0;
+    --fg-faint: #c7c2ba;
+    --syn-comment: #c7c2ba;
+    /* The sheets' edge rises with every other line: a closed outline of the line's tone round each
+       sheet and the tab on screen. */
+    --sheet-ring: var(--line);
+    --depth-sheet: 0 0 0 1px var(--sheet-ring);
+    /* A spinner's track (and an avatar's ring of work) on the line's tone, not the strong line's:
+       that one comes up close to the ink of the head, which has no hue to stand apart by. */
+    --spinner-track: var(--line);
+    /* Glass: every rim of the line's tone and unlit, a plate without its sheen, what floats opaque
+       on the card's tone, the scrim of a dialog the plain one. Plates and wells keep their veils;
+       edges are stronger. */
+    --rim: var(--line);
+    --rim-light: transparent;
+    --plate-sheen: transparent;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    /* The frost is the card here, and the edges are strong already. */
+    --edge-frost: var(--edge);
+    --edge-frost-focus: var(--edge-focus);
+    /* Every pane its ground, opaque, the side bar's too; a well and a card in one its own tone. */
+    --pane-cover: 100%;
+    --pane-sheen: transparent;
+    --side-pane: var(--ground);
+    --well-cover: 100%;
+    --well-on-pane: var(--side);
+    --card-veil: var(--card);
+  }
+
+  [data-theme='light'] {
+    --line: #958f8a;
+    --line-strong: #645d58;
+    --line-frame: #645d58;
+    --edge: #645d58;
+    --edge-focus: #433d38;
+    --focus: #3b342f;
+    --fg-muted: #3b342f;
+    --fg-faint: #463f3a;
+    --syn-comment: #463f3a;
+    --sheet-ring: var(--line);
+    --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
+    --spinner-track: var(--line);
+    --rim: var(--line);
+    --rim-light: transparent;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    --pane-cover: 100%;
+    --pane-sheen: transparent;
+    --side-pane: var(--ground);
+    --well-cover: 100%;
+    --well-on-pane: var(--side);
+    --card-veil: var(--card);
+  }
+}
+
+/* The system's reduced transparency (Windows: Transparency effects off; macOS's Reduce transparency
+   where the engine tells it, which WebKit does not yet): the glass stands opaque, as with more
+   contrast asked for. What floats is the card's tone and blurs nothing, a dialog's scrim is the plain
+   one, every pane is its own ground, a well and a card in one their own tones; the frame keeps its
+   drawing, and the rims, lines and words their strength. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme] {
+    --frost-cover: 100%;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    --edge-frost: var(--edge);
+    --edge-frost-focus: var(--edge-focus);
+    --pane-cover: 100%;
+    --pane-sheen: transparent;
+    --side-pane: var(--ground);
+    --well-cover: 100%;
+    --well-on-pane: var(--side);
+    --card-veil: var(--card);
+  }
+}

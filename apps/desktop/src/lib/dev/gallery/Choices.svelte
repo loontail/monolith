@@ -18,9 +18,9 @@
     Switch,
     Timeline,
     type Choice,
-  } from '$lib/components/ui';
-  import { Bot, Eye, Terminal } from '$lib/components/ui/icons';
-  import { MARK_GLYPHS } from '$lib/identity';
+  } from '@monolith/design-system';
+  import { Bot, Eye, Terminal } from '@monolith/design-system/icons';
+  import { MARK_GLYPHS } from '@monolith/design-system/identity';
   import { ACCOUNTS, RINGS } from './colors';
   import { LONG } from './long';
   import Row from './Row.svelte';

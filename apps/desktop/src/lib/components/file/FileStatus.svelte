@@ -6,13 +6,13 @@
   // encoding and the line breaks. What the choices set holds for this tab; the switches are the app's
   // settings Wrap lines and Show spaces (Settings, Editor): every open text follows them at once.
   import { tick } from 'svelte';
-  import { CutText, Menu, PickList, Popover, Pressable, StateMark, Tip } from '$lib/components/ui';
-  import { Check, Pilcrow, TextWrap } from '$lib/components/ui/icons';
+  import { CutText, Menu, PickList, Popover, Pressable, StateMark, Tip } from '@monolith/design-system';
+  import { Check, Pilcrow, TextWrap } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
   import { keymap, lsp, settings, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { languageNames, standInOf } from '$lib/workspace/editor/languages';
   import {
@@ -248,14 +248,14 @@
   data-file-status
 >
   {#if unsaved}
-    <CutText text={positionText(doc.cursor)} class="pr-1.5 pl-2.5" data-status="position" />
+    <CutText text={positionText(doc.cursor)} class="px-2.5" data-status="position" />
   {:else}
     <Tip text={t('file.status.goTo')} keys={keymap.caps('goToLine')} side="top">
       {#snippet children({ props })}
         <Pressable
           {...props}
           inset
-          class={item(false, 'min-w-0 shrink pl-2.5')}
+          class={item(false, 'min-w-0 shrink px-2.5')}
           aria-label={fact(t('file.status.position'), positionText(doc.cursor))}
           onclick={() => runAction('goToLine')}
           data-status="position"

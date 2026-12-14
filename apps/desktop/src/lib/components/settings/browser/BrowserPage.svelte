@@ -7,11 +7,12 @@
   import { errorKey } from '$lib/browser/model';
   import type { BrowserSettings } from '$lib/browser/port';
   import type { MicrosoftChoice, PageError } from '$lib/browser/store.svelte';
-  import { CardList, EmptyState, Select, Switch } from '$lib/components/ui';
+  import { CardList, EmptyState, Select, Switch } from '@monolith/design-system';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
+  import { ROW_STATE } from '../states';
   import SiteRules from './SiteRules.svelte';
 
   const t = i18n.t;
@@ -91,7 +92,7 @@
 <SettingsPage title={t('settings.nav.browser')}>
   {#if browser.status && !browser.available}
     <CardList density="settings" data-settings-group="browser">
-      <EmptyState scale="row" text={t('browser.error.unsupported')} />
+      <EmptyState scale="row" class={ROW_STATE} text={t('browser.error.unsupported')} />
     </CardList>
   {:else}
     <CardList label={t('browser.settings.search')} density="settings" data-settings-group="search">

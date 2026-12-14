@@ -7,7 +7,7 @@
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { agentsView } from '$lib/agents/model';
-  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { ErrorState, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app, sessions, ui } from '$lib/stores';

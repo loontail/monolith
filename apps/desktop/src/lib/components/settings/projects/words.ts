@@ -2,7 +2,7 @@
 // the words of its code where it has them, else the first line of its own message. One page
 // words one failure one way.
 
-import { visibleText } from '$lib/cards/visibleText';
+import { visibleText } from '@monolith/design-system/visibleText';
 import { refusalText } from '$lib/git-profiles/model';
 
 type Words = Parameters<typeof refusalText>[0];

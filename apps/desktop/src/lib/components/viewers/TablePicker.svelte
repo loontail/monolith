@@ -3,11 +3,11 @@
   // name (and what it is: a view, a hidden sheet, or its place among many), which opens the list of
   // them. The list is grouped (Sheets; Tables, then Views), says the rows a file counts without
   // reading them, and has a field that filters it where there are many.
-  import { Button, CutText, PickList, Popover } from '$lib/components/ui';
-  import { Check, Eye, EyeOff, Table } from '$lib/components/ui/icons';
+  import { Button, CutText, PickList, Popover } from '@monolith/design-system';
+  import { Check, Eye, EyeOff, Table } from '@monolith/design-system/icons';
   import type { DataTable } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { POP_WIDTH } from '$lib/sizes';
+  import { POP_WIDTH } from '@monolith/design-system/sizes';
 
   interface Props {
     tables: readonly DataTable[];
@@ -82,7 +82,7 @@
         data-data-table={current}
       >
         <CutText text={shown?.name ?? ''} tip />
-        {#if detail}<span class="shrink-0 text-faint">{detail}</span>{/if}
+        {#if detail}<span class="shrink-0 text-muted">{detail}</span>{/if}
       </Button>
     {/snippet}
   </Popover.Trigger>
@@ -114,7 +114,8 @@
                         {t('viewer.rows', { count: Number(table.rows).toLocaleString('en') })}
                       </span>
                     {/if}
-                    {#if index === current}<Check size={16} class="text-fg" />{/if}
+                    <!-- Every row keeps the check's room, so the counts end in one column. -->
+                    <Check size={16} class={index === current ? 'shrink-0 text-fg' : 'invisible shrink-0'} />
                   {/snippet}
                 </PickList.Item>
               {/each}

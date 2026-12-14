@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { notices } from '$lib/stores';
-import { cleanup, settle, show } from '../ui/dom';
+import { cleanup, settle, show } from '@monolith/design-system/dom';
 import PromptBox from './PromptBox.svelte';
 
 const props = {

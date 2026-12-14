@@ -1,7 +1,7 @@
 // A settings file in words: which one, and why it cannot
 // be read or written.
 
-import { visibleLine } from '$lib/cards/visibleText';
+import { visibleLine } from '@monolith/design-system/visibleText';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { CommandError, FileProblem, RuleRow } from '$lib/runtime/types';
 

@@ -6,9 +6,9 @@
   // gives; Cancel or Escape writes nothing. Names show as the rows show them: hidden characters as
   // tokens.
   import type { Snippet } from 'svelte';
-  import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CutText, Dialog } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
+  import { Button, CutText, Dialog } from '@monolith/design-system';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {

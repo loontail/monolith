@@ -5,7 +5,7 @@
   // hidden characters or one the CLI suggests denying opens on Deny, and no key approves it. Every
   // answer is the click's or the key's of the user, after the gate; nothing here answers on its own.
   import { untrack } from 'svelte';
-  import { Button, CodeBlock, DecisionBox, DecisionFrame, MonoText } from '$lib/components/ui';
+  import { Button, CodeBlock, DecisionBox, DecisionFrame, MonoText } from '@monolith/design-system';
   import { workflowPlan } from '$lib/activity/workflow';
   import { editDiffs } from '$lib/cards/diff';
   import {
@@ -26,7 +26,7 @@
     prettyJson,
     type OptionView,
   } from '$lib/cards/model';
-  import { visibleRuns, visibleText } from '$lib/cards/visibleText';
+  import { visibleRuns, visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Value } from '$lib/ipc/client';
   import { app, keymap, policy, sessions } from '$lib/stores';
@@ -231,7 +231,7 @@
         label={t('card.button.allow')}
         variant={guard.denyFirst ? 'quiet' : 'primary'}
         keys={guard.denyFirst || objecting ? undefined : caps}
-        disabled={!gate.armed || (sending && pressed !== 'allow')}
+        disabled={gate.shut || (sending && pressed !== 'allow')}
         busy={pressed === 'allow'}
         onclick={(e: MouseEvent) => {
           if (gate.takes(e) && once && !sending) void answer(once, 'allow');
@@ -242,7 +242,7 @@
     {#if groups.length > 0}
       <AlwaysMenu
         {groups}
-        disabled={!gate.armed || (sending && pressed !== 'always')}
+        disabled={gate.shut || (sending && pressed !== 'always')}
         busy={pressed === 'always'}
         onpick={always}
       />
@@ -255,21 +255,21 @@
         onenter={() => {
           if (gate.armed) refuse();
         }}
-      />
-      <!-- At the right, also where it wraps to a row of its own. -->
-      <Button
-        variant="danger"
-        class="ml-auto"
-        disabled={!gate.armed || (sending && pressed !== 'deny')}
-        busy={pressed === 'deny'}
-        onclick={(e: MouseEvent) => {
-          if (gate.takes(e)) refuse();
-        }}
-        data-card-deny
-        data-card-focus={guard.denyFirst ? '' : undefined}
       >
-        {t('card.button.deny')}
-      </Button>
+        <Button
+          variant="danger"
+          class="ml-auto"
+          disabled={gate.shut || (sending && pressed !== 'deny')}
+          busy={pressed === 'deny'}
+          onclick={(e: MouseEvent) => {
+            if (gate.takes(e)) refuse();
+          }}
+          data-card-deny
+          data-card-focus={guard.denyFirst ? '' : undefined}
+        >
+          {t('card.button.deny')}
+        </Button>
+      </ReasonInput>
     {/if}
     {#if entry.error}
       <p class="basis-full text-label text-error select-text" role="alert" data-card-error>

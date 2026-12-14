@@ -2,7 +2,7 @@
   // Exactly what adding a server runs: the commands, what Claude Code reads
   // on its standard input (secrets masked), what it then starts or connects to, the values' names and
   // its warnings. The core built all of it; no value it was given leaves it unmasked.
-  import { CodeBlock } from '$lib/components/ui';
+  import { CodeBlock } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import type { McpPlan } from '$lib/tools/port';

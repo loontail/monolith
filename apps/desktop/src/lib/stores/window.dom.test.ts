@@ -5,7 +5,7 @@ import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import TitleBar from '$lib/components/shell/TitleBar.svelte';
 import Controls from '$lib/components/shell/WindowControls.svelte';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, settle, show } from '@monolith/design-system/dom';
 import { useOs } from '$lib/platform';
 import { browser, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';

@@ -7,7 +7,7 @@
   // unseen behind the one on screen, or in one that gave way to a wait, the frame is veiled: in its
   // place, drawing, out of sight until the view shows.
   import { onMount, untrack } from 'svelte';
-  import { handoverPlace, unseen } from '$lib/components/ui';
+  import { handoverPlace, unseen } from '@monolith/design-system';
   import { frames, type FrameHandler, type Lease } from '$lib/viewers/frames.svelte';
   import type { ViewerPage } from '$lib/viewers/protocol';
 

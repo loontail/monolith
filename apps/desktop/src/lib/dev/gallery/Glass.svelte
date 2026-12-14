@@ -11,7 +11,7 @@
   // `data-force` puts a control into the state of the pointer or the keys (scripts/ui/design.mjs);
   // the gallery's focus is always the keys', so a field focused here shows the keys' ring.
   import { frameGlow } from '$lib/frame';
-  import { identityTone } from '$lib/identity';
+  import { identityTone } from '@monolith/design-system/identity';
   import {
     Button,
     CardList,
@@ -35,13 +35,13 @@
     Switch,
     Tag,
     Textarea,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import type { DraftAttachment } from '$lib/chat/composer';
   import PromptBox from '$lib/components/composer/PromptBox.svelte';
-  import DialogFoot from '$lib/components/ui/DialogFoot.svelte';
-  import SwitchMark from '$lib/components/ui/SwitchMark.svelte';
-  import { menuLabel, menuLine, menuPanel, menuRow } from '$lib/components/ui/menu/look';
-  import { cn } from '$lib/utils';
+  import DialogFoot from '@monolith/design-system/DialogFoot.svelte';
+  import SwitchMark from '@monolith/design-system/SwitchMark.svelte';
+  import { menuLabel, menuLine, menuPanel, menuRow } from '@monolith/design-system/menu/look';
+  import { cn } from '@monolith/design-system/utils';
   import {
     ArrowUp,
     Branch,
@@ -62,7 +62,7 @@
     Target,
     Trash2,
     X,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import Row from './Row.svelte';
 
   const PRESSED = 'hover active';
@@ -558,7 +558,7 @@
        the answer that loses something. -->
   <div class="relative isolate grid bg-scrim p-5 scrim-glass" data-glass-part="scrim">
     <div
-      class="relative flex w-[380px] flex-col gap-[18px] rounded-lg border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
+      class="relative flex w-[380px] flex-col gap-section rounded-lg border border-line surface-card px-dialog pt-dialog-top pb-dialog text-fg shadow-window frost"
       data-glass-part="dialog"
     >
       <div class="grid gap-[3px] pr-6">

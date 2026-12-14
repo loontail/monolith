@@ -1113,7 +1113,7 @@ export const scenes = {
     const tab = await gitTabOfOne(page);
     const before = listed();
     await tab.locator('[data-ref-row="local k/binary"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'New worktree', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New worktree from k/binary', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'New worktree' });
     const review = dialog.getByRole('button', { name: 'Review folder…', exact: true });
     const create = dialog.getByRole('button', { name: 'Create', exact: true });
@@ -1138,7 +1138,7 @@ export const scenes = {
     await picture('live-git-worktrees-2-made');
     // Back in the project's checkout, its Worktrees open it again.
     await tab.locator('[data-git-repository]').click();
-    await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
+    await page.getByRole('menuitemradio', { name: /^conflicts$/u }).click();
     await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     const name = branch.split('/').at(-1);
     const row = tab.locator('[data-ref-group="worktrees"] [data-ref-row]').filter({ hasText: name }).first();
@@ -1147,7 +1147,7 @@ export const scenes = {
     await tab.locator('[data-ref-current]', { hasText: branch }).waitFor({ timeout: 20_000 });
     await picture('live-git-worktrees-3-open');
     await tab.locator('[data-git-repository]').click();
-    await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
+    await page.getByRole('menuitemradio', { name: /^conflicts$/u }).click();
     await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     // A change nobody committed refuses the removal, with the file.
     appendFileSync(join(made, 'README.md'), 'work in the worktree\n');

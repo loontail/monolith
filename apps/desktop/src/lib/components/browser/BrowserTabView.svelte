@@ -7,7 +7,7 @@
   import { tick, untrack } from 'svelte';
   import { appMenuShown, escInView, overPage, paneHasKeys, paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
-  import { overlays } from '$lib/overlays.svelte';
+  import { overlays } from '@monolith/design-system/overlays';
   import { browser, browserPane, layout, ui } from '$lib/stores';
   import type { TabViewProps } from '../shell/registry';
   import AskStrip from './AskStrip.svelte';

@@ -35,10 +35,10 @@
   // In the composer's place when a chat takes no message: archived, its worktree removed, its folder
   // missing, its conversation lost. One button, on its click: 32 in a plate of 52, 10 from its end
   // as from its top and foot (under glass the padding takes the border's pixel).
-  import { Button, CutText } from '$lib/components/ui';
-  import { Archive, Branch, CircleAlert, Folder } from '$lib/components/ui/icons';
+  import { Button, CutText } from '@monolith/design-system';
+  import { Archive, Branch, CircleAlert, Folder } from '@monolith/design-system/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { IconComponent } from '$lib/components/ui';
+  import type { IconComponent } from '@monolith/design-system';
 
   let {
     kind,

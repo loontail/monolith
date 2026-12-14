@@ -3,8 +3,8 @@
   // (hard constraint 10). The dialog shows exactly what would run and where; its
   // Start, a single click of the user's once it was on screen for 700 ms, records the confirmation
   // for exactly that command line and folder and starts it. Cancel starts nothing.
-  import { Button, Dialog } from '$lib/components/ui';
-  import { READ_MS } from '$lib/gate.svelte';
+  import { Button, Dialog } from '@monolith/design-system';
+  import { READ_MS } from '@monolith/design-system/gate';
   import { i18n } from '$lib/i18n/index.svelte';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
 

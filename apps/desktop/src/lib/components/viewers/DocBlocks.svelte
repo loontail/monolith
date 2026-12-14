@@ -2,8 +2,8 @@
   // A document's blocks as elements and text only: no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
-  import { CutText, Pressable, scrollStop } from '$lib/components/ui';
-  import { ImageOff } from '$lib/components/ui/icons';
+  import { CutText, Pressable, scrollStop } from '@monolith/design-system';
+  import { ImageOff } from '@monolith/design-system/icons';
   import type { DocBlock, DocRun, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';

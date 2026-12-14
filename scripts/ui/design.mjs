@@ -140,7 +140,7 @@ const edgeProblems = (page) =>
   });
 
 /**
- * The glass as the gallery draws it (styles/theme.css): no glass element has a border or an outer
+ * The glass as the gallery draws it (the design system's theme.css): no glass element has a border or an outer
  * ring (a spread shadow outside its box), so its one ring is inside it; what stands inset in a
  * rounded box takes its radius less the inset (a menu's row, a segment, the command bar's row); a
  * switch that is off shows its knob, 3:1 on its well. Before any state is forced.
@@ -256,7 +256,7 @@ async function fadeProblems(page) {
     page.evaluate((selector) => {
       const name = (el) =>
         `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.className.match(/\bglass-[a-z-]+/)?.[0]}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
-      /** The kinds of a list's items, `linear-gradient` or `url`: split at the commas outside brackets. */
+      /** A list's items, `linear-gradient(C, C 60%)`, split at the commas outside brackets. */
       const kinds = (value) => {
         const items = [];
         let depth = 0;
@@ -270,13 +270,14 @@ async function fadeProblems(page) {
           }
         }
         items.push(value.slice(start));
-        return items.map((item) => item.trim().match(/^[a-z-]+/)?.[0] ?? item.trim());
+        // A layer's kind and its stops, its colours aside: a gloss that loses its stop snaps too.
+        return items.map((item) => item.trim().replace(/(?:rgba?|oklch|color-mix)\([^()]*(?:\([^()]*\)[^()]*)*\)/g, 'C'));
       };
       return [...document.querySelectorAll(selector)].map((el) => {
         const style = getComputedStyle(el);
         const value = style.boxShadow;
         const insets = value === 'none' ? [] : value.split(/,(?![^(]*\))/).map((s) => /\binset\b/.test(s));
-        return { name: name(el), shown: el.getClientRects().length > 0, insets, layers: kinds(style.backgroundImage).join(' ') };
+        return { name: name(el), shown: el.getClientRects().length > 0, insets, layers: kinds(style.backgroundImage).join(', ') };
       });
     }, selector);
   const force = async (forcedPseudoClasses) => {
@@ -433,16 +434,10 @@ const forcedProblems = (page) =>
           apart('hover', 'pressed');
           apart('chosen', 'pressed');
           if (seen(row('chosen')) !== seen(row('chosen-hover'))) found.push(`${at}: ${kind} chosen changes under the pointer`);
-          // The tab on screen keeps its plate pressed, as pressing it changes nothing: only the press's
-          // shade comes over it.
-          const plate = (el) => {
-            const [own, before] = [getComputedStyle(el), getComputedStyle(el, '::before')];
-            return `${own.backgroundColor} ${own.boxShadow} ${before.backgroundColor} ${before.boxShadow}`;
-          };
-          if (kind === 'tab' && row('chosen') && row('chosen-pressed')) {
-            if (plate(row('chosen')) !== plate(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
-            if (seen(row('chosen')) === seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen pressed has no shade`);
-          }
+          // The tab on screen keeps its plate pressed, as pressing it changes nothing: no shade comes
+          // over the chosen plate.
+          if (kind === 'tab' && row('chosen') && row('chosen-pressed') && seen(row('chosen')) !== seen(row('chosen-pressed')))
+            found.push(`${at}: the tab on screen changes pressed`);
           if (row('chosen-off')) differ(`${at}: ${kind} chosen, on and off`, row('chosen'), row('chosen-off'), true);
           const keys = row('chosen-keys');
           const offset = keys && getComputedStyle(keys).outlineOffset;
@@ -459,6 +454,38 @@ const forcedProblems = (page) =>
     return found;
   });
 
+/**
+ * The rows of a card stand on one line: each of its rows (a row of the card itself, not what is
+ * attached under one or a list of its children) starts and ends where the first does, and in a pane
+ * where cards have no box (a panel, Git's column, a section) no line parts them.
+ */
+const rowLineProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const card of document.querySelectorAll('[data-gallery] [data-card]')) {
+      const rows = [...card.children].filter(
+        (el) => el.matches('button, a, [role="row"], [role="option"], [role="treeitem"]') && el.getClientRects().length > 0,
+      );
+      if (rows.length < 2) continue;
+      const first = rows[0].getBoundingClientRect();
+      // Under glass every card's edge is a ring inside it, not a border: whether it has a box is
+      // where it stands (theme.css: a panel, Git's column, a section of rows).
+      const boxless =
+        card.closest('[data-panel], [data-git-column], [data-group-section]') !== null &&
+        card.querySelector('textarea[data-bare]') === null;
+      const at = `${card.closest('[data-gallery] > [data-theme]')?.dataset.theme}, ${card.closest('section[aria-label]')?.getAttribute('aria-label') ?? '?'}`;
+      for (const row of rows.slice(1)) {
+        const box = row.getBoundingClientRect();
+        const name = row.textContent.trim().slice(0, 30);
+        if (Math.abs(box.left - first.left) > 0.5 || Math.abs(box.right - first.right) > 0.5)
+          found.push(`${at}: "${name}" stands ${(box.left - first.left).toFixed(1)} px off its card's first row`);
+        if (boxless && getComputedStyle(row).borderTopWidth !== '0px')
+          found.push(`${at}: "${name}" has a line over it in a card with no box`);
+      }
+    }
+    return found;
+  });
+
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
@@ -468,6 +495,7 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await glassProblems(page)),
     ...(await frostProblems(page)),
     ...(await fadeProblems(page)),
+    ...(await rowLineProblems(page)),
   ]);
   await forceStates(page);
   fail(`the gallery's states${flags ? `, ${flags}` : ''}`, await forcedProblems(page));
@@ -1124,6 +1152,48 @@ async function cuts(page, tools) {
   fail('the cut texts', problems);
 }
 
+/**
+ * A plate with two details in a narrowing rail: its details give way before its name, each cut with
+ * its ellipsis while a letter of it shows; one that does not fit goes with its dot, the later first.
+ * Never a dot without its detail, nor a detail cut without its ellipsis.
+ */
+async function narrowPlate(page, tools) {
+  await openGallery(page, tools);
+  const plate = page.locator('[data-gallery] > [data-theme="dark"] [data-measure="drawn-model-ultracode"]');
+  const seen = [];
+  const problems = [];
+  for (const width of [225, 180, 160, 140, 120, 100, 80]) {
+    await plate.evaluate((el, w) => el.style.setProperty('max-width', `${w}px`), width);
+    await pause(page, 500);
+    const shows = await plate.evaluate((el) => {
+      const box = el.querySelector('[data-plate-details]').getBoundingClientRect();
+      return [...el.querySelectorAll('[data-plate-detail]')].map((detail) => {
+        if (detail.getBoundingClientRect().top >= box.bottom - 0.5) return '';
+        const text = detail.querySelector('[data-cut-text]');
+        const mark = text.querySelector('.mark');
+        const words = [...text.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)?.textContent ?? '';
+        return mark ? `${words}…` : words;
+      });
+    });
+    seen.push(`${width}: ${shows.map((s) => s || '-').join(' · ')}`);
+    shows.forEach((shown, i) => {
+      if (shown === '…' || (shown !== '' && shown.length < 2)) problems.push(`${width}: detail ${i + 1} shows "${shown}"`);
+      if (shown === '' && shows.slice(i + 1).some(Boolean)) problems.push(`${width}: detail ${i + 1} went before a later one`);
+    });
+    const name = await plate.evaluate((el) => {
+      const own = el.querySelector(':scope > span');
+      return own.scrollWidth > own.clientWidth;
+    });
+    if (name && shows.some(Boolean)) problems.push(`${width}: the name is cut while a detail shows`);
+  }
+  await plate.evaluate((el) => el.style.removeProperty('max-width'));
+  // Capture the rail in its section, without taking a screenshot of the entire gallery.
+  await tools.resize(WIDTH, 900);
+  await plate.scrollIntoViewIfNeeded();
+  console.log(`ui-snapshot: design:plate-narrow: ${seen.join('; ')}`);
+  fail('the details of a narrow plate', problems);
+}
+
 const SCENES = {
   'design:gallery': gallery('', true),
   // The same halves, with what opens over the page in Fog.
@@ -1138,6 +1208,7 @@ const SCENES = {
   'design:gallery-forced-light': forcedColours('light'),
   'design:gallery-contrast': moreContrast,
   'design:cut': cuts,
+  'design:plate-narrow': narrowPlate,
   'design:select': openSelect('dark'),
   'design:select-light': openSelect('light'),
   'design:select-long': longSelects,

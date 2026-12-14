@@ -4,7 +4,7 @@
   // runs is the core's notion (a turn, a card, a background task, a watcher, a schedule), read when
   // the dialog opens and again when a removal is refused for it.
   import { chatMark } from '$lib/attention/marks';
-  import { Button, Dialog } from '$lib/components/ui';
+  import { Button, Dialog } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import { app, projects, sessions } from '$lib/stores';

@@ -7,7 +7,7 @@ const SOUGHT_MS = 1200;
 const WAIT_MS = 3000;
 
 /** On the row a link or Search opened Settings at, while it is marked (SettingsWindow paints it).
- * Its own name: a control under the pointer carries lib/pressLight.ts's `data-lit`. */
+ * Its own name, marked by nothing else. */
 export const SOUGHT_ATTRIBUTE = 'data-sought';
 
 /** What in a row of a page takes the focus. */

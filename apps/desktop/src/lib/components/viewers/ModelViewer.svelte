@@ -13,8 +13,8 @@
   // switches of wireframe, grid and axes, the background and the units. The size, triangles, points
   // and units go to the file popover too. A new version on disk is drawn again.
   import { onDestroy } from 'svelte';
-  import { Button, IconButton, LoadingState, Menu } from '$lib/components/ui';
-  import { Axis3d, Box, Grid3x3 } from '$lib/components/ui/icons';
+  import { Button, IconButton, LoadingState, Menu } from '@monolith/design-system';
+  import { Axis3d, Box, Grid3x3 } from '@monolith/design-system/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';

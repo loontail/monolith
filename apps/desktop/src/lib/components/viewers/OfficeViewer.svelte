@@ -2,7 +2,7 @@
   // Old office formats (DOC, PPT, RTF): not parsed here. The user's LibreOffice shows their pages on
   // the click of Show pages; without it, or where it could not, Show in Explorer.
   import { onDestroy } from 'svelte';
-  import { EmptyState } from '$lib/components/ui';
+  import { EmptyState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
   import CannotShow from './CannotShow.svelte';

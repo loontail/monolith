@@ -7,7 +7,7 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '@monolith/design-system/dom';
 import {
   elicitationCard,
   elicitationUrlCard,
@@ -129,13 +129,15 @@ describe('the keys of a card', { timeout: 20_000 }, () => {
     expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
   });
 
-  it('settle again when the window comes to the front, and take nothing while it is hidden', async () => {
+  it('settle again when the window comes to the front, without looking off, and take nothing while it is hidden', async () => {
     open(permissionCard('s1', NOW));
     show(Dock, { id: 's1' });
     await settled();
-    // The click that brings the window focuses it before it lands.
+    // The click that brings the window focuses it before it lands. The buttons look as they did
+    // (no fading out and in again), and take nothing yet.
     window.dispatchEvent(new Event('focus'));
     await settle();
+    expect(($('[data-card-allow]') as HTMLButtonElement).disabled).toBe(false);
     await trusted('[data-card-allow]');
     await ctrl('Enter');
     expect(answer).not.toHaveBeenCalled();

@@ -4,9 +4,9 @@
   // checkout the tab says why, as the window does. In every place More actions (⋯): the menu of the
   // uncommitted changes, there and off while there are none, so ↗ never moves. ↗ stands before ⋯,
   // both of the commit pane's size, so ⋯ stands where the commit pane's ⋯ does, plate and all.
-  import { IconButton, Menu } from '$lib/components/ui';
-  import { Ellipsis, SquareArrowOutUpRight } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { IconButton, Menu } from '@monolith/design-system';
+  import { Ellipsis, SquareArrowOutUpRight } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import { openRepo } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';

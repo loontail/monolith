@@ -3,9 +3,9 @@
   // what is typed, the one it follows now marked. A pick (a click, or Enter on the highlighted row) is
   // what sets it, so the foot has only Cancel: a button there would set the row the pointer last
   // crossed on its way down.
-  import { Button, Dialog, PickList } from '$lib/components/ui';
-  import { Branch, Check } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog, PickList } from '@monolith/design-system';
+  import { Branch, Check } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
 

@@ -4,12 +4,12 @@
   // the folder, entries that unpack to far more than they take up, entries with a password, links)
   // and the README it carries, rendered; a new version's README stays until the next one is read.
   import { untrack } from 'svelte';
-  import { CutText, Latest, scrollStop } from '$lib/components/ui';
+  import { CutText, Latest, scrollStop } from '@monolith/design-system';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
-  import { FileTypeIcon, Link2, Lock, TriangleAlert } from '$lib/components/ui/icons';
+  import { FileTypeIcon, Link2, Lock, TriangleAlert } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ArchiveEntry, ArchiveListing, RootInfo } from '$lib/ipc/bindings';
   import { parseMarkdown, type Block } from '$lib/markdown';

@@ -7,12 +7,12 @@
   // (the open-files store's watcher) is indexed again, at the same place or at the end with Follow.
   // JSON Lines read here too.
   import { untrack } from 'svelte';
-  import { IconButton, Input, scrollStop, sideScroll } from '$lib/components/ui';
-  import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
+  import { IconButton, Input, scrollStop, sideScroll } from '@monolith/design-system';
+  import { ArrowDownToLine, TextWrap } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { look } from '$lib/theme.svelte';
-  import { canvasFont } from '$lib/typography';
-  import { cn } from '$lib/utils';
+  import { look } from '@monolith/design-system/theme';
+  import { canvasFont } from '@monolith/design-system/typography';
+  import { cn } from '@monolith/design-system/utils';
   import { workspace } from '$lib/workspace';
   import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
   import { extensionOf } from '$lib/workspace/preview';
@@ -82,9 +82,13 @@
 
   // ---- Where each line stands ----
 
-  /** The number column's width for `n` lines. */
+  /**
+   * The number column's width for `n` lines: its numbers start 18 px in and the text 24 px after
+   * them, as in the editor (the file's name over them starts there too), right-aligned in at least
+   * the editor's 24 px.
+   */
   function gutterOf(n: number): number {
-    return Math.max(48, String(n).length * 8 + 24);
+    return 18 + Math.max(24, Math.ceil(String(n).length * charWidth)) + 24;
   }
 
   /** Characters a line of the text area holds while wrapping. */
@@ -234,7 +238,11 @@
         {@attach sideScroll}
         {onscroll}
       >
-        <div class={cn('relative', wrap ? 'w-full' : 'min-w-full')} style:height="{layout.height + ROOM}px">
+        <!-- Its first line 10 px under the head's line, as the editor's. -->
+        <div
+          class={cn('relative mt-2.5', wrap ? 'w-full' : 'min-w-full')}
+          style:height="{layout.height + ROOM}px"
+        >
           {#each shown as i (i)}
             {@const runs = chunks[Math.floor(i / CHUNK)]?.[i % CHUNK]}
             {@const rows = layout.rows[Math.floor(i / CHUNK)]?.[i % CHUNK] ?? 1}
@@ -249,7 +257,7 @@
               data-line={i + 1}
             >
               <span
-                class="sticky left-0 shrink-0 surface-ground pr-4 text-right text-faint tabular-nums select-none"
+                class="sticky left-0 shrink-0 surface-ground pr-6 text-right text-faint tabular-nums select-none"
                 style:width="{gutter}px"
                 data-gutter
               >

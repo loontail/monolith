@@ -3,8 +3,8 @@
   // action, which runs only on its click. Nothing typed is lost: text and files went back into the
   // box. It names no account but the chat's own, and offers none (hard constraint 5); the cap stops
   // idle chats of the same account only.
-  import { Button, Menu, Notice } from '$lib/components/ui';
-  import { CircleAlert } from '$lib/components/ui/icons';
+  import { Button, Menu, Notice } from '@monolith/design-system';
+  import { CircleAlert } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { CommandError, IdleChat, Result, SessionId } from '$lib/runtime/types';
   import { refusalOf } from '$lib/sessions/state';

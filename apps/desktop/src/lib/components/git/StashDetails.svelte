@@ -13,10 +13,10 @@
     Pressable,
     scrollEdge,
     Tip,
-  } from '$lib/components/ui';
-  import { Branch, Clock } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { Branch, Clock } from '@monolith/design-system/icons';
   import { fullTime, longAge, mediumTime } from '$lib/age';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { minute } from '$lib/git/minute.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';

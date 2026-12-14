@@ -57,7 +57,10 @@ export interface GitProject {
   readonly error: GitError | null;
   /** The key of the repository the user picked. */
   readonly picked: string | null;
-  /** The checkout the Git tab shows besides the pick: a worktree. */
+  /**
+   * The checkout the Git tab on screen shows instead of the pick: its own repository, or a worktree
+   * of it. Picking there leaves the pick (the Changes panel beside a chat follows it) as it was.
+   */
   readonly inTab: string | null;
   /** The chat whose worktree the panel would show, and the repository picked instead. */
   readonly instead: { readonly chat: string; readonly repo: string } | null;
@@ -490,12 +493,9 @@ export class GitProjects {
     this.#deps.storage.setPicked(id, view.key);
   }
 
-  /** A checkout in the Git tab only: a worktree of the refs. Its repository's main one is the pick. */
+  /** A checkout in the Git tab only: a repository's tab, a worktree of the refs. The pick stays. */
   showInTab(id: string, repoId: string): void {
-    const p = this.project(id);
-    const view = p.repos.find((r) => r.id === repoId);
-    if (view && view.kind !== 'worktree') this.pick(id, repoId);
-    else this.#patch(id, { gone: null, inTab: repoId });
+    this.#patch(id, { gone: null, inTab: repoId });
   }
 
   /** A worktree of the refs in the Git tab; the list may not have it yet. */

@@ -4,7 +4,7 @@
   // (`aria-keyshortcuts`). Without keys (a guard forbids them, a reason typed for Deny) it is a
   // plain button. While it waits for something (`why`) its tooltip says what, and no keys: they
   // press nothing until then.
-  import { Button, Tip, type ButtonProps } from '$lib/components/ui';
+  import { Button, Tip, type ButtonProps } from '@monolith/design-system';
 
   interface Props extends Omit<ButtonProps, 'hint' | 'children'> {
     /** Its words. */

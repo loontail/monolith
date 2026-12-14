@@ -24,11 +24,11 @@
     Notice,
     ResizeHandle,
     Steady,
-  } from '$lib/components/ui';
-  import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
-  import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '$lib/components/ui/icons';
-  import { isHidden, visibleText } from '$lib/cards/visibleText';
-  import { LineWords } from '$lib/diff/words';
+  } from '@monolith/design-system';
+  import type { DiffRun, DiffLine as RowLine } from '@monolith/design-system';
+  import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '@monolith/design-system/icons';
+  import { isHidden, visibleText } from '@monolith/design-system/visibleText';
+  import { LineWords } from '@monolith/design-system/diffWords';
   import { git } from '$lib/git';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';

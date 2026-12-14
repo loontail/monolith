@@ -1,7 +1,7 @@
 <script lang="ts">
   // A Stop that would also end work in the background asks first and lists it: nothing is written
   // until "Stop all".
-  import { CardList, ConfirmDialog, ItemRow } from '$lib/components/ui';
+  import { CardList, ConfirmDialog, ItemRow } from '@monolith/design-system';
   import { formatClock } from '$lib/chat/format';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';

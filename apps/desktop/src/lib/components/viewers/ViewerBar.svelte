@@ -7,7 +7,7 @@
   // frames (z-bar over their host). Its parent is `relative`; scrolling viewers end with 72 px of
   // room so it covers nothing. Left and Right move between its buttons.
   import type { Snippet } from 'svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     label,

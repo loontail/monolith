@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { ColumnStore } from '$lib/components/ui';
+  import { ColumnStore } from '@monolith/design-system';
 
   /**
    * The widths dragged in the tables seen in this run. Never written: a file's columns are the
@@ -14,11 +14,10 @@
   // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text. The
   // line at the end of a column's head resizes it (a double click gives it its own width again); the
   // grid scrolls sideways when its columns are wider than it.
-  import { ColumnWidths, CutText, ResizeHandle, scrollStop, sideScroll } from '$lib/components/ui';
+  import { ColumnWidths, CutText, ResizeHandle, scrollStop, sideScroll } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
-  import { keepsLine } from '../file/pane';
 
   export interface GridColumn {
     name: string;
@@ -87,7 +86,6 @@
   bind:clientHeight={height}
   {@attach scrollStop}
   {@attach sideScroll}
-  {@attach keepsLine}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   role="grid"
   aria-rowcount={total + 1}

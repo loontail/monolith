@@ -239,6 +239,17 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
       'Amending',
       'Amended',
     ]);
+    // A rebase onto a commit names it by its first digits, onto a name by the name.
+    const onto = (to: string): GitOp => ({ op: 'rebase', onto: to });
+    const id = `abc1234${'0'.repeat(33)}`;
+    expect([runText(onto(id), { detail: null }), doneText(onto(id), null)]).toEqual([
+      'Rebasing onto abc1234',
+      'Rebased onto abc1234',
+    ]);
+    expect(overwriteText(onto(id), { detail: null }, 2)).toBe(
+      'Rebasing onto abc1234 would overwrite 2 files',
+    );
+    expect(doneText(onto('origin/main'), null)).toBe('Rebased onto origin/main');
   });
 
   it('names the local branch a remote one was checked out as, and what became of it', () => {

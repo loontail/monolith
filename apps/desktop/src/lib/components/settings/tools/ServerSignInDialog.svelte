@@ -2,7 +2,7 @@
   // A server's sign-in from Settings, Tools: Claude Code's own
   // `claude mcp login`. The CLI opens the browser and keeps what it gets; Monolith never sees it.
   // "In a console" runs the same sign-in in a console the user drives.
-  import { Button, Dialog, Spinner } from '$lib/components/ui';
+  import { Button, Dialog, Spinner } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TerminalEvent } from '$lib/runtime/types';
   import { tools } from '$lib/stores';
@@ -57,7 +57,8 @@
     {:else if flow.phase === 'starting'}
       <p class="flex items-center gap-2 text-muted" role="status"><Spinner />{t('tools.signIn.opening')}</p>
     {:else if flow.phase === 'browser'}
-      <p role="status">{t('tools.signIn.browser')}</p>
+      <!-- It waits for the browser: its spinner says so, as a Git host's sign-in does. -->
+      <p class="flex items-center gap-2" role="status"><Spinner />{t('tools.signIn.browser')}</p>
     {:else if flow.phase === 'ended' || flow.phase === 'done'}
       <p role="status" data-tools-signed-in>{t('tools.signIn.done')}</p>
     {:else if failure !== null}

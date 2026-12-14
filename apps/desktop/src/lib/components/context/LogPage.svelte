@@ -8,7 +8,7 @@
   // bottom. It opens at the bottom and follows while it is near it; "Problems" keeps the lines that
   // need a look (its filter stands in the band under the panel's head, ContextView); Copy writes the
   // shown lines. Long logs draw only the chunks on screen.
-  import { CardList, CopyButton, EmptyState, LogRow } from '$lib/components/ui';
+  import { CardList, CopyButton, EmptyState, LogRow } from '@monolith/design-system';
   import { day, logClock } from '$lib/context/format';
   import { asLine, isProblem, type LogItem } from '$lib/context/log';
   import { hookItems } from '$lib/context/model';

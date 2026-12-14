@@ -23,7 +23,7 @@
     Textarea,
     Window,
     type CloseReason,
-  } from '$lib/components/ui';
+  } from '@monolith/design-system';
   import {
     ArrowRight,
     Book,
@@ -46,7 +46,7 @@
     Sun,
     Terminal,
     Workflow,
-  } from '$lib/components/ui/icons';
+  } from '@monolith/design-system/icons';
   import { ACCOUNTS, PICTURE } from './colors';
   import { LONG } from './long';
   import SetPage from './SetPage.svelte';
@@ -592,7 +592,7 @@
   <PickList.Root bind:value={query} label="Search" class="flex-1">
     <PickList.Field placeholder="Search chats, files, commands and settings" size="bar" />
     <PickList.List max={null} inset>
-      <PickList.Group label="Files" strong>
+      <PickList.Group label="Files">
         {#each files as [name, folder] (name)}
           <PickList.Item value={name} label={name} path={folder} icon={File} onselect={nothing} />
         {/each}

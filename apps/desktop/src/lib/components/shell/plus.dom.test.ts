@@ -1,10 +1,11 @@
 // The + menu: its steps and keys, what it opens, and its states.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '@monolith/design-system/dom';
 import { git } from '$lib/git';
 import { useGitApi } from '$lib/git/api';
 import { fakeGitApi, ok as gitOk, repoList, repoView } from '$lib/git/fake';
+import { gitId } from '$lib/layout/strip';
 import { app, browser, layout, projects, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { useWorkspace } from '$lib/workspace';
@@ -150,6 +151,8 @@ describe('Git and Browser', () => {
     expect(on()).toBe('Git');
     await press('Enter');
     expect([layout.active.id, step()]).toEqual(['git:p1', null]);
+    // Its tab shows atlas, as GitTab makes it once it shows.
+    layout.patch('git:p1', { repo: ATLAS.key, title: '' });
     // Several: a step with the project's repositories only; the one picked shows.
     await holds([ATLAS, WEB]);
     await click(trigger());
@@ -163,7 +166,13 @@ describe('Git and Browser', () => {
     expect($('[data-plus-step]').textContent).not.toContain('billing');
     await press('ArrowDown');
     await press('Enter');
-    expect([layout.active.id, step(), git.view('p1', 'tab')?.id]).toEqual(['git:p1', null, WEB.id]);
+    // A tab of its own, named by the repository; the project's first one stays.
+    const web = gitId('p1', WEB.key);
+    expect([layout.active.id, step(), git.view('p1', 'tab')?.id]).toEqual([web, null, WEB.id]);
+    expect(layout.tabs.filter((t) => t.kind === 'git').map((t) => [t.id, t.title])).toEqual([
+      ['git:p1', ''],
+      [web, 'web'],
+    ]);
   });
 
   it('say there is no repository yet under Git, and open the tab that makes one', async () => {

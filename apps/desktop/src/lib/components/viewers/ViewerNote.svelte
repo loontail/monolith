@@ -1,11 +1,12 @@
 <script lang="ts">
-  // What a viewer left out or turned off: one line at its bottom, 32 px,
-  // 12.5 px in `textMuted`, with its one action when there is one. Several notes share the line,
+  // What a viewer left out or turned off: one line at its bottom, as high as a text's status line
+  // (35 px with its rule, so Preview and Edit end on one line), 12.5 px in `textMuted`, with its one
+  // action when there is one. Several notes share the line,
   // a dot between them; a line that is cut ends with its ellipsis against its words and shows all of
   // it on hover. A viewer with a status line (the 3D model's) puts its facts here as notes and its
   // switches at the end; the notes give way first.
   import type { Snippet } from 'svelte';
-  import { Button, CutParts, type CutPart } from '$lib/components/ui';
+  import { Button, CutParts, type CutPart } from '@monolith/design-system';
 
   let {
     notes,
@@ -32,7 +33,7 @@
 
 {#if notes.length > 0 || end}
   <div
-    class="flex h-8 shrink-0 items-center gap-2 border-t border-line px-4 text-label text-muted"
+    class="flex h-[calc(var(--space-chip)+--spacing(3)+1px)] shrink-0 items-center gap-2 border-t border-line px-4 text-label text-muted"
     class:pr-2.5={end !== undefined}
     role={end ? 'group' : 'status'}
     aria-label={label}

@@ -21,7 +21,7 @@ import StopAllOf from '../agents/AgentsStopAll.svelte';
 import ContextOf from '../context/ContextView.svelte';
 import type { PanelContext } from '../shell/registry';
 import TabOf from '../shell/views/ChatTab.svelte';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import { CARD_FIRST_MS } from './shown.svelte';
 
 type View = Component<Record<string, unknown>>;
@@ -135,14 +135,14 @@ describe('another chat', () => {
     expect(view.inert).toBe(true);
     // Past the moment it gives way, laid out still where it stands, unseen, to a spinner.
     await vi.waitFor(() => expect(all('[data-chat-tab] > [data-steady-late]')).toHaveLength(1));
-    expect([one('[data-chat-view]'), one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+    expect([one('[data-chat-view]'), one('[data-chat-tab]').classList.contains('give-way')]).toEqual([
       view,
       true,
     ]);
     await slow.open();
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.sketch]);
     expect(one('[data-chat-tab]').dataset.steady).toBe('ready');
-    expect([one('[data-chat-view]').inert, one('[data-chat-tab]').classList.contains('invisible')]).toEqual([
+    expect([one('[data-chat-view]').inert, one('[data-chat-tab]').classList.contains('give-way')]).toEqual([
       false,
       false,
     ]);
@@ -331,7 +331,10 @@ describe('another chat', () => {
       try {
         props.tab = tab(CHAT.decide);
         props.visible = true;
-        await settle();
+        // Not before it was asked `CARD_FIRST_MS` ago: looked at before any time passes, which a
+        // loaded machine's settling would let pass.
+        await Promise.resolve();
+        flushSync();
         expect(all(`[data-chat-view="${CHAT.decide}"]`)).toHaveLength(0);
         await new Promise((done) => setTimeout(done, CARD_FIRST_MS));
         await settle();

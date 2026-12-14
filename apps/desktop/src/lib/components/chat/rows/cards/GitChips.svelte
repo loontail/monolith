@@ -2,8 +2,13 @@
   // The git operations a command made (`gitOperation`): a commit with its short hash, a push,
   // a branch created or switched, a pull request (its page through the link dialog). Display only: no
   // chip runs anything.
-  import { Pressable, Tip } from '$lib/components/ui';
-  import { ArrowUpFromLine, Branch, GitCommitHorizontal, GitPullRequest } from '$lib/components/ui/icons';
+  import { Pressable, Tip } from '@monolith/design-system';
+  import {
+    ArrowUpFromLine,
+    Branch,
+    GitCommitHorizontal,
+    GitPullRequest,
+  } from '@monolith/design-system/icons';
   import type { GitChip } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links as linkDialog } from '$lib/stores';

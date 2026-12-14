@@ -1,6 +1,7 @@
-// Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): the Changes head's repository, the
-// same chip after the window's name beside a chat and in Git (no separator): its picker where there
-// is a choice, a worktree's, and without a chevron where there is one repository; "Context / Loaded", a file's folders in its tab and in
+// Scenes of the heads' paths (`Crumbs` and `Crumb`, the design system): the Changes head's branch, a chip
+// after the window's name beside a chat and in Git (no separator), and its repository, beside a chat
+// at its end (a picker where there is a choice, a worktree's, without a chevron where there is one
+// repository), in Git at the start of the graph's head; "Context / Loaded", a file's folders in its tab and in
 // Git's centre, and an archive's entry. In each the separator stands as far from the ink of the words
 // before it as from the ink of those after it, within 1 px, read off a picture of the row; every name
 // is of the title's size and on its baseline; a step that is a link keeps its words where they are
@@ -281,25 +282,27 @@ async function chatOpened(page, id = 'changes') {
 }
 
 export const scenes = {
-  // One repository beside a chat: the chip without a chevron, words that nothing presses.
+  // One repository beside a chat: the branch a chip after the name, on its baseline; the repository
+  // at the head's end, words that nothing presses.
   ...both('crumbs-changes', `${CHAT},panel:changes`, async (page, { shot }) => {
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await stillChecks(page, shot, 'one', '[data-git-repo-crumb]');
+    await chipChecks(page, shot, 'branch', '[data-git-branch="button"]');
+    await stillChecks(page, shot, 'one', '[data-git-repository]');
   }),
-  // Several repositories: the repository is a picker, a chip with its branch and chevron; its menu
-  // opens under it while its plate stays.
+  // Several repositories: the repository at the head's end is a picker, a chip with its chevron; its
+  // menu opens under it while its plate stays.
   ...both('crumbs-changes-picker', `${CHAT},panel:changes,git-repos`, async (page, { shot }) => {
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await chipChecks(page, shot, 'picker', '[data-git-repo-crumb="picker"]');
-    await page.locator('[data-git-repo-crumb="picker"]').click();
+    await chipChecks(page, shot, 'picker', '[data-git-repository="picker"]');
+    await page.locator('[data-git-repository="picker"]').click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await page.mouse.move(700, 600);
     await pause(page, 300);
-    same('its plate while its menu is open', (await lookOf(page.locator('[data-git-repo-crumb="picker"]'))).plate, true);
+    same('its plate while its menu is open', (await lookOf(page.locator('[data-git-repository="picker"]'))).plate, true);
     await shot('open');
     await page.keyboard.press('Escape');
   }),
@@ -308,26 +311,27 @@ export const scenes = {
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await chipChecks(page, shot, 'worktree', '[data-git-repo-crumb="picker"]');
+    await chipChecks(page, shot, 'worktree', '[data-git-repository="picker"]');
   }),
-  // Inside Git, one repository: the same chip without a chevron as beside a chat.
+  // Inside Git, one repository: the branch's chip as beside a chat, no repository in the head.
   ...both('crumbs-changes-git', GIT, async (page, { shot }) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await stillChecks(page, shot, 'one', '[data-git-repo-crumb]');
+    same('no repository in the head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 0);
+    await chipChecks(page, shot, 'branch', 'aside[data-panel="changes"] [data-git-branch="button"]');
   }),
-  // Inside Git with several repositories the Changes head's repository is the tab's picker, the
-  // same chip as beside a chat, that opens the same menu.
+  // Inside Git with several repositories the repository opens the graph's head, a ghost with words
+  // among the tools that opens the same menu; the Changes head keeps the branch alone.
   ...both('crumbs-git-head', `${GIT},git-repos`, async (page, { resize, shot }) => {
     await resize(1440, 900);
     await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
     await pause(page, 400);
-    same('no path in the graph’s head', await page.locator('[data-git-toolbar] [data-git-where]').count(), 0);
+    same('none in the Changes head', await page.locator('aside[data-panel="changes"] [data-git-repository]').count(), 0);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 0 });
     await shot('rest');
-    await chipChecks(page, shot, 'repository', '[data-git-repo-crumb="picker"]');
+    await chipChecks(page, shot, 'repository', '[data-git-toolbar]:visible [data-git-repository="picker"]');
     await away(page);
   }),
   // "Context / Loaded": the page a picker of the panel's pages.

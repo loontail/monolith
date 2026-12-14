@@ -4,14 +4,14 @@
   // is the emulator's reply to a query). Addresses open only through the confirm dialog; OSC 52 may
   // set the clipboard, never read it. A restart builds a new view.
   import { untrack } from 'svelte';
-  import { CutText, EmptyState, ErrorState } from '$lib/components/ui';
+  import { CutText, EmptyState, ErrorState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, layout, links, ui } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
   import { TerminalController } from '$lib/terminal/controller';
   import { tabShellKey } from '$lib/terminal/names';
   import type { ShellTab } from '$lib/terminal/panel.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   interface Props {
     tab: ShellTab;

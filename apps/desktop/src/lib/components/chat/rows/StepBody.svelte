@@ -5,9 +5,9 @@
   // what it does now or its report, a server's arguments and what it returned; the pictures, PDF
   // pages and links a call returned besides; why a call was denied. Long content is cut inside it and
   // shown whole on its own button (`whole` is kept by the transcript).
-  import { CopyButton, CutText, Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, ExternalLink, FileCode } from '$lib/components/ui/icons';
-  import { DiffRows, type DiffLine } from '$lib/components/ui';
+  import { CopyButton, CutText, Pressable } from '@monolith/design-system';
+  import { ChevronDown, ChevronUp, ExternalLink, FileCode } from '@monolith/design-system/icons';
+  import { DiffRows, type DiffLine } from '@monolith/design-system';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { agentFacts, patchOf, readFacts, resourceLinks } from '$lib/chat/cards';
   import { foldContext } from '$lib/cards/diff';
@@ -16,12 +16,13 @@
   import { editPath } from '$lib/chat/edits';
   import { modelName } from '$lib/chat/models';
   import { callView, type Step } from '$lib/chat/steps';
+  import { loadSyntax } from '$lib/git/diff/load';
   import { baseName, hostOf, outputText, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
   import { shortTokens } from '$lib/usage/tokens';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import VisibleCut from '../../cards/VisibleCut.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';
@@ -144,7 +145,7 @@
 
 <div
   class={cn(
-    'min-w-0 overflow-hidden rounded-lg border border-line',
+    'min-w-0 overflow-hidden rounded-lg border border-line corner-lg',
     body.kind === 'terminal' ? 'surface-side' : 'surface-card',
   )}
   data-step-body={body.kind}
@@ -170,6 +171,7 @@
         <DiffRows
           rows={diffShown}
           path={file}
+          syntax={loadSyntax}
           label={t('work.changesOf', { path: file ?? '' })}
           gutter={hunked ? 'both' : 'none'}
         >
@@ -192,16 +194,17 @@
           class="m-0 px-card-in py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
         <!-- All of it, also what is cut from the top. In the box's corner: 7 from its top as from its
-             end (the border's pixel in it), 4 round (no more than its 12 less 7); in an output of one
-             line 7 from its foot too. -->
+             end (the border's pixel in it), round with its corner: the box's 14 less the 6 inside its
+             border (the scale has no step for that pixel); in an output of one line 7 from its foot
+             too. -->
         <span
-          class="absolute top-1.5 right-1.5 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+          class="absolute top-1.5 right-1.5 nested-1.5 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
         >
           <CopyButton
             text={() => everything}
             label={t('work.copyOutput')}
             size="sm"
-            corner="xs"
+            corner="nested"
             data-copy-output
           />
         </span>

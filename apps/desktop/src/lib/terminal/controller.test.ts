@@ -3,8 +3,8 @@
 // font, at the size that fits now, and what the user selected stays selected.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { terminalTheme } from '$lib/palette';
-import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
+import { terminalTheme } from '$lib/terminal/theme';
+import { applyLook, codeFamily, type LookSettings } from '@monolith/design-system/theme';
 import { openTerminal, type OpenTerminal } from './testing';
 
 const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };

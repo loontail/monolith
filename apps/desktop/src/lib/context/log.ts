@@ -7,7 +7,7 @@ import type { ChatEvent } from '$lib/chat/events';
 import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
 import { modelName } from '$lib/chat/models';
 import { inConversation } from '$lib/chat/timeline.svelte';
-import type { Tone } from '$lib/components/ui';
+import type { Tone } from '@monolith/design-system';
 import { isEffort } from '$lib/chat/models';
 import { baseName, hookTime, seconds, share, type Translate } from './format';
 import type { HookNamer, HookRun } from './model';

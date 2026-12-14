@@ -4,7 +4,7 @@
   // A pick is written into the repository's own settings by the core; it shows at once and goes
   // back when it could not be written. Without a repository (`value`: Clone) it only
   // picks a profile for what is made, and a profile made from its menu is picked.
-  import { Button, CutText, Menu } from '$lib/components/ui';
+  import { Button, CutText, Menu } from '@monolith/design-system';
   import { gitProfiles } from '$lib/git-profiles';
   import { chipFace, drifted, menuRows, type ChipFace, type MenuRow } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -18,7 +18,7 @@
         value?: undefined;
         onpick?: undefined;
         disabled?: boolean;
-        /** The card the menu's right edge stands on; without it the chip's left edge. */
+        /** The card whose foot the chip stands in: it rounds to the card's corner. */
         anchor?: HTMLElement | null;
       }
     | {
@@ -92,28 +92,10 @@
   /** A write runs in the repository, or it waits. */
   let off = $derived(disabled || (repo?.running.length ?? 0) > 0 || waiting);
 
-  let chip = $state<HTMLButtonElement | null>(null);
-  /** Px from the chip's left edge to the menu's: its right edge on the card's, whatever is around. */
-  let shift = $state(8);
-
-  function place(): void {
-    if (!anchor || !chip) return;
-    shift = Math.round(anchor.getBoundingClientRect().right - WIDTH - chip.getBoundingClientRect().left);
-  }
-
-  /** Opens or closes the menu; it opens in its place. */
+  /** Opens or closes the menu. */
   function show(next: boolean): void {
-    if (next) place();
     open = next;
   }
-
-  // The card grows or shrinks with the panel or the window while the menu is open.
-  $effect(() => {
-    if (!open || !anchor) return;
-    const seen = new ResizeObserver(place);
-    seen.observe(anchor);
-    return () => seen.disconnect();
-  });
 
   // A failure's "Choose" opens it.
   $effect(() => {
@@ -145,7 +127,6 @@
            the commit's card (its anchor) it stands 4 px into the card's 8: 4 round. -->
       <Button
         {...props}
-        bind:ref={chip}
         variant="ghost"
         size="sm"
         chevron
@@ -180,10 +161,9 @@
     {/snippet}
   </Menu.Trigger>
   <Menu.Content
-    width={322}
+    width={WIDTH}
     side={repo ? 'top' : 'bottom'}
     align="start"
-    alignOffset={repo ? shift : 0}
     label={t('gitProfiles.picker.head')}
   >
     {#if gitProfiles.listFailed}

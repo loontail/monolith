@@ -271,7 +271,7 @@ export const scenes = {
       const commits = await page
         .locator("[data-git-graph]")
         .getAttribute("data-git-commits");
-      await page.locator("[data-git-repository]").click();
+      await page.locator("[data-git-toolbar]:visible [data-git-repository]").click();
       await pause(page, 300);
       await page
         .locator('[role="menuitemradio"][aria-checked="false"]')
@@ -590,8 +590,9 @@ export const scenes = {
     },
   ),
 
-  // Find in files: the tree stays for a moment, then gives way to a spinner until the first results
-  // come; the results of a search stay while the next one runs.
+  // Find in files: the tree stays as it is until the first results come, the field's own spinner
+  // saying it searches, with no spinner of the panel's; the results of a search stay while the next
+  // one runs.
   "loaders:find-again": checked(
     "loaders:find-again",
     FILES,
@@ -608,20 +609,21 @@ export const scenes = {
       await page.keyboard.type("unpack");
       await page.keyboard.press("Enter");
       await pause(page, 300);
-      same(
-        "loaders while the first results come",
-        gaveWay(await loaders(page)),
-        true,
-      );
+      same("loaders while the first results come", await loaders(page), []);
       const tree = await kept(
         page,
         "[data-files-view]",
-        '[data-handover-view="hidden"] [data-file-row]',
+        '[data-handover-view="shown"] [data-file-row]',
       );
       same(
         "the tree while the first results come",
-        tree.part > 0 && tree.spinner,
+        tree.part > 0 && !tree.spinner,
         true,
+      );
+      same(
+        "the field's spinner",
+        await page.locator("[data-files-panel] [data-find-chips] [data-spinner]").count(),
+        1,
       );
       await shot("loaders-find-first");
       await found.first().waitFor({ timeout: 10_000 });

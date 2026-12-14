@@ -22,8 +22,8 @@
     StateMark,
     Tag,
     Tip,
-  } from '$lib/components/ui';
-  import { ArrowUpRight, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
+  } from '@monolith/design-system';
+  import { ArrowUpRight, ChevronRight, CircleX, ShieldX } from '@monolith/design-system/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
   import { bodyKind, bodyOf, hasBody } from '$lib/chat/bodies';
@@ -47,7 +47,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
   import VisibleCut from '../../cards/VisibleCut.svelte';
   import { chatPaths, clickOptions } from '../paths';
   import GitChips from './cards/GitChips.svelte';

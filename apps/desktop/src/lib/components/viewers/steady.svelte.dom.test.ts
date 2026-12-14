@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_DOCS } from '$lib/dev/mocks/previewDocs';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
-import { $ as one, all, cleanup, click, settle, show } from '../ui/dom';
-import { GRACE_MS } from '../ui/hold.svelte';
+import { $ as one, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
+import { GRACE_MS } from '@monolith/design-system/hold.svelte';
 import ArchiveViewerOf from './ArchiveViewer.svelte';
 import DataViewerOf from './DataViewer.svelte';
 import FontViewerOf from './FontViewer.svelte';
@@ -94,16 +94,21 @@ describe('an archive', () => {
     // Past the moment the README gives way, laid out still where it stood, unseen, to one spinner over
     // the pane.
     await vi.waitFor(() => expect(all('[data-archive-pane] > [data-steady-late]')).toHaveLength(1));
-    expect(all('[data-handover-view="hidden"] [data-archive-entry-view="markdown"]')).toHaveLength(1);
+    // Seen while the spinner fades in over it, then hidden.
+    await vi.waitFor(() =>
+      expect(all('[data-handover-view="hidden"] [data-archive-entry-view="markdown"]')).toHaveLength(1),
+    );
     expect(heads()[0]).toContain('README.md');
     expect(all('[data-handover-view="hidden"] [data-state-view="loading"]')).toHaveLength(0);
     expect(one('[data-archive-pane]').dataset.handover).toBe('pending');
     await slow.open();
-    expect([entryView(), heads().length, one('[data-archive-pane]').dataset.handover]).toEqual([
-      ['text'],
-      1,
-      'ready',
-    ]);
+    await vi.waitFor(() =>
+      expect([entryView(), heads().length, one('[data-archive-pane]').dataset.handover]).toEqual([
+        ['text'],
+        1,
+        'ready',
+      ]),
+    );
     expect(heads()[0]).toContain('Cargo.toml');
   });
 });

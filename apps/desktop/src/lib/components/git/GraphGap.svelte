@@ -3,9 +3,9 @@
   // that pass them (fading out at an edge of their column they go on past), quieter, each as its
   // tone says (`tonesOf`). It is no commit and cannot be selected; under the pointer it has the rows'
   // veil (`row-hover`) and says Show, pressed it is pressed as they are (`row-press`), and a click
-  // shows the run again, grey.
-  import { CutText } from '$lib/components/ui';
-  import { ChevronsUpDown } from '$lib/components/ui/icons';
+  // shows the run again, grey. The keys at it ring it and say Show too (Enter shows the run).
+  import { CutText } from '@monolith/design-system';
+  import { ChevronsUpDown } from '@monolith/design-system/icons';
   import type { CellRow } from '$lib/git/graph/layout';
   import { lanesWidth, pastEdges } from '$lib/git/graph/paths';
   import type { Tone } from '$lib/git/graph/tones';
@@ -28,9 +28,22 @@
     room?: number;
     /** How its lines are drawn while Find keeps some rows; without, each in its colour. */
     tones?: readonly Tone[];
+    /** The list's keys are at it. */
+    cursor?: boolean;
   }
 
-  let { id, cells, top, lanes, count, onshow, shift = 0, room = Infinity, tones }: Props = $props();
+  let {
+    id,
+    cells,
+    top,
+    lanes,
+    count,
+    onshow,
+    shift = 0,
+    room = Infinity,
+    tones,
+    cursor = false,
+  }: Props = $props();
   const t = i18n.t;
 
   let width = $derived(lanesWidth(lanes));
@@ -44,9 +57,13 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 items-center text-label text-faint select-none row-hover row-press"
+  class={[
+    'run flex h-8 min-w-0 items-center text-label text-faint select-none row-hover row-press',
+    cursor && 'focus-cursor',
+  ]}
   onclick={onshow}
   data-git-gap={count}
+  data-cursor={cursor || undefined}
 >
   <span class="shrink-0" style:width="var(--col-refs)"></span>
   <span class="relative h-full shrink-0 overflow-hidden" style:width="var(--col-graph)">
@@ -68,16 +85,17 @@
   .lanes {
     transform: translateX(var(--graph-x, 0px));
   }
-  /* A link under the pointer: the whole row is pressed. Until then it keeps its room after the count,
-     unseen, so the count is not cut again as the pointer comes. */
+  /* A link under the pointer or the keys: the whole row is pressed. At rest it takes no room. */
   .show {
-    visibility: hidden;
+    display: none;
+    flex-shrink: 0;
     color: var(--link);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .run:hover .show {
-    visibility: visible;
+  .run:hover .show,
+  :global(:root[data-keys]) .run[data-cursor] .show {
+    display: inline;
   }
   /* Its veil ends at the island's inner edge, as a row's does (GraphRow): the island's rim is not
      tinted. */

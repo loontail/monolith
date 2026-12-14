@@ -3,7 +3,7 @@
 // into its draft.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { settle } from '$lib/components/ui/dom';
+import { settle } from '@monolith/design-system/dom';
 import { app, layout, sessions } from '$lib/stores';
 import { chat } from '$lib/testing';
 import { focusInto, followTab, handInto, trackKeys } from './focus';

@@ -8,7 +8,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import DetailsOf from './CommitDetails.svelte';
 
 const CommitDetails = DetailsOf as unknown as Component<Record<string, unknown>>;

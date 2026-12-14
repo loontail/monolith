@@ -1,9 +1,9 @@
 <script lang="ts">
   // A few files or commits in a dialog, in a card, and that there are more. What a dialog would lose
   // is listed the same way: its button is the red in it.
-  import { CardList, CutText } from '$lib/components/ui';
-  import { File, GitCommitHorizontal } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { CardList, CutText } from '@monolith/design-system';
+  import { File, GitCommitHorizontal } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {

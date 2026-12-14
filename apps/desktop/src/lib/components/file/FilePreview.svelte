@@ -7,7 +7,7 @@
   // chunk of its own; what it knows of the file goes to the file popover. What cannot be shown says
   // why and offers Show in Explorer.
   import { untrack } from 'svelte';
-  import { EmptyState, LoadingState } from '$lib/components/ui';
+  import { EmptyState, LoadingState } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { workspace } from '$lib/workspace';

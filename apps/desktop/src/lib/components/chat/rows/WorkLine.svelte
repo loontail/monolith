@@ -2,51 +2,36 @@
   // A turn's line of work, over its answer: "✓ Worked 1m 34s · 6k tokens ›", what the turn took and
   // what the model wrote in it, as the CLI counts it, and in red what failed ("· 1 failed"); opened,
   // the work stands under it on its line (chat/turns.ts). While the turn runs: "Working 0:58 · 2.1k
-  // tokens", the turn's clock and what the model wrote so far; a start, a retry or a compaction says
-  // itself, and folded (until the user opens it) it says what runs, with Run in background. The
-  // clock only redraws the seconds; it writes nothing anywhere.
-  import { Pressable, Spinner } from '$lib/components/ui';
-  import { Check, ChevronRight } from '$lib/components/ui/icons';
+  // tokens", the turn's clock and what the model wrote so far, and nothing of the step that runs
+  // (the opened work shows it); only a start, a retry or a compaction says itself. The clock only
+  // redraws the seconds; it writes nothing anywhere.
+  import { Pressable, Spinner } from '@monolith/design-system';
+  import { Check, ChevronRight } from '@monolith/design-system/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
-  import { liveWords } from '$lib/chat/live';
+  import { liveWord } from '$lib/chat/live';
   import { spentWords } from '$lib/chat/messages';
-  import type { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
   import type { WorkData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { shortTokens } from '$lib/usage/tokens';
   import VisibleCut from '../../cards/VisibleCut.svelte';
-  import MoveToBackground from './MoveToBackground.svelte';
 
   interface Props {
     work: WorkData;
-    cwd: string | null;
     /** What the model wrote in the running turn so far (`ChatTimeline.output`). */
     tokens?: number;
-    /** The chat that runs it, and its command or agent that can go to the background. */
-    session?: LiveSession | undefined;
-    movable?: ToolItem | SubagentItem | null;
     onToggle: () => void;
   }
 
-  let { work, cwd, tokens = 0, session, movable = null, onToggle }: Props = $props();
+  let { work, tokens = 0, onToggle }: Props = $props();
   const t = i18n.t;
 
   let live = $derived(work.live);
   let state = $derived(live?.state ?? null);
   const clock = ticking(() => live !== null && (live.since !== null || state?.kind === 'retrying'));
 
-  /** What it says: the work, or what runs; and what runs, where the open work does not show it. */
-  let says = $derived.by(() => {
-    if (!live) return { word: t('work.worked'), target: '' };
-    const own = state && ['starting', 'retrying', 'compacting'].includes(state.kind);
-    if (state && (own || !work.open)) {
-      const words = liveWords(state, clock.now, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null);
-      return { word: words.word, target: words.target };
-    }
-    return { word: t('live.working'), target: '' };
-  });
+  /** What it says: the work done, or Working; a start, a retry or a compaction in its own word. */
+  let word = $derived(live ? liveWord(state, clock.now, t) : t('work.worked'));
   let facts = $derived.by(() => {
     if (!live) return work.spent ? spentWords(work.spent, t) : '';
     if (state?.kind === 'retrying') return '';
@@ -70,11 +55,7 @@
   <span class="grid size-4 shrink-0 place-items-center">
     {#if live}<Spinner />{:else}<Check size={16} />{/if}
   </span>
-  <VisibleCut
-    text={says.target ? `${says.word} ${says.target}` : says.word}
-    class={live ? 'shimmer' : undefined}
-    data-work-word
-  />
+  <VisibleCut text={word} class={live ? 'shimmer' : undefined} data-work-word />
   <!-- One run of text: every part apart by the same " · ", the dots quiet, only what failed red. -->
   {#if facts || bad.length > 0}
     <span class="shrink-0 text-faint tabular-nums" data-work-facts>
@@ -97,7 +78,10 @@
       data-work-line
     >
       {@render words()}
-      <ChevronRight size={14} class="shrink-0 chevron-turn" data-open={work.open || undefined} />
+      <!-- While the turn runs the line is its words alone; it still opens the work. -->
+      {#if !live}
+        <ChevronRight size={14} class="shrink-0 chevron-turn" data-open={work.open || undefined} />
+      {/if}
     </Pressable>
   {:else}
     <p
@@ -106,8 +90,5 @@
     >
       {@render words()}
     </p>
-  {/if}
-  {#if live && !work.open && session && movable}
-    <span class="ml-auto shrink-0"><MoveToBackground {session} call={movable} /></span>
   {/if}
 </div>

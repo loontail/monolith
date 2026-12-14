@@ -5,8 +5,8 @@
   // Copy path and Copy relative path. A path outside the chat's folders can only be copied. Every
   // entry is the user's click.
   import { appendMention, mentionPath } from '$lib/chat/mentions';
-  import { Menu } from '$lib/components/ui';
-  import { ArrowUpRight, Copy, FolderOpen, Globe, Paperclip } from '$lib/components/ui/icons';
+  import { Menu } from '@monolith/design-system';
+  import { ArrowUpRight, Copy, FolderOpen, Globe, Paperclip } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, browser, sessions } from '$lib/stores';
   import { copyText, reveal } from '$lib/workspace/external';

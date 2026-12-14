@@ -5,8 +5,8 @@
   // "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat turned
   // off. A skill goes to the running process at once. The button keeps the focus while the click
   // runs, and the focus goes to the one that takes its place.
-  import { Button } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { Button } from '@monolith/design-system';
+  import { FileTypeIcon } from '@monolith/design-system/icons';
   import { baseName } from '$lib/context/format';
   import { skillDetail, type SkillItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';

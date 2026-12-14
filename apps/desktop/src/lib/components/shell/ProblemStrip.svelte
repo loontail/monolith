@@ -4,8 +4,8 @@
   // not kept. Each is a fact with one action, closed for this run until it goes and comes back. The
   // rest of the problems are listed in Settings › About. A core that never answered at all is the
   // centre's own state (`noCore`), not a strip over it.
-  import { Island, Strip } from '$lib/components/ui';
-  import { TriangleAlert } from '$lib/components/ui/icons';
+  import { Island, Strip } from '@monolith/design-system';
+  import { TriangleAlert } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { problems } from '$lib/stores';
   import ProblemAction from './ProblemAction.svelte';

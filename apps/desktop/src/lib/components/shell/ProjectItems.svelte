@@ -4,8 +4,8 @@
   // in place, in the switcher, which shows the project for it), Open in Explorer, Open Git (among its
   // own tabs) and, after a line, Remove from Monolith, which asks first. Each runs on the user's
   // click only; `done` follows each that opens something else.
-  import { Menu } from '$lib/components/ui';
-  import { FolderOpen, Git, Palette, Pen, Pin, PinOff, Trash2 } from '$lib/components/ui/icons';
+  import { Menu } from '@monolith/design-system';
+  import { FolderOpen, Git, Palette, Pen, Pin, PinOff, Trash2 } from '@monolith/design-system/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { app, layout, projectMeta, projects } from '$lib/stores';

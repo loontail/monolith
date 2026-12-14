@@ -1,7 +1,7 @@
 // Search: its scopes, rows and states, and what a row opens.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, press, settle, show } from '@monolith/design-system/dom';
 import { api, bindings, useApi, type Api, type ChatHit } from '$lib/ipc/client';
 import { targetId } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';

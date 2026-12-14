@@ -1,6 +1,6 @@
 <script lang="ts">
   // A list with a page for each of its things, as AI accounts, Git profiles and Projects are.
-  import { EmptyState, Input, Menu } from '$lib/components/ui';
+  import { EmptyState, Input, Menu } from '@monolith/design-system';
   import DetailHead from '../DetailHead.svelte';
   import MasterDetail from '../MasterDetail.svelte';
 

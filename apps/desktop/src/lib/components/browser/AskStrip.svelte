@@ -7,8 +7,8 @@
   import { untrack } from 'svelte';
   import { sizeText, type Prompt } from '$lib/browser/model';
   import type { Answer, SiteFeature } from '$lib/browser/port';
-  import { Button, Input, QuestionStrip } from '$lib/components/ui';
-  import type { IconComponent } from '$lib/components/ui';
+  import { Button, Input, QuestionStrip } from '@monolith/design-system';
+  import type { IconComponent } from '@monolith/design-system';
   import {
     ArrowDownToLine,
     CircleQuestionMark,
@@ -17,8 +17,8 @@
     Mic,
     Shield,
     Video,
-  } from '$lib/components/ui/icons';
-  import type { Gate, UserEvent } from '$lib/gate.svelte';
+  } from '@monolith/design-system/icons';
+  import { Gate, type UserEvent } from '@monolith/design-system/gate';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
 
@@ -28,6 +28,15 @@
   let ask = $derived(prompt.ask);
   let remember = $state(false);
   let reply = $state(untrack(() => (prompt.ask.kind === 'dialog' ? prompt.ask.defaultText : '')));
+  /**
+   * The gate of Enter in a prompt's field, which follows the question, apart from the strip's
+   * buttons: it settles as the strip's own does, the strip being one question.
+   */
+  const typed = new Gate(500);
+  $effect(() => {
+    typed.show();
+    return () => typed.hide();
+  });
 
   const FEATURE: Readonly<Record<SiteFeature, { icon: IconComponent; text: MessageKey }>> = {
     camera: { icon: Video, text: 'browser.ask.camera' },
@@ -90,25 +99,35 @@
     {#if dialog.dialog === 'beforeUnload'}
       <span>{t('browser.dialog.leave')}</span>
     {:else}
-      <span class="text-muted">
-        {dialog.host ? t('browser.dialog.says', { host: dialog.host }) : t('browser.dialog.fileSays')}
-      </span>
-      <span class="max-h-ask min-w-0 overflow-y-auto whitespace-pre-wrap select-text" data-page-words>
-        {dialog.message}
-      </span>
+      {#snippet words()}
+        <span class="text-muted">
+          {dialog.host ? t('browser.dialog.says', { host: dialog.host }) : t('browser.dialog.fileSays')}
+        </span>
+        <span class="max-h-ask min-w-0 overflow-y-auto whitespace-pre-wrap select-text" data-page-words>
+          {dialog.message}
+        </span>
+      {/snippet}
+      {#if dialog.dialog === 'prompt'}
+        <!-- The answer's field follows the question it answers, not the buttons at the strip's end,
+             in the middle of its line; it wraps under the question where the strip is narrow. -->
+        <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          {@render words()}
+          <Input
+            bind:value={reply}
+            size="sm"
+            class="max-w-field min-w-field-sm flex-1"
+            aria-label={t('browser.dialog.input')}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') yes(typed, e, reply);
+            }}
+            data-browser-reply
+          />
+        </span>
+      {:else}
+        {@render words()}
+      {/if}
     {/if}
     {#snippet actions(gate)}
-      {#if dialog.dialog === 'prompt'}
-        <Input
-          bind:value={reply}
-          size="sm"
-          class="max-w-field min-w-field-sm flex-1"
-          aria-label={t('browser.dialog.input')}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') yes(gate, e, reply);
-          }}
-        />
-      {/if}
       {#if dialog.dialog === 'beforeUnload'}
         <Button size="strip" onclick={no} data-answer="refuse">{t('browser.dialog.stay')}</Button>
         <Button

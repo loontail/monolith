@@ -2,11 +2,11 @@
   // The keys of an action, and the place where others are recorded: a click or Enter starts, the next
   // chord is taken, Backspace clears, Esc, a click elsewhere or the focus going ends it. While it
   // records nothing else acts on keys.
-  import { Keys, Pressable } from '$lib/components/ui';
+  import { Keys, Pressable } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chordOf, type Chord } from '$lib/keys/chord';
   import { keymap } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import { cn } from '@monolith/design-system/utils';
 
   let {
     name,

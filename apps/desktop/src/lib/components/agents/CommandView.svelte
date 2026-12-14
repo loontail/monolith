@@ -9,7 +9,7 @@
   import { commandTime, commandTitle, firstLine, type CommandNode } from '$lib/agents/model';
   import { agentTitle, commandFacts } from '$lib/agents/words';
   import { formatMoment } from '$lib/chat/format';
-  import { Button, CutText, PanelBody, scrollEdge } from '$lib/components/ui';
+  import { Button, CutText, PanelBody, scrollEdge } from '@monolith/design-system';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';

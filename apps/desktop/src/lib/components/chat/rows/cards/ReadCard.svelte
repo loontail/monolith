@@ -14,7 +14,7 @@
   // box that scrolls. The lines its box shows come at once, the rest a piece a frame, so a long one
   // never takes a frame of its own and the box is as high from the start. The file's name opens it
   // at the first line shown.
-  import { scrollStop, sideScroll } from '$lib/components/ui';
+  import { scrollStop, sideScroll } from '@monolith/design-system';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';

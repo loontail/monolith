@@ -3,8 +3,8 @@
   // side bar shows, or one picked in the system's folder picker). Create makes the folder, adds it
   // as a project, shows it, and its card follows; a name that is taken, or a folder the core refuses,
   // is said under the name and nothing is made.
-  import { Button, Dialog, Field, FolderField, Input } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog, Field, FolderField, Input } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { folderNameProblem, inFolder, parentFolder } from '$lib/projects/name';
   import { app, projects } from '$lib/stores';

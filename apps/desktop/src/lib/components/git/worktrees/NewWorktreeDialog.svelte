@@ -17,9 +17,9 @@
     Segmented,
     Select,
     Tip,
-  } from '$lib/components/ui';
-  import { Folder, GitBranch } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  } from '@monolith/design-system';
+  import { Folder, GitBranch } from '@monolith/design-system/icons';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { problemText } from '$lib/components/worktrees/text';
   import { git } from '$lib/git';
   import { dashed, validName } from '$lib/git/names';
@@ -125,6 +125,13 @@
   /** A part of the folder is cut: the tooltip says it whole. */
   let parentCut = $state(false);
   let ownCut = $state(false);
+  /**
+   * The path's room and its own name's: the parent's is what is left, its box as wide as its words,
+   * so the ellipsis stands at the path's start and the name right after the parent.
+   */
+  let pathBox = $state.raw<DOMRectReadOnly | undefined>();
+  let ownBox = $state.raw<DOMRectReadOnly | undefined>();
+  let parentRoom = $derived(pathBox && ownBox ? Math.max(0, pathBox.width - ownBox.width) : undefined);
 
   const close = () => worktrees.cancelCreate();
   function create(event: SubmitEvent) {
@@ -212,19 +219,25 @@
           <!-- Cut on the left, where it says least: the worktree's own folder stays in sight. -->
           <Tip text={parentCut || ownCut ? visibleText(folder) : ''}>
             {#snippet children({ props })}
-              <span {...props} class="flex min-w-0 flex-1" data-worktree-path>
+              <span {...props} class="flex min-w-0 flex-1" bind:contentRect={pathBox} data-worktree-path>
+                <!-- Cut, it stands at the path's start, the ellipsis right after the icon's gap as the
+                     From select's words do; what a cut by whole names leaves goes after the name. -->
                 <CutText
                   text={visibleText(folderParts.parent)}
                   at="start"
+                  align="start"
+                  room={parentRoom}
                   bind:cut={parentCut}
                   class="text-faint"
                 />
                 <!-- Whole while its parent gives way: not even a hair of the parent's shrinking is its. -->
-                <CutText
-                  text={visibleText(folderParts.own)}
-                  bind:cut={ownCut}
-                  class="max-w-full shrink-0 font-medium text-fg"
-                />
+                <span class="flex max-w-full min-w-0 shrink-0" bind:contentRect={ownBox}>
+                  <CutText
+                    text={visibleText(folderParts.own)}
+                    bind:cut={ownCut}
+                    class="font-medium text-fg"
+                  />
+                </span>
               </span>
             {/snippet}
           </Tip>

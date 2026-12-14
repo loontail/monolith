@@ -8,7 +8,7 @@
   import { estimateRow } from '$lib/chat/estimate';
   import type { LineAction } from '$lib/chat/failure';
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
-  import { liveState, movable } from '$lib/chat/live';
+  import { liveState } from '$lib/chat/live';
   import { modelLabel } from '$lib/chat/models';
   import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
@@ -319,7 +319,7 @@
      last row stands over the dock and the conversation reads as ended, and a row the keys or a
      search bring into view never lands under it. It runs under the chat's head (ChatHead), to the
      island's top, keeping the head's height free over its first row (`--head-room`): the head is
-     frost with a line at its foot while it is scrolled, opaque with none at its top. The column glides to its new place as the right panel opens or closes beside it
+     frost while it is scrolled, opaque at its top, a line at its foot. The column glides to its new place as the right panel opens or closes beside it
      (columnGlide.ts); the wrapper draws nothing of its own. -->
 <div class="contents" {@attach glideIn(':scope > [role="log"] > div')}>
   <VirtualList
@@ -355,10 +355,7 @@
           {@const work = r.work}
           <WorkLine
             {work}
-            {cwd}
             tokens={session.timeline.output.tokens}
-            {session}
-            movable={work.live ? movable(current) : null}
             onToggle={() => {
               list?.keep(r.key);
               view.open.set(work.id, !work.open);

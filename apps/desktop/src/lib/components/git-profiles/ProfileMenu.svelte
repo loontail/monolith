@@ -3,7 +3,7 @@
   // name and e-mail under each profile; compact, 230 wide, with the label alone, and a second line
   // only where the current one is not as written. The current row has the check;
   // picking it again writes it again. `own` ends the list with Git's own settings.
-  import { Menu } from '$lib/components/ui';
+  import { Menu } from '@monolith/design-system';
   import type { MenuRow } from '$lib/git-profiles/model';
   import GitProfileMark from './GitProfileMark.svelte';
 

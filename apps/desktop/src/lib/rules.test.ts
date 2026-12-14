@@ -6,22 +6,25 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { TOKENS } from './palette';
-import { PRESSED } from './pressLight';
+import { TOKENS } from '@monolith/design-system/palette';
 
 const src = fileURLToPath(new URL('../', import.meta.url));
 const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));
+/** The design system's sources: the kit, its modules and its stylesheets, named `design-system/…`. */
+const kit = fileURLToPath(new URL('../../../../packages/design-system/src/', import.meta.url));
 
-function walk(dir: string, pattern: RegExp): { path: string; text: string }[] {
+function walk(dir: string, pattern: RegExp, root = src, prefix = ''): { path: string; text: string }[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (name === 'node_modules' || name === 'dist') return [];
-    if (statSync(path).isDirectory()) return walk(path, pattern);
+    if (statSync(path).isDirectory()) return walk(path, pattern, root, prefix);
     return pattern.test(name)
-      ? [{ path: relative(src, path).split(sep).join('/'), text: readFileSync(path, 'utf8') }]
+      ? [{ path: prefix + relative(root, path).split(sep).join('/'), text: readFileSync(path, 'utf8') }]
       : [];
   });
 }
+/** The design system's files that `pattern` names. */
+const kitFiles = (pattern: RegExp) => walk(kit, pattern, kit, 'design-system/');
 
 /** `path: match` for every match of `pattern` outside comments. */
 function hits(files: { path: string; text: string }[], pattern: RegExp): string[] {
@@ -32,9 +35,11 @@ function hits(files: { path: string; text: string }[], pattern: RegExp): string[
   );
 }
 
-const components = walk(join(src, 'lib', 'components'), /\.svelte$/);
-const sources = walk(src, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
-const stylesheets = walk(src, /\.css$/);
+const components = [...walk(join(src, 'lib', 'components'), /\.svelte$/), ...kitFiles(/\.svelte$/)];
+const sources = [...walk(src, /\.(svelte|ts|css|html)$/), ...kitFiles(/\.(svelte|ts|css)$/)].filter(
+  (f) => !f.path.endsWith('.test.ts'),
+);
+const stylesheets = [...walk(src, /\.css$/), ...kitFiles(/\.css$/)];
 
 /**
  * Every rule of a stylesheet with the selectors it nests in, from the outermost (`@utility …`, a
@@ -67,7 +72,7 @@ describe('colours', () => {
   it('have values in the tokens only, never in a component', () => {
     expect(hits(components, /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/gi)).toEqual([]);
     expect(hits(components, /\b(?:rgb|rgba|hsl|hsla|oklch)\(\s*\d/g)).toEqual([]);
-    const others = stylesheets.filter((f) => f.path !== 'styles/tokens.css');
+    const others = stylesheets.filter((f) => f.path !== 'design-system/styles/tokens.css');
     expect(hits(others, /#[0-9a-f]{3,8}(?![0-9a-z])|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/gi)).toEqual([]);
   });
 
@@ -102,9 +107,9 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = ['ui/CountBadge', 'ui/ProgressBar'];
+    const filled = ['CountBadge', 'ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
-      filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
+      filled.map((name) => `design-system/${name}.svelte: bg-attention-fill`).sort(),
     );
   });
 
@@ -114,7 +119,7 @@ describe('colours', () => {
 });
 
 describe('the base rules', () => {
-  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+  const theme = readFileSync(join(kit, 'styles', 'theme.css'), 'utf8');
 
   it('show the arrow over what a click does something on and the hand over a link alone', () => {
     const rule = (cursor: string) =>
@@ -150,7 +155,7 @@ describe('the base rules', () => {
     expect(theme).toMatch(/:is\(:disabled, \[aria-disabled='true'\]\) \{\s*cursor: default;/u);
     // No control brings the hand back by a class or a style of its own; a path link's look keeps it.
     const own = [...sources, ...walk(viewers, /\.(svelte|ts|css|html)$/)].filter(
-      (f) => f.path !== 'styles/theme.css' && f.path !== 'styles/prose.css',
+      (f) => f.path !== 'design-system/styles/theme.css' && f.path !== 'design-system/styles/prose.css',
     );
     expect(hits(own, /(?<![\w-])cursor-pointer(?![\w-])|cursor:\s*['"]?pointer/g)).toEqual([]);
   });
@@ -159,7 +164,10 @@ describe('the base rules', () => {
     expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
     expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
     expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
-    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
+    // But a field with no box, on frost where the faintest words do not read: the secondary there.
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([
+      'design-system/Input.svelte: placeholder:text-muted',
+    ]);
   });
 
   it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
@@ -179,7 +187,7 @@ describe('the base rules', () => {
     expect(hits(components, /\[animation-duration:/g)).toEqual([]);
   });
 
-  it('never sink a press nor light it: a well is a well’s, and the light is the pointer’s alone', () => {
+  it('never sink a press nor light it: a well is a well’s, and nothing lights what the pointer is over', () => {
     const tab = readFileSync(join(src, 'lib', 'components', 'shell', 'Tab.svelte'), 'utf8');
     const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
       name: name as string,
@@ -193,95 +201,85 @@ describe('the base rules', () => {
     expect(wells.map(({ name }) => name).sort()).toEqual(['glass-groove', 'glass-well']);
     for (const sheet of [theme, tab])
       expect(sheet).not.toMatch(/--sunk-veil|--ink-sink|var\(--well\)\s*;\s*box-shadow: var\(--glass-sink\)/);
-    // The light's layers are declared on every material that draws them (an undeclared one would
-    // void the material's whole ground), at rest too.
-    const declared = /(:root\[data-glass\][^{}]*)\{[^{}]*--press-lit:/.exec(theme)?.[1] ?? '';
-    expect(declared).not.toMatch(/:active|data-held|data-lit|:hover/);
-    const lit = new Set([...declared.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
-    expect(lit).toContain('row-press');
-    expect(tab).toContain('var(--press-lit');
-    const drawn = utilities.filter(({ body }) => body.includes('var(--press-lit)'));
-    expect(drawn.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(['row-press', 'glass-plate', 'glass-ghost']),
-    );
-    for (const { name } of drawn)
-      expect(lit.has(name), `${name} draws the light without declaring it`).toBe(true);
-    expect(theme).toMatch(/@property --press-glow \{\s*syntax: '<color>';\s*inherits: false;/);
-    // The light is lit only under the pointer (`data-lit`), never by a press: no bloom, no glow.
-    const glows = ruleChains(theme).filter(({ body }) => /--press-glow:/.test(body));
-    expect(glows.length).toBeGreaterThan(0);
-    for (const { chain } of glows)
-      expect(chain.at(-1), chain.join(' > ')).toMatch(/\[data-lit\]:hover:not\(:active/);
-    expect(tab).not.toMatch(/--press-glow:/);
-    expect(theme).not.toMatch(/--press-(?:bloom|focus|near)\b/);
+    // No light under the pointer, no bloom, no glow, nothing a script marks on what is held.
+    for (const sheet of [theme, tab])
+      expect(sheet).not.toMatch(
+        /--press-(?:lit|glow|light|bloom|focus|near|tone)\b|data-lit|data-held|data-press-in/,
+      );
   });
 
-  it('press a plate into itself in one rule: by its size, drawn where it stands with no layer, its colours at once', () => {
-    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+  it('press calmly: as under the pointer a step further, at once, its colours alone, in one rule', () => {
+    const tokens = readFileSync(join(kit, 'styles', 'tokens.css'), 'utf8');
+    const tab = readFileSync(join(src, 'lib', 'components', 'shell', 'Tab.svelte'), 'utf8');
     const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
       name: name as string,
       body: body as string,
     }));
     const rules = ruleChains(theme);
     const list = (value: string) => value.split(',').map((s) => s.trim());
-    // What a press goes into is lib/pressLight.ts's, and one rule says what moves on each of them.
-    const own = rules.find(({ body }) => /transition-property:\s*--press-s,/.test(body));
-    const selector = own?.chain.at(-1) ?? '';
-    const pressed = list(PRESSED);
-    expect(list(/^:root\[data-glass\]\s*:is\(([^)]*)\)$/u.exec(selector)?.[1] ?? '')).toEqual(pressed);
+    const pressed = [
+      '.row-press',
+      '.tab[data-tab-id]',
+      '.glass-plate',
+      '.glass-ghost',
+      '.glass-ink',
+      '.glass-danger',
+      '.glass-ghost-danger',
+      '.glass-soft-danger',
+      '.glass-chip',
+      '.glass-solid',
+    ];
+    // One rule says what moves on each of them, all in one time.
+    const own = rules.find(({ body }) => /--tint-time: var\(--motion-hover\);/.test(body));
+    expect(list(/^:root\[data-glass\]\s*:is\(([^)]*)\)$/u.exec(own?.chain.at(-1) ?? '')?.[1] ?? '')).toEqual(
+      pressed,
+    );
     const body = own?.body ?? '';
     const moves = list(/transition-property:([^;]*);/.exec(body)?.[1] ?? '');
-    const times = list(/transition-duration:([^;]*);/.exec(body)?.[1] ?? '');
     expect(moves).toEqual(
       expect.arrayContaining([
-        '--press-s',
         'background-color',
         'box-shadow',
         '--veil',
         '--veil-under',
-        '--press-glow',
         '--sheen',
         '--gloss',
       ]),
     );
-    expect(times).toHaveLength(moves.length);
-    expect(times[0]).toBe('var(--scale-time)');
-    expect(new Set(times.slice(1))).toEqual(new Set(['var(--tint-time)']));
+    expect(moves.filter((name) => /scale|rotate|transform|--press-/u.test(name))).toEqual([]);
+    expect(/transition-duration:([^;]*);/.exec(body)?.[1]?.trim()).toBe('var(--tint-time)');
     // No material says what of it moves: its list would be the one that counts no more.
     for (const name of pressed.map((s) => /^\.([\w-]+)/.exec(s)?.[1]))
       expect(utilities.find((u) => u.name === name)?.body ?? '', `${name}`).not.toMatch(
         /transition-property:/,
       );
-    // Held, by its size, in its time; back in another; eased by `--press-s` itself, its scale on it
-    // from the press till it is back, never in a layer; colours at once.
-    const held = rules.find(({ body }) => /--press-s: var\(--press-depth\);/.test(body));
-    expect(held?.chain.at(-1)).toBe(
-      ':root[data-glass] [data-held][data-press-in]:not([data-held-off], [data-dragging])',
-    );
-    expect(rules.find(({ body }) => /(^|[;\s])scale: var\(--press-s\);/.test(body))?.chain.at(-1)).toBe(
-      ':root[data-glass] [data-press-in]',
-    );
-    expect(held?.body).toContain('--scale-time: var(--motion-press-in);');
-    expect(body).toContain('--scale-time: var(--motion-press-out);');
-    expect(rules.filter(({ body }) => /will-change: transform;/.test(body))).toEqual([]);
-    expect(theme).toMatch(
-      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 1;/,
-    );
+    // Its colours at once; nothing of a press has a time of its own.
     expect(tokens).toMatch(/--motion-press: 0ms;/);
-    // On Windows every plate always stands turned by a hair, too little to see, so the engine draws
-    // what it holds on the same pixels at rest and pressed; a turn, as a scale other than one would
-    // take ClearType from its words.
-    const turned = rules.filter(({ chain }) => /\[data-os='windows'\]/u.test(chain.at(-1) ?? ''));
-    expect(turned).toHaveLength(1);
-    const where = /^:root\[data-glass\]\[data-os='windows'\]\s*:is\(([^)]*)\)$/u.exec(
-      turned[0]?.chain.at(-1) ?? '',
+    expect(tokens).not.toMatch(/--motion-press-(?:in|out)/);
+    // A press changes colours alone: no rule of a press (one that is not also the pointer's) moves,
+    // scales, turns, lifts, sinks or rings what it presses.
+    const presses = rules.filter(
+      ({ chain }) => /:active/u.test(chain.at(-1) ?? '') && !/:hover|aria-expanded/u.test(chain.at(-1) ?? ''),
     );
-    expect(list(where?.[1] ?? '')).toEqual(pressed);
-    const turn = Number(/(?:^|;)\s*rotate: ([\d.]+)deg;/u.exec(turned[0]?.body ?? '')?.[1]);
-    expect(turn).toBeGreaterThan(0);
-    expect(turn).toBeLessThanOrEqual(0.001);
-    // Nothing else moves or scales what is pressed: no transform on a press, no scale elsewhere.
-    expect(rules.filter(({ body }) => /(?:^|;)\s*scale:/.test(body))).toHaveLength(1);
+    expect(presses.length).toBeGreaterThan(5);
+    for (const { chain, body } of presses)
+      expect(body, chain.join(' > ')).not.toMatch(
+        /(?:^|;)\s*(?:scale|rotate|translate|transform|box-shadow|outline|opacity):/u,
+      );
+    expect(tab).not.toMatch(/:active[^{]*\{[^}]*(?:box-shadow|scale|transform)/u);
+    // Nothing scales or turns a plate anywhere, at rest or pressed.
+    expect(rules.filter(({ body }) => /(?:^|;)\s*scale:/.test(body))).toEqual([]);
+    expect(theme).not.toMatch(/rotate: 0\.0+1deg/u);
+    expect(rules.filter(({ body }) => /will-change: transform;/.test(body))).toEqual([]);
+    // A row and a tab not on screen pressed: the press's step over its hover tone, defined per theme;
+    // a row chosen keeps its plate.
+    const row = rules.find(
+      ({ chain }) => chain[0] === '@utility row-press' && /:active/u.test(chain.at(-1) ?? ''),
+    );
+    expect(row?.body.trim()).toBe('--veil: var(--press-veil);');
+    expect(row?.chain.at(-1)).toMatch(/\.row-chosen,\s*\.band-chosen/u);
+    expect(tab).toContain('--veil: var(--press-veil);');
+    expect(tokens.match(/--press-veil: rgb\(/gu)).toHaveLength(2);
   });
 
   it('give the scrollers of an island its tone, so their words keep ClearType over glass too', () => {
@@ -330,7 +328,7 @@ describe('the base rules', () => {
     );
     // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
     // changes as the window loses the focus.
-    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+    const tokens = readFileSync(join(kit, 'styles', 'tokens.css'), 'utf8');
     for (const text of [theme, tokens])
       expect(text).not.toMatch(
         /data-see-through|data-material|reduce-transparency|:window-inactive|backdrop-filter: none/u,
@@ -397,8 +395,8 @@ describe('a primary button', () => {
   // (a checkbox, a pick list's row of several picks), also the mark of a done task in Markdown.
   it('answers the pointer wherever it is drawn', () => {
     const boxes = [
-      'lib/components/ui/Checkbox.svelte',
-      'lib/components/ui/PickListItem.svelte',
+      'design-system/Checkbox.svelte',
+      'design-system/PickListItem.svelte',
       'lib/components/markdown/Blocks.svelte',
     ];
     const drawn = components.filter(({ path }) => !boxes.includes(path));
@@ -409,7 +407,7 @@ describe('a primary button', () => {
     );
     // The scan finds the primitives' own primary look, so it can find a hand-made one too.
     expect(buttons.map((b) => b.path)).toEqual(
-      expect.arrayContaining(['lib/components/ui/Button.svelte', 'lib/components/ui/IconButton.svelte']),
+      expect.arrayContaining(['design-system/Button.svelte', 'design-system/IconButton.svelte']),
     );
     const still = buttons.filter(
       ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
@@ -422,28 +420,33 @@ describe('scroll bars', () => {
   const frames = walk(viewers, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
 
   it('are drawn over the content: the native ones are hidden in every document that loads the layer', () => {
-    expect(readFileSync(join(src, 'styles', 'scrollbars.css'), 'utf8')).toMatch(
+    expect(readFileSync(join(kit, 'styles', 'scrollbars.css'), 'utf8')).toMatch(
       /^\* {\s*scrollbar-width: none;\s*}/m,
     );
-    expect(readFileSync(join(src, 'app.css'), 'utf8')).toContain("@import './styles/scrollbars.css';");
+    expect(readFileSync(join(src, 'app.css'), 'utf8')).toContain(
+      "@import '@monolith/design-system/styles.css';",
+    );
+    expect(readFileSync(join(kit, 'styles', 'index.css'), 'utf8')).toContain("@import './scrollbars.css';");
     expect(readFileSync(join(src, 'routes', '+layout.svelte'), 'utf8')).toContain('followScrollbars()');
     for (const page of ['pdf', 'model'])
       expect(readFileSync(join(viewers, page, 'main.ts'), 'utf8')).toMatch(
-        /import '\.\.\/\.\.\/src\/styles\/scrollbars\.css';[\s\S]*\nfollowScrollbars\(\);/,
+        /import '(?:\.\.\/)+packages\/design-system\/src\/styles\/scrollbars\.css';[\s\S]*\nfollowScrollbars\(\);/,
       );
   });
 
   it('are the layer’s alone: nothing else styles one, keeps room for one or brings the native one back', () => {
     const own =
       /scrollbar-(?:width|color|gutter)\s*:|\[scrollbar-(?:width|color|gutter):|::-webkit-scrollbar|scrollbar(?:Width|Color|Gutter)\b/g;
-    const others = [...sources, ...frames].filter((f) => f.path !== 'styles/scrollbars.css');
+    const others = [...sources, ...frames].filter((f) => f.path !== 'design-system/styles/scrollbars.css');
     expect(hits(others, own)).toEqual([]);
   });
 });
 
 describe('the look', () => {
   it('is read with lookNow() outside components, so building a view does not depend on it', () => {
-    const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');
+    const modules = sources.filter(
+      (f) => f.path.endsWith('.ts') && f.path !== 'design-system/base/theme.svelte.ts',
+    );
     expect(hits(modules, /(?<![\w.])look\.(?:theme|textSize|codeFont)/g)).toEqual([]);
   });
 });
@@ -488,19 +491,17 @@ describe('text', () => {
 
 describe('the primitives', () => {
   /** Every one of them, and the menus. */
-  const primitives = sources.filter((f) =>
-    /^lib\/components\/ui\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path),
-  );
+  const primitives = sources.filter((f) => /^design-system\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path));
 
-  it('take their icons from ui/icons, the one place that knows lucide', () => {
+  it('take their icons from their icons/, the one place that knows lucide', () => {
     expect(primitives.length).toBeGreaterThan(40);
     expect(hits(primitives, /@lucide\/svelte[^']*/g)).toEqual([]);
-    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/icons/'));
+    const outside = sources.filter((f) => !f.path.startsWith('design-system/icons/'));
     expect(hits(outside, /from '@lucide\/svelte[^']*'/g)).toEqual([]);
   });
 
   it('are the only ones that build on bits-ui', () => {
-    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/'));
+    const outside = sources.filter((f) => !f.path.startsWith('design-system/'));
     expect(hits(outside, /from 'bits-ui'/g)).toEqual([]);
   });
 
@@ -522,12 +523,12 @@ describe('the primitives', () => {
       ),
     );
     expect([...writers].sort()).toEqual([
+      // Every Copy button.
+      'design-system/CopyButton.svelte',
       // A picture as PNG: the media viewer's Copy runs it.
       'lib/components/chat/pictures.ts',
       // The editor's menu: Cut, Copy and Paste of its selection.
       'lib/components/file/EditorMenu.svelte',
-      // Every Copy button.
-      'lib/components/ui/CopyButton.svelte',
       // The terminal: its selection, a right click's paste, and what a program sets (OSC 52).
       'lib/terminal/controller.ts',
       // Menu rows that copy (`copyText`), with the notice that says so.
@@ -573,7 +574,7 @@ describe('names from before the redesign', () => {
 });
 
 describe('what the styles define', () => {
-  const style = (name: string) => readFileSync(join(src, 'styles', name), 'utf8');
+  const style = (name: string) => readFileSync(join(kit, 'styles', name), 'utf8');
 
   it('is used: a rule nobody draws is a rule nobody sees broken', () => {
     // The viewer pages (src-viewers/) load the same tokens.
@@ -582,7 +583,7 @@ describe('what the styles define', () => {
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
     // The lanes, their soft grounds, blame's steps and the terminal's sixteen are built from a number.
     // `bg-(--field)` is a use too, as is one with a fallback (`var(--name, …)`), and so is a token
-    // JavaScript reads by its name: from lib/palette.ts
+    // JavaScript reads by its name: from the design system's palette.ts
     // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
     const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
     const read = new Set([
@@ -599,7 +600,7 @@ describe('what the styles define', () => {
       ),
     ).toEqual([]);
     const classes = sources
-      .filter((f) => !f.path.startsWith('styles/'))
+      .filter((f) => !f.path.startsWith('design-system/styles/'))
       .map((f) => f.text)
       .join('\n');
     const utilities = [...style('theme.css').matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
@@ -632,13 +633,13 @@ describe('the focus', () => {
     // of the composer (its border says where it is) and of the settings window, a pick list whose
     // highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
-      'ui/DecisionFrame.svelte',
-      'ui/Dialog.svelte',
-      'ui/Input.svelte',
-      'ui/PickListList.svelte',
-      'ui/ResizeHandle.svelte',
-      'ui/Textarea.svelte',
-      'ui/Window.svelte',
+      'design-system/DecisionFrame.svelte',
+      'design-system/Dialog.svelte',
+      'design-system/Input.svelte',
+      'design-system/PickListList.svelte',
+      'design-system/ResizeHandle.svelte',
+      'design-system/Textarea.svelte',
+      'design-system/Window.svelte',
     ]);
     // The border of a focused field is a step over its edge (`edge-focus`), or the focus colour where
     // the keys moved it, in any of the three forms; not the text colour, which stands out like a frame.
@@ -678,7 +679,7 @@ describe('the focus', () => {
 });
 
 describe('what floats over a scroller', () => {
-  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+  const theme = readFileSync(join(kit, 'styles', 'theme.css'), 'utf8');
   const file = (path: string) => components.find((f) => f.path.endsWith(path))?.text ?? '';
 
   it('keeps room for itself in the scroller it floats over, so nothing ends up under it', () => {
@@ -689,8 +690,9 @@ describe('what floats over a scroller', () => {
     );
     // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
     // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.
-    const body = file('ui/PanelBody.svelte');
-    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+--spacing\(3\.5\)\)\]/u);
+    const body = file('design-system/PanelBody.svelte');
+    // 12 px under the head's line, as the head's title stands under its top.
+    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+--spacing\(3\)\)\]/u);
     expect(body).toMatch(/scroll-pt-\(--head-room\)/u);
     const registry = readFileSync(join(src, 'lib', 'components', 'shell', 'registry.ts'), 'utf8');
     for (const id of ['agents', 'context']) {
@@ -718,10 +720,10 @@ describe('what floats over a scroller', () => {
     // which keep nothing free over the first one.
     expect(file('git/GitTab.svelte')).not.toMatch(/headroom|bind:height|float/u);
     expect(file('git/GraphView.svelte')).not.toMatch(/headroom|padding-top/u);
-    expect(file('ui/Bar.svelte')).not.toMatch(/float/u);
+    expect(file('design-system/Bar.svelte')).not.toMatch(/float/u);
   });
 
-  it('has no backdrop filter but the frost’s, a menu’s, the denser frost’s, a lifted plate’s and a glass head’s', () => {
+  it('has no backdrop filter but the frost’s, a menu’s, the denser frost’s and a glass head’s', () => {
     // Anywhere else a blur would cost the words under it ClearType for nothing. Every modal's scrim
     // (a dialog's, Search's, the Settings window's) dims alike and blurs nothing.
     expect(hits(components, /backdrop-(?:filter|blur)/g)).toEqual([]);
@@ -731,7 +733,7 @@ describe('what floats over a scroller', () => {
         /backdrop-filter/u.test(r.body) &&
         !r.chain.some(
           (s) =>
-            /^@utility (?:frost|frost-pop|frost-plate|frost-lifted|glass-composer)$/u.test(s) ||
+            /^@utility (?:frost|frost-pop|frost-plate|glass-composer)$/u.test(s) ||
             /\[data-panel-floating\]|\[data-dock\]|\[data-pane-head\]\[data-over\]/u.test(s),
         ),
     );

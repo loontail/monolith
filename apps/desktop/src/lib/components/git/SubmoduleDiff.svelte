@@ -1,8 +1,8 @@
 <script lang="ts">
   // A submodule's change: its path, the commits it moved between, and the
   // way to its own repository, which the Changes panel and the Git tab then show.
-  import { Button } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { Button } from '@monolith/design-system';
+  import { visibleText } from '@monolith/design-system/visibleText';
   import { git } from '$lib/git';
   import type { FileDiff } from '$lib/git/api';
   import { pathKey } from '$lib/git/marks';

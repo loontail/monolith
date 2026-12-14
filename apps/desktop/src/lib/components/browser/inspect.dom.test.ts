@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chordEvent } from '$lib/browser/model';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import type { Chord } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
 import { useOs } from '$lib/platform';

@@ -8,7 +8,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { NO_MARKS } from '$lib/workspace/treeMarks';
-import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { $ as one, all, cleanup, settle, show } from '@monolith/design-system/dom';
 import FilesPanelOf from './FilesPanel.svelte';
 import ResultListOf from './ResultList.svelte';
 

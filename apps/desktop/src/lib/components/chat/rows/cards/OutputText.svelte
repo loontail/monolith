@@ -2,7 +2,7 @@
   // Tool output with its links: web addresses open through the confirm dialog, paths
   // (`src/a.rs`, a grep hit's `src/a.rs:12`) become links once the core found them in the chat's
   // roots. The text is never rewritten; past the first 200 KB or 300 candidates it stays plain.
-  import { Pressable, Tip } from '$lib/components/ui';
+  import { Pressable, Tip } from '@monolith/design-system';
   import { links as linkDialog } from '$lib/stores';
   import { textLinks } from '$lib/workspace/links';
   import PathLink from '../../PathLink.svelte';

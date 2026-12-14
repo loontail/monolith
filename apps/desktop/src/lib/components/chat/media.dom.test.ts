@@ -4,7 +4,7 @@
 // when the picture it shows leaves the chat.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, settle, show } from '@monolith/design-system/dom';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { localKey, markdownKey, storedKey } from '$lib/chat/media';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
