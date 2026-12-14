@@ -41,7 +41,7 @@
     [{ text: '}', cls: 'syn-punctuation' }],
   ];
   /** A request's JSON with a character that reads as nothing, marked where it stands. */
-  const JSON_TEXT = '{\n  "command": "rm -rf build​",\n  "timeout": 120000\n}';
+  const JSON_TEXT = '{\n  "command": "rm -rf build\u200b",\n  "timeout": 120000\n}';
   const LONG =
     'cargo test -p monolith-git --features fake-git-tools -- --nocapture --test-threads=1 graph::tests::a_branch_with_a_long_name';
 
